@@ -209,7 +209,7 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
   const plan = PLAN_CHANNELS.filter((c) => d.mode?.channels.includes(c));
   if (!empty && plan.length && !askOpen(d.activity, "channels")) {
     const per = plan.map((c) => d.mode?.cadence?.[c] ?? 1);
-    const title = plan.length === 1 ? `${chLabel(plan[0])} · ${per[0] === 1 ? "once" : `${per[0]}x`} a week` : `${plan.length} channels · ${Math.min(...per) === Math.max(...per) ? `${per[0]}x` : `${Math.min(...per)}-${Math.max(...per)}x`} a week`;
+    const title = plan.length === 1 ? `${chLabel(plan[0])} · ${per[0] === 1 ? "once" : `${per[0]}x`} a week` : `${plan.map((c, i) => `${chLabel(c)} ${per[i]}x`).join(" · ")} a week`;
     row({ id: "plan", stack: "company", look: "card", title, icon: <I n="calendar" />, hint: plan.map((c) => `${chLabel(c)} ${d.mode?.cadence?.[c] ?? 1}x a week`).join(" · ") });
   }
   for (const f of sc.files) row({ id: `file:${f.id}`, stack: "company", look: "card", title: f.name, icon: <I n="file" />, origin: "user", removable: true });
@@ -1139,8 +1139,9 @@ function DecisionCard({ e, answered, at, channels, onDecide, folded }: {
   );
 }
 
-// "Where, and how often?" in the dock (stop 1b): a channel chip picked is connected (a short "Connecting",
-// then its account) and gets a weekly cadence that a tap cycles; Done once at least one is picked.
+// "How often should Kairos post?" (stop 1b, 141): a small card right after the website. One row per channel:
+// an on/off switch and a weekly number, 1-7. Nothing starts before Start; Enter is Start, Esc starts with the
+// defaults (LinkedIn 3, Instagram 1). Picking a channel connects it (the sample's account is made up).
 function ChannelsAsk({ data, picking, onPicked }: { data: CanvasData; picking: boolean; onPicked: () => void }) {
   const [pick, setPick] = useState<Partial<Record<Channel, number>>>(() => (picking ? Object.fromEntries((data.mode?.channels ?? []).filter((c) => PLAN_CHANNELS.includes(c)).map((c) => [c, data.mode?.cadence?.[c] ?? 1])) : { ...PLAN_DEFAULT }));
   const [busy, setBusy] = useState(false);

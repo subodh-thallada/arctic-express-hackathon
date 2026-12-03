@@ -699,7 +699,7 @@ type Pending =
   | { kind: "ask"; go: () => void }
   | { kind: "decision"; id: string; go: (make: boolean) => void }
   | { kind: "approve"; id: string };
-type Flow = { ws: string; pending: Pending | null; watching: boolean; busy: boolean; timers: ReturnType<typeof setTimeout>[]; check?: ReturnType<typeof setInterval> };
+type Flow = { ws: string; pending: Pending | null; watching: boolean; busy: boolean; timers: ReturnType<typeof setTimeout>[]; check?: ReturnType<typeof setInterval>; afterChannels?: () => void };
 let flow: Flow | null = null;
 let stepMode = false;
 let listener: ((m: LiveMessage) => void) | null = null;
@@ -745,12 +745,19 @@ function begin(w: SampleWorkspace) {
   const f: Flow = { ws: activeId(), pending: null, watching: false, busy: false, timers: [] };
   flow = f;
   // Stop 1b: where the videos go, asked at once while research runs; Autopilot posts everywhere and asks nothing.
+  // Nothing starts before Start on "How often should Kairos post?" (141); Autopilot asks nothing and goes.
   const s = load();
   if (s.mode.mode !== "autopilot") {
     s.mode = { ...s.mode, channels: [] };
     persist();
     emit(ev("Writer", "ask_opened", "Where to post?", "channels"));
+    f.afterChannels = () => research(f, w);
+    return;
   }
+  research(f, w);
+}
+
+function research(f: Flow, w: SampleWorkspace) {
   const research: Step[] = [];
   researchSteps(w, research);
   runSteps(f, research, () => stepGate(f, () => {
@@ -958,6 +965,9 @@ export function pickChannels(picked: { channel: Channel; perWeek: number }[]) {
   s.mode = { ...s.mode, channels: ok.map((x) => x.channel), cadence, accounts };
   persist();
   emit(ev("Writer", "ask_resolved", "Posting to " + ok.map((x) => `${LABEL[x.channel]} ${cadence[x.channel]}x a week`).join(", "), "channels"));
+  const go = flow?.afterChannels;
+  if (flow) flow.afterChannels = undefined;
+  go?.();
   return wait(s.mode, 0);
 }
 // The open question is answered: a file came in, the user skipped, or the notch said go on.
