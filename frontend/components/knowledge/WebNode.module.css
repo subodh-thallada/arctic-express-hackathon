@@ -1,0 +1,218 @@
+/*
+ * One node on the Map: a plain disc on the surface with the tool's logo or the node's icon in it,
+ * and its name under it. The wrapper is 0×0 at the circle's centre (WebNode.tsx); the circle and the
+ * name are placed around that point.
+ */
+.node {
+  position: absolute;
+  width: 0;
+  height: 0;
+  font-family: var(--font-body);
+  /* Every node opens something (a note, or a panel), so every node says so; a hold still pulls it. */
+  cursor: pointer;
+  outline: none;
+  /* A press is a pull, so it must not start selecting the names it passes over. */
+  user-select: none;
+  transition: opacity 160ms var(--ease-out);
+}
+
+/* A node carried over another is drawn above it. */
+.node[data-held="true"] {
+  z-index: 1;
+  cursor: grabbing;
+}
+
+.node[data-dim="true"] {
+  opacity: 0.32;
+}
+
+.circle {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgb(var(--ink-rgb) / 14%);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(var(--ink-rgb) / 6%);
+  color: var(--text-secondary);
+  transition: border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+
+.node[data-kind="tool"] .circle {
+  border-color: rgb(var(--ink-rgb) / 18%);
+}
+
+/* The minions, at the middle of the ring: the one node everything else is worked through. */
+.node[data-kind="hub"] .circle {
+  border-color: rgb(var(--ink-rgb) / 22%);
+  box-shadow: 0 0 0 6px rgb(var(--ink-rgb) / 4%), 0 1px 2px rgb(var(--ink-rgb) / 8%);
+}
+
+.node[data-kind="hub"] .chip {
+  font-weight: var(--weight-medium);
+}
+
+/* A group is a container: a soft fill, so it reads apart from the things in it. */
+.node[data-kind="group"] .circle {
+  background: linear-gradient(rgb(var(--ink-rgb) / 5%), rgb(var(--ink-rgb) / 5%)), var(--surface);
+}
+
+.node[data-kind="group"][data-expanded="true"] .circle {
+  border-color: rgb(var(--ink-rgb) / 32%);
+}
+
+.node[data-kind="route"] .circle {
+  border-color: var(--route-teal);
+  color: var(--route-teal);
+}
+
+/* A route still being learned: the same colour, dashed, as its lines are. */
+.node[data-kind="route"][data-learning="true"] .circle {
+  border-style: dashed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .node:hover .circle {
+    border-color: rgb(var(--ink-rgb) / 36%);
+    box-shadow: 0 0 0 3px rgb(var(--ink-rgb) / 7%);
+  }
+
+  .node:hover .chip {
+    text-decoration: underline;
+    text-decoration-color: rgb(var(--ink-rgb) / 30%);
+    text-underline-offset: 2px;
+  }
+}
+
+.node[data-lit="true"] .circle {
+  border-color: var(--route-teal);
+}
+
+.node[data-selected="true"] .circle {
+  border: 1.5px solid var(--route-teal);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--route-teal) 16%, transparent);
+}
+
+.node:focus-visible .circle {
+  box-shadow: var(--focus);
+}
+
+/* The logo is part of the node: a press on it grabs the node, never the picture. */
+.logo {
+  object-fit: contain;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.symbol > svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* The name, as plain text under the circle, haloed in the surface so a line under it never cuts it. */
+.name {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  pointer-events: none;
+  text-align: center;
+  text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface), 0 0 1px var(--surface);
+}
+
+.chip {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-regular);
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  transition: color 140ms var(--ease-out);
+}
+
+.node[data-kind="route"] .chip {
+  color: var(--text-secondary);
+}
+
+/* A thing listed in an open group: its name on one line beside it, away from the list's line. */
+.node[data-label="right"] .name,
+.node[data-label="left"] .name {
+  justify-content: center;
+}
+
+.node[data-label="right"] .name {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.node[data-label="left"] .name {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.node[data-label="right"] .chip,
+.node[data-label="left"] .chip {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detailMark {
+  margin-right: 4px;
+  vertical-align: -2px;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.node[data-lit="true"] .chip,
+.node[data-selected="true"] .chip {
+  color: var(--route-teal-dark);
+}
+
+/*
+ * A node in a tool takes that tool's colour on its border when lit or chosen, as its lines do. Its
+ * name keeps the text colour: yellow and green type on the light surface fall far under 4.5:1.
+ */
+.node[data-brand][data-lit="true"] .circle {
+  border-color: var(--node-brand);
+}
+
+.node[data-brand][data-selected="true"] .circle {
+  border-color: var(--node-brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--node-brand) 22%, transparent);
+}
+
+.node[data-brand][data-lit="true"] .chip,
+.node[data-brand][data-selected="true"] .chip {
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .node,
+  .circle,
+  .chip {
+    transition: none;
+  }
+}
