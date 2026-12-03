@@ -29,4 +29,6 @@ Log:
 
 - 2026-12-03: paid steps, frontend wiring: Creem and Keenable onboarded as live workspaces (two site reads, two first scans: about 230 Keenable requests and about 20 Verda calls, inside the free tiers; Verda cost not reported). Vercel project kairos-agency on the hobby plan. No Higgsfield spend
 
+- 2026-12-03: paid steps, viral-video hunt for Creem (one-off script on the agency's modules, results kept out of the database): about 200 Keenable searches and about 900 page fetches on YouTube, TikTok and Instagram, inside the free tier; about 13 Verda calls to plan queries and judge videos (cost not reported). No Higgsfield spend
+
 ## Completed
