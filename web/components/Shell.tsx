@@ -24,7 +24,6 @@ const ICON = {
   agents: ic("M3 4h.01M3 8h.01M3 12h.01M6 4h7M6 8h7M6 12h7"),
   graph: ic("M4 4.5a1.5 1.5 0 1 0 0-.01M12 4.5a1.5 1.5 0 1 0 0-.01M8 12a1.5 1.5 0 1 0 0-.01M5.3 5.3l1.9 5.2M10.7 5.3l-1.9 5.2M5.5 4h5"),
   plan: ic("M2.5 4.5h11v8h-11zM2.5 7h11M5 10h2"),
-  theme: ic("M12.5 9.5A5 5 0 0 1 6.5 3.5a5 5 0 1 0 6 6z"),
   settings: ic("M3 5h6M11 5h2M3 11h2M7 11h6M9 3.5v3M5 9.5v3"),
   search: ic("M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM14 14l-3.5-3.5"),
   collapse: ic("M2.5 3h11v10h-11zM6 3v10"),
@@ -41,26 +40,9 @@ const PLACE: Record<string, { label: string; icon: React.ReactNode }> = {
   "/plan": { label: "Plan and mode", icon: ICON.plan },
 };
 
-function useTheme() {
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
-  useEffect(() => {
-    const t = localStorage.getItem("kairos-theme") === "light" ? "light" : "dark";
-    setTheme(t);
-    document.documentElement.dataset.theme = t;
-  }, []);
-  const toggle = () => {
-    const t = theme === "dark" ? "light" : "dark";
-    setTheme(t);
-    localStorage.setItem("kairos-theme", t);
-    document.documentElement.dataset.theme = t;
-  };
-  return { theme, toggle };
-}
-
 function Rail({ open, onToggle, onPlan, ready }: { open: boolean; onToggle: () => void; onPlan: () => void; ready: boolean }) {
   const path = usePathname();
   const router = useRouter();
-  const { theme, toggle } = useTheme();
   const [credits, setCredits] = useState<number | null>(null);
   const [waiting, setWaiting] = useState(0);
   const [watches, setWatches] = useState<Watch[]>([]);
@@ -148,10 +130,6 @@ function Rail({ open, onToggle, onPlan, ready }: { open: boolean; onToggle: () =
         <button className={s.item} onClick={onPlan} title="Plan and mode">
           <span className={s.icon}>{ICON.plan}</span>
           {open && <span className={s.label}>Plan{credits !== null && <> · <span className="mono">{credits}</span> {credits === 1 ? "credit" : "credits"}</>}</span>}
-        </button>
-        <button className={s.item} onClick={toggle} title="Switch the theme">
-          <span className={s.icon}>{ICON.theme}</span>
-          {open && <span className={s.label}>Theme / {theme === "dark" ? "Dark" : "Light"}</span>}
         </button>
         <Link href="/start?step=3" className={s.item} title="How Kairos posts">
           <span className={s.icon}>{ICON.settings}</span>

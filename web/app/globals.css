@@ -1,6 +1,6 @@
-/* Kairos look: the reference agent app's dark shell (near-black rail, a slightly lighter rounded main
+/* Kairos look: the reference agent app's white shell (warm grey rail, a lighter rounded main
    surface, small calm type, opaque cards with a hairline) with one accent of our own, used only for the
-   Kairos line at the proposing score. A light theme is one toggle away (data-theme="light").
+   Kairos line at the proposing score. One theme only: the light (white) shell.
    The serif is for the wordmark alone. Every screen reads these tokens only. */
 @import "@fontsource/instrument-serif/400.css";
 @import "@fontsource/inter-tight/400.css";
@@ -9,28 +9,28 @@
 @import "@fontsource/ibm-plex-mono/500.css";
 
 :root {
-  --bg: #111111;
-  --main: #171717;
-  --bg-muted: #252525;
-  --surface: #1e1e1e;
-  --raised: #252525;
-  --ink: #ededec;
-  --ink-2: #a8a7a3;
-  --hairline: #2f2f2f;
-  --accent: #e5582c;
-  --working: #7aa7dc;
-  --done: #63b58a;
-  --declined: #77766f;
-  --faint: #77766f;
-  --hover: rgba(255, 255, 255, 0.05);
-  --selected: rgba(255, 255, 255, 0.08);
-  --on-accent: #111111;
-  --danger: #f0736a;
-  --backdrop: rgba(0, 0, 0, 0.55);
-  --shadow-float: 0 24px 60px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
-  --glow: radial-gradient(50% 60% at 50% 100%, rgba(229, 140, 70, 0.16), transparent 70%);
-  --field-subtle: #1a1a1a;
-  color-scheme: dark;
+  --bg: #efeeeb;
+  --main: #f7f7f5;
+  --bg-muted: #efeeeb;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --ink: #1f1e1b;
+  --ink-2: #57564f;
+  --hairline: #e3e2e0;
+  --accent: #c2350f;
+  --working: #2f5d8a;
+  --done: #2e6b4a;
+  --declined: #8a8983;
+  --faint: #8a8983;
+  --hover: rgba(31, 30, 27, 0.05);
+  --selected: rgba(31, 30, 27, 0.08);
+  --on-accent: #ffffff;
+  --danger: #b0362a;
+  --backdrop: rgba(31, 30, 27, 0.12);
+  --shadow-float: 0 24px 60px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.05);
+  --glow: radial-gradient(50% 60% at 50% 100%, rgba(194, 53, 15, 0.08), transparent 70%);
+  --field-subtle: #fbfbfa;
+  color-scheme: light;
 
   --r-control: 8px;
   --r-row: 10px;
@@ -75,31 +75,6 @@
   --pad: 32px;
 }
 
-/* The verdict's light values, kept as the second theme. */
-:root[data-theme="light"] {
-  --bg: #efeeeb;
-  --main: #f7f7f5;
-  --bg-muted: #efeeeb;
-  --surface: #ffffff;
-  --raised: #ffffff;
-  --ink: #1f1e1b;
-  --ink-2: #57564f;
-  --hairline: #e3e2e0;
-  --accent: #c2350f;
-  --working: #2f5d8a;
-  --done: #2e6b4a;
-  --declined: #8a8983;
-  --faint: #8a8983;
-  --hover: rgba(31, 30, 27, 0.05);
-  --selected: rgba(31, 30, 27, 0.08);
-  --on-accent: #ffffff;
-  --danger: #b0362a;
-  --backdrop: rgba(31, 30, 27, 0.12);
-  --shadow-float: 0 24px 60px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.05);
-  --glow: radial-gradient(50% 60% at 50% 100%, rgba(194, 53, 15, 0.08), transparent 70%);
-  --field-subtle: #fbfbfa;
-  color-scheme: light;
-}
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
