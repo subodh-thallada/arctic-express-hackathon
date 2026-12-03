@@ -16,7 +16,7 @@ export function MonitorsPage({ data }: { data: CanvasData | null }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Monitors");
   const on = (data?.watches ?? []).filter((w) => w.on);
   return (
-    <section aria-label="Monitors" style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 960, padding: "16px 28px 48px" }}>
+    <section aria-label="Monitors" style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 960 }}>
       <PageHeader title="Monitors" count={on.length ? String(on.length) : undefined} tabs={TABS} tab={tab} onTab={setTab} />
       {tab === "Monitors" && !on.length && <p style={{ margin: "8px 4px", opacity: 0.55 }}>No Monitors yet. Kairos sets them up after it reads your website.</p>}
       {tab === "Monitors" && on.map((w) => {

@@ -19,7 +19,7 @@ export function LibraryPage({ data }: { data: CanvasData | null }) {
   // "This run" is what Kairos posted since the website went in: the clips that carry a channel.
   const clips = tab === "All" ? all : all.filter((c) => c.channels?.length);
   return (
-    <section aria-label="Library" style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 1120, padding: "16px 28px 48px" }}>
+    <section aria-label="Library" style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 1120 }}>
       <PageHeader title="Library" count={`${all.length} videos`} tabs={TABS} tab={tab} onTab={setTab} />
       {!clips.length && <p style={{ margin: "8px 4px", opacity: 0.55 }}>Nothing posted in this run yet. A video joins here once it is approved.</p>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 24, padding: "0 4px" }}>
