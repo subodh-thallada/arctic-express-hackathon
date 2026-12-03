@@ -1,5 +1,18 @@
 // What the Monitors page says about each Monitor, from the same data the canvas reads (168).
 import type { Knowledge, Watch } from "@/lib/api";
+import { startHeat } from "@/lib/heat";
+import { KEENABLE_WS } from "@/lib/sample-sponsors";
+
+// Before a run the page still shows what the run will watch (175): the demo company's three Monitors and their
+// trends at their starting heat, marked as waiting for the run.
+export const READY = "ready · starts with the run";
+export function previewWatches(): Watch[] {
+  const r = KEENABLE_WS.research;
+  return (r?.monitors ?? []).map((m, i) => ({
+    id: m.id, label: m.label, kind: m.kind, target: m.target, on: true, from: `k-${m.from}`,
+    ...startHeat(i), trend: KEENABLE_WS.patterns?.trends[m.id]?.title, evidence: KEENABLE_WS.patterns?.trends[m.id]?.evidence,
+  })) as Watch[];
+}
 
 // Every Monitor is checked on this rhythm in the product; the sample replays it faster.
 export const EVERY = "every 15 min";

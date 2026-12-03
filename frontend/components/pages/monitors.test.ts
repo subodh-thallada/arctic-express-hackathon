@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plainTarget, sourceRow } from "./monitors";
+import { plainTarget, previewWatches, sourceRow } from "./monitors";
 
 describe("plainTarget", () => {
   it("drops the scheme, www and a trailing slash from a page", () => {
@@ -16,5 +16,14 @@ describe("sourceRow", () => {
   });
   it("is empty when the Monitor was added by hand", () => {
     expect(sourceRow({}, [])).toBeUndefined();
+  });
+});
+
+describe("previewWatches", () => {
+  it("is the demo's three Monitors, each with a trend and a starting heat, hottest first", () => {
+    const ws = previewWatches();
+    expect(ws.map((w) => w.id)).toEqual(["m-google", "m-hn", "m-webdev"]);
+    expect(ws.every((w) => w.trend && typeof w.heat === "number")).toBe(true);
+    expect(ws[0].heat).toBeGreaterThan(ws[1].heat!);
   });
 });
