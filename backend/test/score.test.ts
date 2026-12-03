@@ -42,6 +42,9 @@ describe("decide (under 50 declined, 50 and over proposed, 80 and over act now)"
   it("keeps watching while the fit is unknown and the trend could still reach 50", () => {
     expect(decide(parts(30, 15, 0, 0), { fitKnown: false, hosts: 3, ageHours: 84 }).status).toBe("watching");
   });
+  it("never proposes before the fit is judged, however high the rest scores", () => {
+    expect(decide(parts(40, 30, 0, 0), { fitKnown: false, hosts: 4, ageHours: 1 }).status).toBe("watching");
+  });
   it("declines with the weakest reason in plain words", () => {
     expect(decide(parts(10, 25, 0, 5), { fitKnown: true, hosts: 1, ageHours: 10 })).toMatchObject({ status: "refused", reason: "One source only" });
     expect(decide(parts(30, 0, 0, 8), { fitKnown: true, hosts: 3, ageHours: 200 }).reason).toMatch(/^Too old/);

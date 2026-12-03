@@ -49,9 +49,9 @@ export function decide(
   ctx: { fitKnown: boolean; hosts: number; ageHours: number; fitReason?: string; kind?: "competitor" | "community" | "topic" },
 ): Verdict {
   const score = totalOf(p);
-  if (score >= PROPOSE_AT) return { status: "proposed", score, actNow: score >= ACT_NOW_AT };
-  // Before the fit is judged the trend may still make it; judging costs a model call, so only ask when it could.
+  // No pack is written before the fit is judged: that check is where the never list and brand sense apply.
   if (!ctx.fitKnown && score + 10 >= PROPOSE_AT) return { status: "watching", score, actNow: false };
+  if (ctx.fitKnown && score >= PROPOSE_AT) return { status: "proposed", score, actNow: score >= ACT_NOW_AT };
   let reason = "Not confident enough";
   // A competitor post is one page by nature; what matters is whether it moves.
   if (ctx.kind === "competitor" && p.movement < 5 && p.recency > 0) reason = "Not taking off yet";

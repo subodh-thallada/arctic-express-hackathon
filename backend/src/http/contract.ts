@@ -6,6 +6,7 @@
 import { Router, type Request, type Response } from "express";
 import { emit, onActivity } from "../activity";
 import { balance, checkout } from "../agency/billing";
+import { hashtags } from "../agency/distribute";
 import { learn } from "../agency/memory";
 import { DEFAULT_GUARDRAILS, ensureWatches, normalizeWebsite, readBrief, saveCompanyCard, type CompanyCard } from "../agency/onboard";
 import { acceptProposal, editDraft, publishChannel, rejectProposal, takeDown } from "../agency/proposals";
@@ -114,7 +115,12 @@ function limit(req: Request, key: string, perHour: number) {
 
 /* ------------------------------- Mapping ------------------------------- */
 
-const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+const ACRONYMS: Record<string, string> = { ai: "AI", mcp: "MCP", sdr: "SDR", sdrs: "SDRs", api: "API", apis: "APIs", saas: "SaaS", seo: "SEO", llm: "LLM", llms: "LLMs", crm: "CRM", b2b: "B2B", gtm: "GTM", ui: "UI", ux: "UX", eu: "EU" };
+/** Topic labels are stored lowercase so stories group; show them as a title with acronyms intact. */
+const cap = (s: string) => {
+  const t = s.replace(/\b[a-z0-9]+\b/g, (w) => ACRONYMS[w] ?? w);
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+};
 
 function companyOf(b: Brand) {
   return {
@@ -179,7 +185,7 @@ function videoOf(p: Proposal): KDraft["video"] {
 export function draftsOf(p: Proposal): KProposal["drafts"] {
   const c = p.content;
   const e = p.edits ?? {};
-  const tags = (h?: string[]) => (h?.length ? "\n\n" + h.map((x) => (x.startsWith("#") ? x : `#${x}`)).join(" ") : "");
+  const tags = hashtags;
   const out: KProposal["drafts"] = {};
   if (c.linkedin) out.linkedin = { text: e.linkedin ?? c.linkedin.text };
   if (c.x) out.x = { text: e.x ?? c.x.post };

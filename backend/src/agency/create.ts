@@ -8,6 +8,7 @@ import { higgsfieldConfigured } from "../integrations/higgsfield";
 import type { Brand, ContentPackage, Drop, Evidence, MediaJob, Proposal, Signal, Trend } from "../types";
 import { newId, now, truncate } from "../util";
 import { startRender } from "./media";
+import { DEFAULT_GUARDRAILS } from "./onboard";
 import { CREATE_SYSTEM, createSchema } from "./prompts";
 
 export type Moment =
@@ -39,7 +40,7 @@ async function brief(brand: Brand): Promise<{ text: string; learnedFrom: string 
     brand.team ? `Team: ${brand.team}` : "",
     `Keywords: ${brand.keywords.join(", ")}`,
     `Channels to write for: ${brand.channels.join(", ")}`,
-    brand.guardrails?.length ? `NEVER (hard rules, obey every one):\n${brand.guardrails.map((g) => `- ${g}`).join("\n")}` : "",
+    `NEVER (hard rules, obey every one):\n${(brand.guardrails ?? DEFAULT_GUARDRAILS).map((g) => `- ${g}`).join("\n")}`,
     learnings.length ? `What this startup taught us (newest first; follow it):\n${learnings.map((l) => `- ${l.text}`).join("\n")}` : "",
     drops.length ? `Material the startup gave us:\n${drops.map((d) => `- ${DROP_USE[d.kind]}: ${d.name}${d.detail ? ` (${truncate(d.detail, 300)})` : ""}`).join("\n")}` : "",
   ].filter(Boolean);
@@ -163,7 +164,7 @@ export async function createProposal(brand: Brand, moment: Moment): Promise<Prop
     createdAt: now(),
     updatedAt: now(),
   };
-  await say("Writer", "think", "Checking your never list", brand.guardrails?.length ? `Kept: ${brand.guardrails.join(" · ")}.` : "No never list yet.");
+  await say("Writer", "think", "Checking your never list", `Kept: ${(brand.guardrails ?? DEFAULT_GUARDRAILS).join(" · ")}.`);
   const videoFirst = brand.videoTiming === "first" || config.video.renderOn === "proposal";
   await say(
     "Video",

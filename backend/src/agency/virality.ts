@@ -37,12 +37,14 @@ export function parseEngagement(text: string): Engagement {
 }
 
 /** Comments and shares cost the audience more than a like, so they count for more. */
-export function engagementTotal(e: Engagement = {}): number {
+export function engagementTotal(eng?: Engagement | null): number {
+  // Records written before the store ignored undefined hold null here.
+  const e = eng ?? {};
   return (e.likes ?? 0) + 2 * (e.comments ?? 0) + 3 * (e.shares ?? 0) + (e.views ?? 0) / 100 + (e.score ?? 0);
 }
 
 /** 0..1: how likely a post is to be (or become) viral, from engagement size, engagement per hour and freshness. */
-export function viralScore(p: { engagement?: Engagement; publishedAt?: string; observedAt?: string }, now = new Date()): number {
+export function viralScore(p: { engagement?: Engagement | null; publishedAt?: string; observedAt?: string }, now = new Date()): number {
   const t = Date.parse(p.publishedAt ?? p.observedAt ?? "") || now.getTime();
   const ageHours = Math.max(0.5, (now.getTime() - t) / 3.6e6);
   const recency = Math.pow(0.5, ageHours / 36);

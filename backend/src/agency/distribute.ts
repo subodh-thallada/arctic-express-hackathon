@@ -9,9 +9,15 @@ import { store } from "../store";
 import type { Brand, Channel, Proposal, Publication } from "../types";
 import { now } from "../util";
 
+/** A hashtag is one word: the writer sometimes returns "ML Engineering", which no network would link. */
+export function hashtags(h?: string[]): string {
+  const clean = (h ?? []).map((t) => t.replace(/^#/, "").replace(/[^\p{L}\p{N}_]/gu, "")).filter(Boolean);
+  return clean.length ? "\n\n" + [...new Set(clean)].map((t) => `#${t}`).join(" ") : "";
+}
+
 export function captionFor(p: Proposal, channel: Channel): { text: string; title?: string } {
   const c = p.content;
-  const tags = (h?: string[]) => (h?.length ? "\n\n" + h.map((t) => (t.startsWith("#") ? t : `#${t}`)).join(" ") : "");
+  const tags = (h?: string[]) => hashtags(h);
   switch (channel) {
     case "linkedin":
       return { text: c.linkedin?.text ?? c.hook };

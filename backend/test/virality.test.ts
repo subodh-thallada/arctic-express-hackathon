@@ -52,6 +52,10 @@ describe("viralScore", () => {
     expect(s).toBeLessThanOrEqual(1);
     expect(s).toBeGreaterThanOrEqual(0);
   });
+  it("treats a stored null engagement as none", () => {
+    expect(engagementTotal(null)).toBe(0);
+    expect(viralScore({ engagement: null, publishedAt: "2026-12-03T11:00:00Z" }, now)).toBeLessThan(0.55);
+  });
   it("weights comments and shares above likes", () => {
     expect(engagementTotal({ comments: 100 })).toBeGreaterThan(engagementTotal({ likes: 100 }));
     expect(engagementTotal({ shares: 100 })).toBeGreaterThan(engagementTotal({ comments: 100 }));

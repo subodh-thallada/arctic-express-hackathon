@@ -126,7 +126,7 @@ describe("trends and packs", () => {
 
   it("lists scored trends with parts and dated sources", async () => {
     const [t] = (await v.call("/k/api/trends")).body;
-    expect(t).toMatchObject({ id: "tr1", title: "Ai receptionists", kind: "topic", score: 87, status: "proposed", proposalId: "p1" });
+    expect(t).toMatchObject({ id: "tr1", title: "AI receptionists", kind: "topic", score: 87, status: "proposed", proposalId: "p1" });
     expect(t.parts).toEqual({ sources: 40, recency: 30, movement: 0, fit: 9 });
     expect(t.sources).toHaveLength(4);
     expect(t.sources[0]).toMatchObject({ site: "a.com", url: "https://a.com/a" });

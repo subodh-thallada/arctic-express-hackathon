@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { checkPackage, normalizePackage } from "../src/agency/create";
-import { captionFor } from "../src/agency/distribute";
+import { captionFor, hashtags } from "../src/agency/distribute";
 import { normalizeWebsite } from "../src/agency/onboard";
 import { verifyWebhook as verifyCreem } from "../src/integrations/creem";
 import { verifyMonitorWebhook } from "../src/integrations/keenable";
@@ -117,6 +117,13 @@ describe("captions per network", () => {
     expect(captionFor(p, "instagram").text).toBe("Cap\n\n#growth #ai");
     expect(captionFor(p, "youtube")).toEqual({ text: "Desc", title: "Title" });
     expect(captionFor(p, "linkedin").text).toBe("Hook");
+  });
+});
+
+describe("hashtags", () => {
+  it("joins multi-word tags, drops duplicates and stray marks", () => {
+    expect(hashtags(["ML Engineering", "#ai", "ai", "dev-tok", ""])).toBe("\n\n#MLEngineering #ai #devtok");
+    expect(hashtags([])).toBe("");
   });
 });
 
