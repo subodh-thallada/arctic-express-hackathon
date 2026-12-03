@@ -14,7 +14,7 @@ import { SiteField } from "./SiteField";
 import { useNotch } from "./useNotch";
 import { useCanvasData, type CanvasData } from "./useCanvasData";
 import { useView } from "./useView";
-import { crawlPool, nextGap, type CrawlLine } from "./crawl";
+import { burst, crawlPool, nextGap, type CrawlLine } from "./crawl";
 import s from "./canvas.module.css";
 import glass from "@/kit/Glass.module.css";
 import pill from "@/kit/Pill.module.css";
@@ -68,7 +68,7 @@ const GAPS: Partial<Record<StackId, number>> = { company: 56, intelligence: 48, 
 // The feed lists what each call returned, the moment it returns (the working row above shows the call itself).
 const FIT_PAD = 0.2; // the stacks span ~80 % of the window (team, 2026-12-03)
 const FRAME_MIN = 600; // five insights, two calls at work and the Keenable panel under them: the usual run never moves the camera
-const FEED_ROWS = 6;
+const FEED_ROWS = 8;
 const FEED_STEP = 34; // a feed line (32) and the gap under it
 // With milliseconds, so the crawl's speed shows.
 const hms = (iso: string) => { const d = new Date(iso); return `${hm(iso, true)}.${String(d.getMilliseconds()).padStart(3, "0")}`; };
@@ -462,7 +462,7 @@ export function Canvas() {
     const tall = Math.max(...laid.stacks.map((x) => x.h));
     const intel = laid.stacks.find((x) => x.id === "intelligence");
     const mon = laid.stacks.find((x) => x.id === "monitor");
-    const feed = intel && mon ? Math.max(feedTop.current, intel.h, mon.h) + 24 + 250 : 0; // the Keenable panel under them
+    const feed = intel && mon ? Math.max(feedTop.current, intel.h, mon.h) + 24 + 320 : 0; // the Keenable panel under them
     // The camera holds still while rows come and go: the frame it fits only ever grows.
     frame.current = Math.max(frame.current, tall, feed, FRAME_MIN);
     return { x: -24, y: -24 - PAT_ROOM, w: last.x + last.w + 48, h: frame.current + 48 + PAT_ROOM };
@@ -1217,10 +1217,16 @@ function Feed({ events, at, watches, working, company }: { events: ActivityEvent
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let i = 0, t: ReturnType<typeof setTimeout>;
     const tick = () => {
-      const l = { ...pool[i % pool.length], id: i, at: Date.now() };
-      setCrawl((c) => [l, ...c].slice(0, FEED_ROWS + 1));
-      setCount((c) => ({ pages: c.pages + (l.method === "Fetch" ? 1 : 0), searches: c.searches + (l.method === "Search" ? 1 : 0), sites: l.method === "Fetch" ? new Set(c.sites).add(l.target.split("/")[0]) : c.sites }));
-      i += 1;
+      const n = reduced ? 1 : burst(i);
+      const ls = Array.from({ length: n }, (_, k) => ({ ...pool[(i + k) % pool.length], id: i + k, at: Date.now() + k }));
+      setCrawl((c) => [...ls.reverse(), ...c].slice(0, FEED_ROWS + 1));
+      // Each line stands for a few pages read in parallel, so the counter spins in steps of 1-4.
+      setCount((c) => ({
+        pages: c.pages + ls.filter((l) => l.method === "Fetch").reduce((a, l) => a + 1 + (l.id % 4), 0),
+        searches: c.searches + ls.filter((l) => l.method === "Search").length,
+        sites: ls.reduce((set, l) => (l.method === "Fetch" ? new Set(set).add(l.target.split("/")[0]) : set), c.sites),
+      }));
+      i += n;
       t = setTimeout(tick, nextGap(i, reduced));
     };
     t = setTimeout(tick, 0);
@@ -1246,7 +1252,7 @@ function Feed({ events, at, watches, working, company }: { events: ActivityEvent
     <div className={`${glass.glass} ${s.feed}`} style={{ transform: `translate(${at.x}px, ${at.y}px)`, width: at.w }} data-ui>
       <div className={menu.head}>
         <span className={s.feedHead}><img src="/brand/keenable.png" width={16} height={16} alt="" />Keenable, live<span className={s.pulse} data-working={(crawling && working) || undefined} data-still={done || undefined} /></span>
-        <span className={menu.counter}>{done && count.pages ? `crawl done · ${count.pages} pages · ${count.searches} searches · ${count.sites.size} sites` : count.pages ? `${count.pages} pages · ${count.searches} searches · ${count.sites.size} sites${crawling ? " · 6 in parallel" : ""}` : `last ${Math.min(last.length, FEED_ROWS)}`}</span>
+        <span className={menu.counter}>{done && count.pages ? `crawl done · ${count.pages} pages · ${count.searches} searches · ${count.sites.size} sites` : count.pages ? `${count.pages} pages · ${count.searches} searches · ${count.sites.size} sites${crawling ? " · 12 in parallel" : ""}` : `last ${Math.min(last.length, FEED_ROWS)}`}</span>
       </div>
       <div className={s.feedList} style={{ height: FEED_ROWS * FEED_STEP - 2 }}>
         <div ref={strip} className={s.feedStrip}>

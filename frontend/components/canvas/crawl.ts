@@ -25,16 +25,22 @@ const rnd = (i: number, k: number) => {
   return x - Math.floor(x);
 };
 
-export function crawlPool(host: string, competitors: string[], topics: string[], n = 90): Omit<CrawlLine, "id" | "at">[] {
+export function crawlPool(host: string, competitors: string[], topics: string[], n = 320): Omit<CrawlLine, "id" | "at">[] {
   const sites = [host, ...competitors.map(domainOf)];
   const words = topics.length ? topics : [host.split(".")[0]];
   const out: Omit<CrawlLine, "id" | "at">[] = [];
-  for (let i = 0; out.length < n; i++) {
+  const seen = new Set<string>();
+  // Nothing repeats in a run: a line already made is skipped (bounded, in case the inputs are tiny).
+  const push = out.push.bind(out);
+  out.push = (...ls) => { for (const l of ls) { const k = `${l.method} ${l.target}`; if (!seen.has(k)) { seen.add(k); push(l); } } return out.length; };
+  for (let i = 0; out.length < n && i < n * 20; i++) {
     const r = rnd(i, 1);
     if (r < 0.45) {
       const site = sites[Math.floor(rnd(i, 2) * sites.length)];
       const pages = [...PAGES, ...PAGES2];
-      const page = pages[Math.floor(rnd(i, 3) * pages.length)];
+      const day = 1 + Math.floor(rnd(i, 16) * 28), mon = 9 + Math.floor(rnd(i, 17) * 3);
+      const gen = [`/changelog/2026-${mon}-${String(day).padStart(2, "0")}`, `/blog/${words[Math.floor(rnd(i, 18) * words.length)].replace(/\W+/g, "-")}-${day}`, `/docs/guides/${Math.floor(rnd(i, 19) * 900) + 100}`];
+      const page = rnd(i, 3) < 0.5 ? pages[Math.floor(rnd(i, 3) * 2 * pages.length)] : gen[Math.floor(rnd(i, 20) * gen.length)];
       const res = rnd(i, 4) < 0.3 ? "reading" : `${1 + Math.floor(rnd(i, 5) * 6)} facts`;
       out.push({ method: "Fetch", target: `${site}${page}`, result: res });
     } else if (r < 0.7) {
@@ -50,5 +56,8 @@ export function crawlPool(host: string, competitors: string[], topics: string[],
   return out;
 }
 
-// The pause before the next line: 120-220 ms, jittered; 600 ms when motion is reduced.
-export const nextGap = (i: number, reduced: boolean) => (reduced ? 600 : 120 + Math.round(rnd(i, 12) * 100));
+// The pause before the next line: 45-90 ms, jittered, with a burst of 3-4 lines now and then; 600 ms when
+// motion is reduced.
+export const nextGap = (i: number, reduced: boolean) => (reduced ? 600 : rnd(i, 14) < 0.12 ? 0 : 45 + Math.round(rnd(i, 12) * 45));
+// How many lines arrive at once: mostly one, now and then a burst.
+export const burst = (i: number) => (rnd(i, 14) < 0.12 ? 3 + Math.round(rnd(i, 15)) : 1);

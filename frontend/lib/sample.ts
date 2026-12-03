@@ -6,6 +6,7 @@ import type {
 } from "./api";
 import { THRESHOLD, usedThisWeek } from "./api";
 import { climb, drift, history, startHeat } from "./heat";
+import { crawlPool } from "@/components/canvas/crawl";
 import { SAMPLE_TRENDS } from "./sample-trends";
 import { CREEM_WS, KEENABLE_WS } from "./sample-sponsors";
 import type { SampleDecision, SampleInsight, SampleResearch, SampleStory, SampleTrend, SampleWorkspace } from "./sample-types";
@@ -583,8 +584,10 @@ const kev = (kind: ActivityEvent["kind"], method: ActivityEvent["method"], resul
 // working at once, so a black working row is always on screen while research runs (the longest phase,
 // ~12 s). Each call ends with its count in the feed and, for some, an insight row; then the Monitors start,
 // each from the insight that caused it.
-// Research takes at least 12 s with four calls at once (136): each call 3.4-4.4 s.
-const CALL_MS = [4000, 3400, 4400, 3700, 4100, 3500, 4300, 3800, 3600];
+// Research takes at least 12 s with four calls at once (136), each living 500-900 ms (142): the scripted
+// calls that bring an insight are spread across it, the calls between them read pages and bring none.
+const CALL_MS = [700, 560, 880, 640, 790, 520, 830, 600, 740, 680];
+const RESEARCH_MS = 12000;
 function researchSteps(w: SampleWorkspace, steps: Step[]): number {
   const r = researchFor(w);
   const fill = (x: string, s: WsState) => x.replaceAll("{site}", host(s.company?.url ?? w.company.url)).replaceAll("{name}", s.company?.name ?? w.company.name);
@@ -602,9 +605,19 @@ function researchSteps(w: SampleWorkspace, steps: Step[]): number {
       emit(ev("Writer", "think", "Read", `${f.name}: ${k.text}`));
     } });
   }
-  const free = [500, 800, 1100, 1400]; // four calls at once, so the black rows cycle quickly (129)
+  const free = [300, 450, 600, 750]; // four calls at once, so the black rows cycle quickly (129)
   let end = 0;
-  r.steps.forEach((st, i) => {
+  const total = Math.ceil((RESEARCH_MS / 680) * free.length);
+  const every = Math.max(1, Math.floor(total / Math.max(1, r.steps.length)));
+  const pool = crawlPool(host(w.company.url), w.company.competitors ?? [], []);
+  const calls = Array.from({ length: total }, (_, i) => {
+    const real = i % every === every - 1 ? r.steps[Math.floor(i / every)] : undefined;
+    if (real) return real;
+    const l = pool[i % pool.length];
+    return { method: l.method, what: l.target.replace(/^search: /, "“") + (l.method === "Search" ? "”" : ""), result: `${l.target}: ${l.result}` } as (typeof r.steps)[number];
+  });
+  for (const st of r.steps.slice(Math.ceil(total / every))) calls.push(st);
+  calls.forEach((st, i) => {
     const wk = free.indexOf(Math.min(...free));
     const start = free[wk];
     const done = start + CALL_MS[i % CALL_MS.length];
