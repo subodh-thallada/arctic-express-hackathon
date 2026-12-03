@@ -20,7 +20,7 @@ type State = {
 
 const SAMPLE_COMPANY: Company = {
   url: "https://fieldnote.example",
-  name: "Fieldnote (SAMPLE)",
+  name: "Fieldnote",
   sells: "AI meeting notes that write the summary and the follow-ups for you",
   audience: "Small teams that live in back-to-back calls",
   tone: "Plain, friendly, a little dry",

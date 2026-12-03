@@ -8,5 +8,5 @@ if [ -f web/package.json ]; then
   [ -d web/node_modules ] || npm --prefix web ci --silent
   npm --prefix web run --silent typecheck
   npm --prefix web run --silent test
-  npm --prefix web run --silent build
+  NEXT_DIST_DIR=.next-gate npm --prefix web run --silent build
 fi
