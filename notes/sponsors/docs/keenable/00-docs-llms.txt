@@ -1,0 +1,371 @@
+# Keenable
+
+> Web search and page fetch for AI agents, on Keenable's own index. Search and fetch work without an account or API key.
+
+## Search, then read a page
+
+This section has everything a script needs to search and read pages. This Python program searches, then reads the first result whose page can be read. It needs `pip install keenable` and an API key in `KEENABLE_API_KEY`:
+
+```python
+from keenable import Keenable
+
+client = Keenable()  # reads KEENABLE_API_KEY from the environment
+results = client.search("grid-scale battery storage", max_results=5, snippet_max_length=300)
+if not results.results:
+    raise SystemExit("No results")
+for r in results:
+    print(r.title, r.url, r.snippet)
+
+# Fetch the top 3 in one call: each page comes back with content, or with error if it can't be read.
+# With a prompt, content is the answer written from the page. Without one, it is the page as markdown.
+pages = client.fetch([r.url for r in results.results[:3]], prompt="Summarize this page in 2-3 sentences.").results
+page = next((p for p in pages if not p.error), None)
+print(f"{page.url}: {page.content}" if page else f"No page could be read: {pages[0].error.code}")
+```
+
+The same two calls over HTTP, with no SDK. The second call reads the top result's URL from the first:
+
+```bash
+url=$(curl -s -X POST https://api.keenable.ai/v1/search -H "X-API-Key: $KEENABLE_API_KEY" -H "Content-Type: application/json" \
+  -d '{"query": "grid-scale battery storage", "max_results": 5, "snippet_max_length": 300}' | jq -r '.results[0].url // empty')
+# The search response: {"query": "...", "mode": "pro", "results": [{"title": "...", "url": "https://...", "snippet": "...", "published_at": "2026-10-30T00:00:00Z"}]}
+
+if [ -z "$url" ]; then echo "No results"; exit 1; fi
+
+curl -s -X POST https://api.keenable.ai/v1/fetch -H "X-API-Key: $KEENABLE_API_KEY" -H "Content-Type: application/json" \
+  -d "$(jq -n --arg url "$url" '{urls: [$url], content: {prompt: "Summarize this page in 2-3 sentences."}}')"
+# The fetch response: {"results": [{"url": "https://...", "title": "...", "content": "...", "truncated": false, "total_chars": 184}]}
+```
+
+- Search results are ranked, most relevant first. Each has `title` and `url`. `snippet` is left out when Keenable has no excerpt for the page. `description` is deprecated and always empty.
+- Check the HTTP status of a fetch first. On a `200`, check each entry in `results`: a page that can't be read, such as one behind a paywall, has `error` instead of `content`, for example `{"url": "...", "error": {"status": 422, "code": "target_paywalled", "message": "..."}}`. Fetch the next result instead.
+- When every URL in a fetch fails with the same `400`, `401`, `402` or `403`, the whole call fails with that status and there is no `results` array. A single URL that a site blocks returns `403`.
+- Every parameter: [Search API reference](https://docs.keenable.ai/api-reference/search.md) and [Fetch API reference](https://docs.keenable.ai/api-reference/fetch-post.md).
+
+## Essentials
+
+Read these first. The full page index is at the end of this file.
+
+- [Quickstart](https://docs.keenable.ai/index.md): your first search with no account or API key, and setup prompts for your coding agent.
+- [SDKs](https://docs.keenable.ai/sdks.md): install the Python, TypeScript, Go or Rust SDK and search keyless.
+- [MCP server](https://docs.keenable.ai/mcp-server.md): give any MCP client the `search_web_pages` and `fetch_page_content` tools.
+- [Search API reference](https://docs.keenable.ai/api-reference/search.md): every search parameter, operators and the response.
+- [Fetch API reference](https://docs.keenable.ai/api-reference/fetch-post.md): read up to 20 URLs per call as markdown, with `retrieval.max_age_hours` and `content.prompt`.
+- [Rate limits](https://docs.keenable.ai/rate-limits.md): keyless and keyed limits, `429` codes and `Retry-After`.
+- [Errors](https://docs.keenable.ai/errors.md): every error code with its cause, whether to retry, and the fix.
+- [Authentication](https://docs.keenable.ai/authentication.md): API keys, device login and the headers to send.
+- [Balance and usage](https://docs.keenable.ai/credits.md): the free monthly allowance, the prepaid balance and what a call costs.
+- [Production checklist](https://docs.keenable.ai/production.md): keys from the environment, retries, `402`, timeouts and status before you ship.
+
+## Agent instructions
+
+If a user asked you to add Keenable to a project, follow these steps and facts. A user can start this by pasting the prompt from the quickstart:
+
+> Add Keenable web search to this project using the official SDK. Follow https://docs.keenable.ai/sdks.md. Keyless works for trying it; read KEENABLE_API_KEY from the environment for production. Then run a test search with max_results=3 and show me the 3 cited results. If the test call fails (429 or no network), stop, show me the error, and point me to https://docs.keenable.ai/api-keys.
+
+- Base URL: `https://api.keenable.ai`.
+- Use the official SDK for the project's language. Each one works keyless by default:
+  - TypeScript: `npm install keenable`, then `import { Keenable } from "keenable"; console.log((await new Keenable().search("query", { maxResults: 3 })).toContext());`
+  - Python: `pip install keenable`, then `from keenable import Keenable; print(Keenable().search("query", max_results=3).to_context())`
+  - Go: `go get github.com/keenableai/keenable-sdk/go@latest`, then `client, _ := keenable.New(nil)` and `client.Search(ctx, "query", &keenable.SearchOptions{MaxResults: 3})`, printed with `results.ToContext(nil)`
+  - Rust: `cargo add keenable`, then `let client = keenable::Client::new()?;` and `client.search("query").await?`, printed with `results.to_context()`
+- `to_context()` / `toContext()` / `ToContext()` returns a numbered `[1] Title (url)` block a model can cite. Show the user those citations.
+- Keyless is the default. Without a key, calls are limited to 1,000 requests per hour and 10 per second per IP, shared with other traffic from that IP.
+- Raw HTTP without a key goes to the `/public` paths and must name the calling app in the `X-Keenable-Title` header, or the API answers `400 Missing app identifier`:
+  - `POST https://api.keenable.ai/v1/search/public` with a JSON body such as `{"query": "...", "max_results": 3}`
+  - `POST https://api.keenable.ai/v1/fetch/public` with a JSON body such as `{"urls": ["https://example.com"]}` (up to 10 URLs per call, each counting toward the keyless limit). `GET /v1/fetch/public` is deprecated and is removed on 2027-03-01.
+- With an API key: the SDKs read `KEENABLE_API_KEY` from the environment. Over raw HTTP, call `/v1/search` and `/v1/fetch` with the header `X-API-Key: keen_...`. Read the key from the environment in production code. Never ask the user to paste a key into chat; send them to https://docs.keenable.ai/api-keys.
+- To get an API key without the console, use device login: run `keenable login` (CLI), or call the device login endpoints from your own tool, and show the user the link and code it returns. The user approves in the console, or creates a free account first. See https://docs.keenable.ai/authentication#device-login.
+- Every access method in one table (keyless, API key, device login, MCP sign-in, x402), with the rule that an agent never signs up on the user's behalf (an AgentID sign-in has its own account): https://docs.keenable.ai/auth.md
+- When calls fail with `5xx` or time out, check https://status.keenable.ai before retrying for long.
+- For keyless requests and accounts on the default data policy, Keenable logs and stores search queries, fetched URLs, fetch prompts and results. Don't send secrets or personal data in them. See https://docs.keenable.ai/data-privacy.
+- Fetch returns a page as markdown. For a page that is not in Keenable's index, or one that changes often, send `"retrieval": {"max_age_hours": 0}` to fetch the current version from the source. The CLI (`--max-age-hours 0`), the SDKs' `fetch` and the MCP `fetch_page_content` tool take `max_age_hours` set to `0` too.
+- For RL training runs that must never reach a live site, send `max_age_hours: -1` on every fetch: Keenable reads only its stored copy, and a page with no stored copy fails with `not_stored`. Keenable can also turn off live reads for a whole organization on request (email support@keenable.ai). See https://docs.keenable.ai/guides/rl-training.md
+- The search `query` takes operators: `"exact phrase"`, `site:a.com OR site:b.com` for several sites, and `-site:a.com` or `-"phrase"` to leave pages out. `OR` must be in capitals. See https://docs.keenable.ai/api-reference/search.md#search-operators
+- Search `mode` is `pro` (the default, deeper retrieval) or `realtime` (fastest). Each mode is billed as its own SKU, `search.pro` or `search.realtime`.
+- `402` means the organization is out of credits. Do not retry. Stop and ask a human to buy credits in the console or wait for the monthly allowance to reset.
+- `429` means a rate limit was hit. Wait for the number of seconds in `Retry-After`, then retry. Adding an API key removes the hourly cap.
+- `published_at` is an ISO 8601 UTC string such as `2026-10-30T00:00:00Z` on both search results and fetch responses.
+- Monitors (`https://api.keenable.ai/v1/monitors`) watch the web for new pages about a topic, or one page for changes (`"type": "page"`), and need an API key. Write the query as a topic in plain words. Before creating one, list monitors with `GET /v1/monitors` (page through with `cursor`). For a topic, compare each search monitor's `search.query` with it; for a page, compare each page monitor's `page.url` with the URL. Reuse a match only if it is `active` and has the webhook, schedule and options the user asked for (otherwise ask before changing it, or create a new one). Send an `Idempotency-Key` header on create. A new search monitor is empty for minutes to hours: read its results with `GET /v1/monitors/{id}/results`. A page monitor records the page as its baseline on its first run: read the page's history with `GET /v1/monitors/{id}/versions`. Pause a monitor with `PATCH {"status": "paused"}` rather than deleting it. See https://docs.keenable.ai/products/monitors.md
+- Every error, with its cause and fix: https://docs.keenable.ai/errors.md
+- These docs are also an MCP server at `https://docs.keenable.ai/mcp`. Add it to Claude Code with `claude mcp add --transport http keenable-docs https://docs.keenable.ai/mcp`. If you are connected to it and a page is wrong or confusing, report it with the `submit_feedback` tool.
+
+## Which product when
+
+Full table, with what each product returns, access and price: https://docs.keenable.ai/choose.md
+
+| You want to | Use |
+| --- | --- |
+| Find pages about a topic | [Search](https://docs.keenable.ai/products/search.md) |
+| Read a known URL | [Fetch](https://docs.keenable.ai/products/fetch.md) (`max_age_hours` of `0` if the page is not indexed) |
+| Query structured web data | [SELECT](https://docs.keenable.ai/select.md) (needs a free Keenable account) |
+| Get new pages about a topic as they appear | [Monitors](https://docs.keenable.ai/products/monitors.md) (needs an API key) |
+| Pay per call without an account | [Pay per request (x402)](https://docs.keenable.ai/pay-per-request.md) (pays in USDC on Base) |
+
+## Get started
+
+- [Quickstart: give your agent web search](https://docs.keenable.ai/index.md): Give your agent web search in under two minutes, with no account or API key. Paste one prompt into your coding agent, or install the SDK and search.
+- [Use Keenable search and fetch without an API key](https://docs.keenable.ai/guides/keyless-access.md): How to call search and fetch with no API key: the /public paths, the X-Keenable-Title header, /mcp-public, and the 1,000 per hour keyless limit per IP.
+- [Keenable MCP server](https://docs.keenable.ai/mcp-server.md): Connect the Keenable MCP server to Claude Code, Cursor, Codex and other clients for web search and fetch with no key. Sign in for higher limits and Monitors.
+- [Web search agent skill](https://docs.keenable.ai/agent-skill.md): Install the keenable-web-search skill for keyless web search through a bundled script, with no MCP client. Or pick the docs or CLI skills, which can use a key.
+- [Keenable CLI](https://docs.keenable.ai/cli.md): Install the Keenable CLI, sign in once, add Keenable to Claude Code, Cursor and Codex over MCP, and search, fetch and run monitors from the terminal.
+
+### SDKs
+
+- [Keenable SDKs for Python, TypeScript, Go and Rust](https://docs.keenable.ai/sdks.md): Install the official Keenable SDK for Python, TypeScript, Go or Rust with one command, search with no key, then add fetch, tool calling and Monitors.
+- [TypeScript SDK for web search and fetch](https://docs.keenable.ai/sdks/typescript.md): Install the keenable npm package, run a keyless web search, fetch pages, create Monitors, verify webhooks and handle typed errors from TypeScript.
+- [Python SDK for web search and fetch](https://docs.keenable.ai/sdks/python.md): Install the keenable package with pip, run a keyless web search, fetch pages, create Monitors, verify webhooks and use AsyncKeenable from Python.
+- [Go SDK for web search and fetch](https://docs.keenable.ai/sdks/go.md): Add the Keenable Go module, run a keyless web search, fetch pages, create Monitors, verify webhooks and handle typed errors with errors.As.
+- [Rust SDK for web search and fetch](https://docs.keenable.ai/sdks/rust.md): Add the keenable crate, run a keyless web search on Tokio, fetch pages, create Monitors, verify webhooks and match on keenable::Error variants.
+
+## Search
+
+- [Web search API for AI agents](https://docs.keenable.ai/products/search.md): Give your agent ranked web pages with excerpts ready to cite. Try it with no API key. Code, cost per mode, filters by site, date and domain, and gotchas.
+- [Choose a search mode: pro or realtime](https://docs.keenable.ai/guides/choose-a-search-mode.md): How to pick pro for deeper retrieval or realtime for the fastest response, set the mode in each client, and check which mode served a call.
+- [Filter web search results by date](https://docs.keenable.ai/guides/filter-by-date.md): How to keep search results inside a date window with published_after and published_before, relative offsets such as 7d, and the acquired filters.
+  - [Filter web search results by domain](https://docs.keenable.ai/guides/filter-by-domain.md): How to search one site with site, leave hosts out with exclude_domains, and combine both, with the entry rules and the 400 invalid_filter fix.
+  - [Search operators: phrases, sites and exclusions](https://docs.keenable.ai/guides/search-operators.md): How to put quoted phrases, site:, OR, - and parentheses in a query, when to use them instead of the site and exclude_domains parameters, and the 400 fix.
+- [Control the size of web search results](https://docs.keenable.ai/guides/result-size.md): How to set max_results (1 to 50) and snippet_max_length (180 to 10,000) so search results fit your context, and when to send disable_cards for web pages only.
+- [Ground model answers with cited web sources](https://docs.keenable.ai/guides/ground-answers-with-citations.md): How to turn search results into a numbered source block with to_context(), ask the model to cite [n], and map citations back to URLs with cited().
+- [Search best practices](https://docs.keenable.ai/best-practices.md): Get relevant search results at a low context cost: describe the page you want, search in parallel, filter by site and date, and fetch only what you need.
+
+## Fetch
+
+- [Fetch API: any URL as clean markdown](https://docs.keenable.ai/products/fetch.md): Turn any URL into clean markdown your model can read, or get only the part a prompt asks for. Try it with no API key. Code, cost per call and gotchas.
+- [Extract part of a web page with a fetch prompt](https://docs.keenable.ai/guides/fetch-with-prompt.md): How to pass a prompt to fetch so content holds only the facts you asked for, write prompts that return parseable output, and handle the 2,000-character limit.
+- [Fetch the current version of a web page](https://docs.keenable.ai/guides/live-fetch.md): How to set max_age_hours to 0 so fetch reads a page from its source, not the indexed copy, when that's worth it, and how a live read is billed as fetch.live.
+- [Read long web pages without filling your context](https://docs.keenable.ai/guides/long-pages.md): How to cap fetch output with max_chars, read truncated and total_chars to see what was cut, and switch to a prompt when a page runs past 50,000 characters.
+- [Search the web, then fetch the pages you need](https://docs.keenable.ai/guides/search-then-fetch.md): How to answer from search snippets first, fetch a page only when a snippet falls short, ask fetch for only the part you need, and when to read a page live.
+
+## Other APIs
+
+- [Monitors: new web pages about any topic](https://docs.keenable.ai/products/monitors.md): Get new pages about a topic as Keenable crawls them, or the changes to one page, by webhook, MCP or schedule. Free for now. Quickstart, page monitors, limits.
+  - [Create a web monitor with a schedule and sources](https://docs.keenable.ai/guides/create-a-monitor.md): How to create a Keenable monitor: write the topic, limit it to the sites you trust, set a cron schedule, tag it with metadata and retry safely.
+  - [Read monitor results by polling, runs or MCP](https://docs.keenable.ai/guides/read-monitor-results.md): How to read the pages a Keenable monitor found: poll new results since your last read, read each run's digest, or let your agent read them over MCP.
+  - [Receive and verify monitor webhooks](https://docs.keenable.ai/guides/monitor-webhooks.md): Get each new monitor result at your endpoint: subscribe to monitor.result.found, verify the Standard Webhooks signature, test locally, debug failed deliveries.
+- [SELECT: SQL over live web search results](https://docs.keenable.ai/select.md): Ask a question in plain language and get a table back. Your agent writes one read-only SQL SELECT over live search results, and the SELECT MCP server runs it.
+- [Time Machine: search the web as of a past date](https://docs.keenable.ai/api-reference/time-machine.md): Search and read the web as Keenable captured it at a past moment, given by as_of. Nothing published later can appear. Early Access.
+- [Research the web as of a past date with Time Machine](https://docs.keenable.ai/guides/historical-research.md): Search the web as of a past date, list the versions Keenable captured of a page, and read one, with Time Machine and curl. What it costs. Early Access.
+
+## Build with agents
+
+- [Make Keenable your agent's default web tool](https://docs.keenable.ai/default-web-tool.md): Turn off WebSearch and WebFetch in Claude Code, Codex, Cursor and OpenCode so your agent always searches with Keenable. Routing rule, check and undo.
+- [Look up current library docs from a coding agent](https://docs.keenable.ai/guides/docs-lookup-for-coding-agents.md): How to give a coding agent current library docs and changelogs: connect the MCP server, add an AGENTS.md rule, search one docs site, fetch with a prompt.
+- [Build a Mastra agent with web search](https://docs.keenable.ai/guides/build-a-mastra-agent.md): Build a Mastra agent that searches the web and reads pages: keyless first, then typed tools with filters, then Keenable's remote MCP server.
+- [Pay per request (x402)](https://docs.keenable.ai/pay-per-request.md): Call search, fetch and SELECT with no account or API key. Each request pays in USDC on Base over x402, or from a balance bought through ZeroClick.
+
+### Tool calling
+
+- [Web search and fetch as LLM tools](https://docs.keenable.ai/tool-calling.md): Give an LLM web search and page fetch as tools. Pass the SDK's TOOLS to any OpenAI-compatible chat completions client and run each call with run_tool_call.
+- [Web search tools for Claude with the Anthropic API](https://docs.keenable.ai/tool-calling/anthropic.md): Give Claude web search and page fetch as tools on the Messages API: Keenable's tool definitions in Anthropic's format and a loop in Python and TypeScript.
+- [OpenAI web search tools with the Responses API](https://docs.keenable.ai/tool-calling/openai.md): Give OpenAI models web search and page fetch as function tools on the Responses API: Keenable's tool definitions and a loop in Python and TypeScript.
+- [Gemini web search tools with the Interactions API](https://docs.keenable.ai/tool-calling/gemini.md): Give Gemini web search and page fetch as function tools on the Interactions API: Keenable's definitions in Gemini's format and a loop in Python and TypeScript.
+- [Web search tools for Mistral models](https://docs.keenable.ai/tool-calling/mistral.md): Give Mistral models web search and page fetch as function tools: pass the Keenable SDK's TOOLS to chat.complete and run each call, in Python and TypeScript.
+- [Web search tools for open models: Ollama and vLLM](https://docs.keenable.ai/tool-calling/open-models.md): Give a local open-weights model web search and page fetch as tools: a tool loop with Ollama's SDK, and the vLLM server flags for the OpenAI-compatible loop.
+
+## Production
+
+- [Production checklist for the Keenable API](https://docs.keenable.ai/production.md): Ship Keenable search and fetch to production: keys, rate limits, retries with backoff, stopping on 402, timeouts, request IDs in logs and monitoring.
+- [Get a Keenable API key](https://docs.keenable.ai/api-keys.md): Add an API key in three steps to lift the keyless hourly cap and get 100,000 free requests a month. Your code stays the same.
+- [Authenticate Keenable API requests](https://docs.keenable.ai/authentication.md): Get an API key, sign a tool in with device login, pass the key to the API, CLI and MCP server, and read the error responses.
+- [Keenable rate limits](https://docs.keenable.ai/rate-limits.md): Without a key: 1,000 requests per hour and 10 per second per IP. With a key: 10 per second per organization, 25 after $1,000 of top-ups, no hourly cap.
+- [Keenable API errors](https://docs.keenable.ai/errors.md): Look up any Keenable API error by status or code: the cause, whether a retry helps, and the fix. Covers the error body, error types and SDK error classes.
+- [Versioning and deprecation](https://docs.keenable.ai/versioning.md): The Keenable API version is in the path (/v1). Deprecated endpoints, parameters, fields and MCP tools keep working for at least 90 days after notice.
+
+## Billing
+
+- [Keenable pricing](https://docs.keenable.ai/pricing.md): Search and fetch are free without a key. With a key, you get 100,000 free requests a month, then pay $4 per 1,000. What each call costs and what isn't billed.
+- [Balance and usage](https://docs.keenable.ai/credits.md): The free allowance of 100,000 requests a month, your prepaid dollar balance after that, how each response reports its cost, and what happens when it runs out.
+- [Auto top-up for your prepaid balance](https://docs.keenable.ai/auto-top-up.md): Refill your prepaid balance automatically: the threshold, amount and monthly limit you set, when your card is charged, and what a declined charge does.
+
+## Compare and migrate
+
+- [Evaluate search APIs on your own queries](https://docs.keenable.ai/guides/evaluate-search-apis.md): Compare web search APIs fairly: build a gold set, run the same queries with equal settings, judge results blind and avoid the pitfalls that skew scores.
+- [Search API benchmarks: speed and open NEEDLE data](https://docs.keenable.ai/benchmarks.md): Keenable's speed on the Artificial Analysis Search Index, and NEEDLE, the open benchmark we run: verticals, engines, raw data and how to re-score.
+- [Choose a Keenable product for your job](https://docs.keenable.ai/choose.md): Pick Search, Fetch, SELECT, Monitors or pay per request by the job your agent has to do: what each returns, the access it needs and its price.
+- Migrate
+  - [Migrate to Keenable](https://docs.keenable.ai/migrate.md): Switch from Tavily, Exa, Brave, Perplexity, SerpApi, Serper, Firecrawl, Parallel, Jina or Linkup to Keenable search and fetch, with mappings for each.
+  - [Migrate from Tavily to Keenable](https://docs.keenable.ai/migrate/tavily.md): Move a Tavily integration to Keenable: map Search and Extract to /v1/search and /v1/fetch, parameter by parameter, with before and after code.
+  - [Migrate from Exa to Keenable](https://docs.keenable.ai/migrate/exa.md): Move an Exa integration to Keenable: map /search and /contents to /v1/search and /v1/fetch, with camelCase to snake_case names and before and after code.
+  - [Migrate from the Brave Search API to Keenable](https://docs.keenable.ai/migrate/brave.md): Move a Brave Search API integration to Keenable: map web search query parameters to a POST /v1/search body and web.results to results.
+  - [Migrate from the Perplexity Search API to Keenable](https://docs.keenable.ai/migrate/perplexity.md): Move a Perplexity Search API integration to Keenable: map POST /search filters, dates and result fields to POST /v1/search, with before and after code.
+  - [Migrate from SerpApi or Serper to Keenable](https://docs.keenable.ai/migrate/serpapi-serper.md): Move a SerpApi or Serper Google search integration to Keenable: map q, tbs and organic results to POST /v1/search, with before and after code.
+  - [Migrate from Firecrawl to Keenable](https://docs.keenable.ai/migrate/firecrawl.md): Move a Firecrawl integration to Keenable: map /scrape to POST /v1/fetch and /search to POST /v1/search, field by field, with before and after code.
+  - [Migrate from Parallel to Keenable](https://docs.keenable.ai/migrate/parallel.md): Move a Parallel Search or Extract integration to Keenable: map search_queries, advanced_settings and excerpts to /v1/search and /v1/fetch.
+  - [Migrate from Jina Reader to Keenable](https://docs.keenable.ai/migrate/jina.md): Move a Jina Reader integration to Keenable: map r.jina.ai to POST /v1/fetch and s.jina.ai to POST /v1/search, header by header, with before and after code.
+  - [Migrate from Linkup to Keenable](https://docs.keenable.ai/migrate/linkup.md): Move a Linkup integration to Keenable: map /v1/search, depth and outputType to POST /v1/search, field by field, with before and after code.
+- [Run high-volume web research within rate limits](https://docs.keenable.ai/guides/high-volume-research.md): How to run many searches and fetches in parallel: cap calls in flight, retry a 429 after Retry-After, group a run with a session ID, and raise your limit.
+- [Estimate monthly cost from your request volume](https://docs.keenable.ai/guides/cost-at-volume.md): How to estimate a monthly Keenable bill: add searches and fetches, subtract 100,000 free requests, multiply by $4 per 1,000, then check it with usage.credits.
+- [Use Keenable in RL training without the live web](https://docs.keenable.ai/guides/rl-training.md): Give an RL environment web search and fetch that never reach a live site: stored copies only, an organization-wide setting, and a fixed snapshot.
+
+## Resources
+
+- [Security and privacy](https://docs.keenable.ai/security.md): What Keenable logs per search and fetch request, how API keys are handled, how zero data retention works, and how to report a vulnerability.
+- [Data and privacy](https://docs.keenable.ai/data-privacy.md): What Keenable logs from your search and fetch requests, how long the policies let it keep data, how zero data retention works, and who to contact.
+- [Keenable crawlers](https://docs.keenable.ai/crawlers.md): The KeenableBot and Keenable-User user agents, the published IP lists to verify them, and the robots.txt rules to allow or block KeenableBot.
+- [Keenable glossary](https://docs.keenable.ai/glossary.md): Definitions of the terms you meet when you build on Keenable, from snippet, card and acquired_at to x402, MCP, monitor runs and webhook signatures.
+- [Keenable FAQ](https://docs.keenable.ai/faq.md): Short answers about keyless use, API keys, search modes, live fetch, prices, 402 and 429 errors and getting help, each linking to the full detail.
+- [Get help with Keenable](https://docs.keenable.ai/help.md): Where to get help with Keenable: Discord for questions, support@keenable.ai for account and billing, the status page, and what to put in a bug report.
+- [Keenable guides for web search and fetch](https://docs.keenable.ai/guides/index.md): How-to guides for Keenable search and fetch: filters, operators, result size, fetch prompts, live and long pages, citations, keyless, volume and cost.
+
+## API Reference
+
+- [Keenable API reference](https://docs.keenable.ai/api-reference.md): Call Keenable search and fetch over HTTP at api.keenable.ai, with the X-API-Key header or the keyless /public paths. Endpoints, limits and billing.
+- [Search API reference](https://docs.keenable.ai/api-reference/search.md): Search the web with POST /v1/search: ranked results with titles, URLs and snippets, filtered by site, excluded domains, publish date or index date.
+- [Search without a key API reference](https://docs.keenable.ai/api-reference/search-public.md): Try web search in the playground with POST /v1/search/public: no API key, the same body and response as /v1/search, limited per IP address.
+- [Fetch (POST) API reference](https://docs.keenable.ai/api-reference/fetch-post.md): Read up to 20 web pages in one call with POST /v1/fetch: markdown, an answer to a prompt, typed JSON, links and images for each URL.
+- [Fetch without a key API reference](https://docs.keenable.ai/api-reference/fetch-public.md): Try page fetch in the playground with POST /v1/fetch/public: no API key, the same body and response as POST /v1/fetch, limited per IP address.
+- [Billing API: call prices and balance](https://docs.keenable.ai/api-reference/billing.md): Read what each call costs with GET /v1/billing and, with an API key, how much money your organization has left. Free, read-only, key optional.
+- [Usage API: requests and credits per key](https://docs.keenable.ai/api-reference/usage.md): Read requests and credits for each API key of your organization, per UTC day, with GET /v1/usage. Reconcile each key's spend. Free and read-only.
+- [Get API key identity](https://docs.keenable.ai/api-reference/auth-user.md): Check that an API key works with GET /v1/auth/user, and see the user who created it and the organization it belongs to. Free.
+
+### Monitors
+
+- [Monitors API: create a monitor](https://docs.keenable.ai/api-reference/monitors/create.md): Create a monitor with POST /v1/monitors: a topic or a page to watch, an optional schedule and webhook. The response carries the webhook signing secret.
+- [Monitors API: list monitors](https://docs.keenable.ai/api-reference/monitors/list.md): List your organization's monitors with GET /v1/monitors, newest first, filtered by status, name or metadata, with cursor pagination.
+- [Monitors API: get a monitor](https://docs.keenable.ai/api-reference/monitors/get.md): Get one monitor with GET /v1/monitors/{id}: its query or page, status, schedule, webhook and next three run times.
+- [Monitors API: update a monitor](https://docs.keenable.ai/api-reference/monitors/update.md): Change a monitor with PATCH /v1/monitors/{id}: send only what changes, or set status to paused or active to pause or resume it.
+- [Monitors API: delete a monitor](https://docs.keenable.ai/api-reference/monitors/delete.md): Delete a monitor and all its results with DELETE /v1/monitors/{id}. This can't be undone; pause a monitor to stop it for a while.
+- [Monitors API: run a monitor now](https://docs.keenable.ai/api-reference/monitors/trigger.md): Start a monitor run outside its schedule with POST /v1/monitors/{id}/trigger. The run returns queued; read it a few seconds later.
+- [Monitors API: list runs](https://docs.keenable.ai/api-reference/monitors/runs.md): List a monitor's runs with GET /v1/monitors/{id}/runs, newest first, each with the pages or page changes it found. Use it to find failed runs.
+- [Monitors API: get a run](https://docs.keenable.ai/api-reference/monitors/run.md): Get one monitor run with GET /v1/monitors/{id}/runs/{run_id}: its status, the results or page changes it found, and the error if it failed.
+- [Monitors API: list results](https://docs.keenable.ai/api-reference/monitors/results.md): List a monitor's results with GET /v1/monitors/{id}/results: every result it accepted, newest first, one per story, filtered by importance.
+- [Monitors API: list versions](https://docs.keenable.ai/api-reference/monitors/versions.md): List a page monitor's versions with GET /v1/monitors/{id}/versions, newest first, each with its source, whether it was notified and its diff.
+- [Monitors API: list deliveries](https://docs.keenable.ai/api-reference/monitors/deliveries.md): List a monitor's webhook deliveries of the last 7 days with GET /v1/monitors/{id}/deliveries: attempts, the last error and the next retry.
+- [Monitors API: count monitors](https://docs.keenable.ai/api-reference/monitors/stats.md): Count your organization's monitors by status and schedule type with GET /v1/monitors/stats, to see how many are active without paging the list.
+- [Monitors API: bulk actions](https://docs.keenable.ai/api-reference/monitors/bulk.md): Pause, resume or delete many monitors at once with POST /v1/monitors/bulk, chosen by ID or by filter, with a dry run by default.
+- [Monitors webhook payload](https://docs.keenable.ai/api-reference/monitors-webhook-payload.md): The body and headers of every Monitors webhook delivery: the event envelope, the ten event types, and the monitor, run, result and page objects in data.
+
+### Deprecated
+
+- [Fetch (GET, deprecated) API reference](https://docs.keenable.ai/api-reference/deprecated/fetch-get.md): Deprecated. Fetch one page with GET /v1/fetch. It works until 1 March 2027. New code uses POST /v1/fetch, which reads up to 20 pages per call.
+
+## Integrations
+
+### Overview
+
+- [Keenable integrations for agents and AI tools](https://docs.keenable.ai/integrations.md): Connect Keenable web search and page fetch to Claude Code, Cursor, Codex, LangChain, the Vercel AI SDK and other agent tools. Many work without an API key.
+- [Keenable in MCP registries and directories](https://docs.keenable.ai/integrations/directories.md): Every MCP registry, connector directory and skill catalog that lists Keenable, with a link to each listing and the install command it uses.
+
+### Inference providers
+
+- [Baseten server-side web search tools](https://docs.keenable.ai/integrations/baseten.md): Keenable web search and page fetch as server-side tools on Baseten Model APIs, called by the model inside the inference loop.
+- [Web search tools for OpenRouter models](https://docs.keenable.ai/integrations/openrouter.md): Web search and page fetch for any OpenRouter model, as tools it calls itself: from Python, the AI SDK, or the Agent SDK over MCP. No Keenable key needed.
+- [Keenable SDK with Cerebras inference](https://docs.keenable.ai/integrations/cerebras.md): Ground Cerebras Inference models in live web results with the Keenable SDK: one search for cited answers, or tool calling with TOOLS, in Python and Node.
+- [OmniRoute web search and fetch with Keenable](https://docs.keenable.ai/integrations/omniroute.md): Route web search and page fetch through Keenable in the OmniRoute AI gateway with provider keenable-search. No key needed, in OmniRoute 3.8.54 and later.
+
+### Frameworks & SDKs
+
+- [Vercel AI SDK web search tools](https://docs.keenable.ai/integrations/vercel.md): Keyless web search and page fetch for the Vercel AI SDK (`@keenable/ai-sdk`), plus Vercel Connect to keep the API key out of environment variables.
+- [Agno web search toolkit](https://docs.keenable.ai/integrations/agno.md): Give Agno agents web search and page reading with KeenableTools, a toolkit built into Agno, with no API key required.
+- [AG2 web search toolkit](https://docs.keenable.ai/integrations/ag2.md): Give AG2 agents web search and page fetch with KeenableSearchToolkit, built into AG2 1.2.2 and later, with no API key required.
+- [Composio web search toolkit](https://docs.keenable.ai/integrations/composio.md): Keenable as a Composio toolkit: your agent searches the web and reads pages through Composio, next to the other apps it uses there.
+- [CrewAI web search tool](https://docs.keenable.ai/integrations/crewai.md): Give CrewAI agents Keenable web search with a small tool that wraps the official Python SDK. It runs without an API key, or with your key's limits.
+- [Google ADK web search over MCP](https://docs.keenable.ai/integrations/google-adk.md): Give Google ADK agents Keenable web search and page fetch by adding the hosted MCP server as an McpToolset. No ADK-specific package or API key needed.
+- [Haystack web search components](https://docs.keenable.ai/integrations/haystack.md): Add web search and page fetch to Haystack pipelines with the KeenableWebSearch and KeenableFetcher components. They work without an API key.
+- [LangChain web search tool](https://docs.keenable.ai/integrations/langchain.md): Give LangChain agents web search and page fetch with langchain-keenable: the KeenableSearch and KeenableFetch tools, keyless or with an API key.
+- [LazyLLM web search tool](https://docs.keenable.ai/integrations/lazyllm.md): Search the web from LazyLLM with KeenableSearch, a built-in search tool that works without an API key. Install LazyLLM from its main branch.
+- [LlamaIndex web search tool](https://docs.keenable.ai/integrations/llamaindex.md): Give LlamaIndex agents web search and page fetch with KeenableToolSpec. Results come back as documents with source URLs, and no API key is needed.
+- [Mastra web search tool](https://docs.keenable.ai/integrations/mastra.md): Give Mastra agents web search and page fetch with the @keenable/mastra package: the keenable-search and keenable-fetch tools.
+- [mcporter web search over MCP](https://docs.keenable.ai/integrations/mcporter.md): Call Keenable web search and page fetch from the mcporter CLI and runtime: one keenable entry in mcporter.json, with no API key required.
+- [NVIDIA NeMo Agent Toolkit web search](https://docs.keenable.ai/integrations/nemo-agent-toolkit.md): Give NVIDIA NeMo Agent Toolkit agents web search and page fetch with the Keenable function group (keenable__search, keenable__fetch).
+- [OctoTools web search tool](https://docs.keenable.ai/integrations/octotools.md): Give OctoTools solvers web search with Keenable_Search_Tool, a tool card in the OctoTools toolbox, with site and date filters and no API key.
+- [PraisonAI web search tool](https://docs.keenable.ai/integrations/praisonai.md): Give PraisonAI agents web search with keenable_search, a tool in the official praisonai-tools package. Pass it in the agent's tools list, with no key.
+- [Scalekit AgentKit web search connector](https://docs.keenable.ai/integrations/scalekit.md): Keenable MCP as a built-in connector in Scalekit AgentKit: each of your users signs in to Keenable once, and your agent calls search and fetch through Scalekit.
+- [Spider web search provider for Rust](https://docs.keenable.ai/integrations/spider.md): Search the web from the Spider Rust crawler with KeenableProvider, behind the search_keenable feature. Works without an API key.
+- [ToolUniverse web search backend](https://docs.keenable.ai/integrations/tooluniverse.md): Select Keenable as the backend of ToolUniverse's web_search tool with backend="keenable", in ToolUniverse 1.5.9 and later. No API key required.
+- [Keenable search in RL and eval environments](https://docs.keenable.ai/integrations/rl-eval-environments.md): Use Keenable as the search backend in SkillOpt OfficeQA rollouts and Halo GRPO search environments: one config value, opt-in, never a default.
+- [AgentField deep research agent with Keenable](https://docs.keenable.ai/integrations/agentfield.md): Run AgentField's deep research example on Keenable web search with SEARCH_PROVIDER=keenable. No account or API key needed.
+- [npcpy web search with Keenable](https://docs.keenable.ai/integrations/npcpy.md): Search the web from npcpy with the keenable provider for search_web, or call search_keenable directly. No API key needed, in npcpy 2.1.28 and later.
+
+### Coding agents
+
+- [Web search in Codex over MCP](https://docs.keenable.ai/integrations/codex.md): Add Keenable to Codex over MCP or the Plugins Directory, and turn off Codex's built-in web search so the agent calls Keenable.
+- [Web search in Cursor over MCP](https://docs.keenable.ai/integrations/cursor.md): Add Keenable to Cursor over MCP with one click, an mcp.json entry or the Keenable CLI, and turn off Cursor's own web search.
+- [DeepSeek Harness web search and fetch](https://docs.keenable.ai/integrations/deepseek-harness.md): Keenable web search and page fetch for DeepSeek Harness's built-in web_search and web_fetch tools, with any model and no API key.
+- [Google Antigravity web search plugin](https://docs.keenable.ai/integrations/antigravity.md): Install Keenable from the Plugin Marketplace in Antigravity: web search, page fetch and a web lookup skill, with no API key.
+- [OpenCode web search plugin](https://docs.keenable.ai/integrations/opencode.md): Give OpenCode agents web search and page fetch as native tools with the opencode-keenable plugin. Add one line to opencode.json, with no CLI or login.
+- [Pi coding agent web search package](https://docs.keenable.ai/integrations/pi.md): Give the Pi coding agent web search and page fetch with the @keenable/pi-search package, or pick Keenable in pi-web-access.
+- [Web search in Devin Desktop over MCP](https://docs.keenable.ai/integrations/devin-desktop.md): Add Keenable to Devin Desktop (formerly Windsurf) over MCP. Config paths for Devin Local and the legacy Windsurf data directory.
+- [oh-my-pi web search with Keenable](https://docs.keenable.ai/integrations/oh-my-pi.md): Use Keenable as the web search engine in oh-my-pi (omp), the coding agent, with the web/keenable model role. Works without an API key.
+- [OpenClaude web search with Keenable](https://docs.keenable.ai/integrations/openclaude.md): Make Keenable the web search backend in OpenClaude with /search keenable or WEB_SEARCH_PROVIDER=keenable. No key needed, in OpenClaude 0.34.0 and later.
+- [FrontierAgent web search with Keenable](https://docs.keenable.ai/integrations/frontier-agent.md): Set WEB_SEARCH_PROVIDER=keenable to send FrontierAgent's web_search tool to Keenable, up to 50 results per query. Works without an API key.
+- [Claude Octopus research with Keenable search](https://docs.keenable.ai/integrations/claude-octopus.md): Set OCTOPUS_RESEARCH_WEB_SEARCH=keenable so Claude Octopus research runs one Keenable search and hands every perspective the top results. No key needed.
+- [Gajae-Code web search with Keenable](https://docs.keenable.ai/integrations/gajae-code.md): Use Keenable as the web search provider in Gajae-Code (gjc), the coding-agent harness, with providers.webSearch set to keenable. No key needed.
+
+### Chat apps
+
+- [AnythingLLM web search provider](https://docs.keenable.ai/integrations/anythingllm.md): Turn on Keenable, the built-in web search provider for AnythingLLM agents since v1.16.2. Pick it under Agent Skills and leave the API key empty.
+- [ChatGPT web search plugin](https://docs.keenable.ai/integrations/chatgpt.md): Install Keenable from OpenAI's Plugins Directory to give ChatGPT web search and page fetch, and keep ChatGPT's own web search from competing with it.
+- [Web search in Claude and Claude Code](https://docs.keenable.ai/integrations/claude.md): Add Keenable web search to Claude from the Connectors Directory, or to Claude Code with one command, and keep Claude's own web search from competing.
+- [Web search in Gemini and Gemini CLI](https://docs.keenable.ai/integrations/gemini.md): Add Keenable to the Gemini app as a custom MCP app, or to Gemini CLI with one command, and keep Gemini CLI's own web search from competing with it.
+- [CowAgent web search provider](https://docs.keenable.ai/integrations/cowagent.md): Turn on Keenable in CowAgent's built-in web_search tool, in CowAgent 2.1.8 and later. Add the provider in the web console and leave the API key empty.
+- [LibreChat web search provider](https://docs.keenable.ai/integrations/librechat.md): Turn on LibreChat web search with no signup. Keenable is built in as both search provider and content scraper, the only keyless option for either.
+- [tgpt terminal web search](https://docs.keenable.ai/integrations/tgpt.md): Use Keenable as the web search provider in tgpt, the terminal AI chat, with SEARCH_PROVIDER=keenable. No API key needed, in tgpt 2.16.0 and later.
+
+### Low-code builders
+
+- [Convex web search component](https://docs.keenable.ai/integrations/convex.md): Add Keenable search and fetch to a Convex app with the @keenable/convex component, with or without an API key.
+- [Dify web search plugin](https://docs.keenable.ai/integrations/dify.md): Add web search and page fetch to Dify agents and workflows with the Keenable plugin from the Dify Marketplace. Works without an API key.
+- [Langflow web search components](https://docs.keenable.ai/integrations/langflow.md): Add web search and page fetch to the Langflow canvas with the Keenable Search and Keenable Fetch components. Works without an API key.
+- [n8n web search node](https://docs.keenable.ai/integrations/n8n.md): Search the web and fetch pages in n8n workflows and AI Agent tools with the Keenable community node. Works without an API key.
+- [RAGFlow web search tool](https://docs.keenable.ai/integrations/ragflow.md): Give RAGFlow agents web search with the Keenable tool built into RAGFlow's visual agent builder. Works without an API key.
+- [Web search for Replit Agent over MCP](https://docs.keenable.ai/integrations/replit.md): Give Replit Agent web search and page fetch through the Keenable MCP server: one click, then sign in to Keenable.
+- [Web search in Tines stories](https://docs.keenable.ai/integrations/tines.md): Call Keenable web search and page fetch from Tines stories with the HTTP Request action, with no key to start.
+
+### Search & RAG
+
+- [de-anthropocentric research engine web retrieval](https://docs.keenable.ai/integrations/de-anthropocentric-research-engine.md): Keenable is one of the MCP servers the de-anthropocentric research engine recommends for web retrieval, with no install and no key.
+- [GPT Researcher web search retriever](https://docs.keenable.ai/integrations/gpt-researcher.md): Give GPT Researcher keyless web search with the gpt-researcher-keenable retriever plugin. Install it and set RETRIEVER=keenable, with no code changes.
+- [Hermes Agent web search backend](https://docs.keenable.ai/integrations/hermes-agent.md): Keenable ships inside Hermes Agent as a web backend for web_search and web_extract. There's no plugin to install, and no API key or account to create.
+- [ketch web search backend](https://docs.keenable.ai/integrations/ketch.md): Search the web from ketch, the agent CLI written in Go, with its built-in Keenable backend. Install ketch 0.14.1 or later with Homebrew. No key needed.
+- [Lightpanda browser web search](https://docs.keenable.ai/integrations/lightpanda.md): Keenable is the search engine behind the search tool in the Lightpanda headless browser, built in since 0.4.0, and the one engine there with no key.
+- [Nanobot web search provider](https://docs.keenable.ai/integrations/nanobot.md): Switch Nanobot's built-in web search from DuckDuckGo to Keenable with one config setting. There's nothing to install, and it needs no API key.
+- [Omnigent web search backend](https://docs.keenable.ai/integrations/omnigent.md): Select Keenable as the backend of Omnigent's built-in web_search tool with the search_provider setting. No separate package, and no API key needed.
+- [OpenClaw web search provider](https://docs.keenable.ai/integrations/openclaw.md): Add Keenable web search to OpenClaw with the @keenable/openclaw-search provider plugin from npm or ClawHub. Needs OpenClaw 2026.6.1 or later, no key.
+- [PipesHub web search provider](https://docs.keenable.ai/integrations/pipeshub.md): Use Keenable as the web search provider for PipesHub assistants, from workspace settings or the admin API. No API key needed, in PipesHub 1.1.0 and later.
+- [Rakazo web search provider](https://docs.keenable.ai/integrations/rakazo.md): Keenable as a built-in web provider in Rakazo, the open source self-hosted AI agent. Serves web_search and web_fetch, no key needed.
+- [Keenable engine for SearXNG](https://docs.keenable.ai/integrations/searxng.md): Add Keenable results to a SearXNG instance with the built-in keenable engine (shortcut !keen), enabled in settings.yml.
+- [Vellum Assistant web search provider](https://docs.keenable.ai/integrations/vellum-assistant.md): Keenable as a built-in web-search provider in Vellum Assistant, alongside Brave, Perplexity, Tavily and Firecrawl.
+- [web-search-plus provider for Hermes](https://docs.keenable.ai/integrations/web-search-plus.md): Add Keenable web search and page extraction to the Hermes agent with web-search-plus, a community plugin. Install it and pin Keenable as the default.
+- [WeKnora web search provider](https://docs.keenable.ai/integrations/weknora.md): Use Keenable as a built-in web search provider in Tencent WeKnora, set up in the settings or over the API. Works without an API key.
+- [ZeroClaw web search provider](https://docs.keenable.ai/integrations/zeroclaw.md): Select Keenable as the web search provider in ZeroClaw, the Rust agent runtime, in v0.8.6 and later. Set one line in config.toml. It needs no API key.
+- [career-ops job search plugin for Keenable](https://docs.keenable.ai/integrations/career-ops.md): Find job postings on employers' own ATS pages from career-ops with the Keenable plugin: a search command and a portals.yml provider. No key needed.
+- [Obscura browser MCP server with Keenable search](https://docs.keenable.ai/integrations/obscura.md): Add a web_search tool to Obscura's MCP server with OBSCURA_WEB_SEARCH=keenable, so the agent finds pages before it browses them. No key needed.
+- [hyperresearch web provider with Keenable](https://docs.keenable.ai/integrations/hyperresearch.md): Use Keenable as the web provider in hyperresearch, the deep-research pipeline, for search and page fetch. No key or extra install, 0.13.1 and later.
+- [Qwen-MM-Plugins search with Keenable](https://docs.keenable.ai/integrations/qwen-mm-plugins.md): Use Keenable for web_search and web_extractor in the Qwen-MM-Plugins search plugin with QWEN_MM_SEARCH_BACKEND=keenable. Works without an API key.
+
+### Memory
+
+- [cognee web fetch backend](https://docs.keenable.ai/integrations/cognee.md): Give cognee clean Markdown pages: Keenable is the web-fetch backend behind cognee's URL ingestion and scheduled scraper.
+
+### Voice agents
+
+- [Pipecat web search for voice agents](https://docs.keenable.ai/integrations/pipecat.md): KeenableWebSearch gives Pipecat voice agents web search and page fetch as function-call tools, tuned for spoken conversation. In Pipecat 1.8.0 and later.
+- [Live web search for Tavus PALs](https://docs.keenable.ai/integrations/tavus.md): Give a Tavus PAL live web search with one API tool that calls Keenable, so it can answer questions about current events mid-conversation.
+- [Qwen Audio Agent web search with Keenable](https://docs.keenable.ai/integrations/qwen-audio-agent.md): Give Qwen Audio Agent's voice assistant Keenable web search with QWEN_AUDIO_WEB_SEARCH_PROVIDER=keenable. No key needed, in release 2.1.0 and later.
+
+## Cookbook
+
+- [Keenable cookbook: web search recipes and guides](https://docs.keenable.ai/cookbook.md): Recipes and guides for building on Keenable. Search by topic, filter by product, and open a runnable example for search, fetch, monitors and SELECT.
+
+### Recipes
+
+- [Keenable recipes: web search apps to build](https://docs.keenable.ai/recipes/index.md): Build complete apps on Keenable: RAG with fresh results, Monitors to Slack, competitor watch, fact-checking, SELECT enrichment, x402 payments and more.
+- [RAG with fresh web results and citations](https://docs.keenable.ai/recipes/rag-with-fresh-web-results.md): Retrieve pages published in the last 30 days, render them as numbered sources and prompt your model to answer with citations. Runs with no API key.
+- [Research loop: search, filter, read, extract and cite](https://docs.keenable.ai/recipes/research-loop.md): Research a question in five steps: search broadly, filter to authoritative sources, fetch the best pages, extract the passage with a prompt, and cite each URL.
+- [Fact-check a claim with cited web sources](https://docs.keenable.ai/recipes/fact-check-with-citations.md): Check a claim against the pages that discuss it: search, then fetch each page with a prompt that returns a verdict and the quoted sentence, per URL.
+- [Send Keenable Monitors news to a Slack channel](https://docs.keenable.ai/recipes/news-monitor-to-slack.md): Post each new page a Keenable monitor finds to Slack: verify the monitor.result.found webhook, then forward the title, link and summary to an incoming webhook.
+- [Competitor watch: a weekday digest of rival sites](https://docs.keenable.ai/recipes/competitor-watch.md): Watch a competitor's own domains with a Keenable monitor and get a weekday 9:00 digest of new pages, summarized in your own JSON Schema.
+- [Enrich a list with web data in one SELECT query](https://docs.keenable.ai/recipes/enrich-a-list-with-select.md): Add web facts to every item in a list with one SELECT query: one search per item, fields extracted by an LLM, one row per item with its source count.
+- [Let an agent pay per search with x402](https://docs.keenable.ai/recipes/agent-pays-with-x402.md): Give an agent web search and fetch with no account or API key: it pays each call in USDC on Base over x402, and your client refuses offers above a cap.
+
+## Changelog
+
+- [Keenable changelog](https://docs.keenable.ai/changelog.md): New Keenable features and changes by month, newest first: search and fetch parameters, the MCP server, SELECT, billing, and new integrations.
+
+### Launches
+
+- [Moderation replaces safety_mode on search](https://docs.keenable.ai/changelog/2026-11-moderation.md): Released 23 November 2026: send moderation moderate or strict to remove unsafe results. safety_mode is deprecated and stops working on 1 March 2027.
+- [Four Monitors tools over MCP](https://docs.keenable.ai/changelog/2026-11-mcp-monitors-tools.md): Released 18 November 2026: the MCP server lists four Monitors tools, and get_monitor_results replaces whats_new and monitor_pages.
+- [Safe search for pro and realtime search](https://docs.keenable.ai/changelog/2026-11-safe-search.md): Released November 2026: send safety_mode moderate or strict on a pro or realtime search to remove results a safety model judges unsafe.

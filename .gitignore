@@ -1,0 +1,13 @@
+.claude/worktrees/
+.claude/orchestration/
+.claude/settings.local.json
+.env
+.venv/
+venv/
+__pycache__/
+node_modules/
+dist/
+models/
+*.gguf
+docs/local/
+.DS_Store

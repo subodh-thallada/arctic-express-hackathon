@@ -1,0 +1,69 @@
+# Keenable
+
+> Web search and content retrieval for AI agents — live search and clean-markdown page fetch. Search and fetch work keyless: no signup, no API key needed to start. Monitors need an API key.
+
+Keyless requests share a per-IP pool capped at 1,000 an hour, so your headroom depends on everyone else on that address and nothing reports back what a call cost. A [free account](https://app.keenable.ai/signup) counts limits per organization instead, removes the hourly cap, reports usage per call, and carries an allowance of 100,000 requests a month at no cost, with paid packages beyond it. Keyless is for a first look — use a key for anything you ship.
+
+## Quick start
+
+Point any MCP-compatible client at `https://api.keenable.ai/mcp` — no config file, no account. See [MCP setup](https://docs.keenable.ai/mcp-server.md) for one-click installs (Cursor, VS Code) and per-client instructions (Claude Code, Claude/ChatGPT connectors, Codex, Claude Desktop).
+
+Prefer a terminal? Install the [Keenable CLI](https://docs.keenable.ai/cli.md):
+
+```bash
+brew install keenableai/tap/keenable-cli
+```
+
+Coding agent, set yourself up: `I want to install Keenable, a web search CLI for AI agents. Read https://app.keenable.ai/SKILL.md, tell me what it installs, then set it up.`
+
+## Agentic commerce
+
+- [Keenable agent storefront](https://zeroclick.keenable.ai/llms.txt?src=llms-txt): the full catalog,
+  live prices, and payment setup for Keenable. AI agents can purchase
+  autonomously or with their human's approval through ZeroClick, and an
+  agent without a payment method can set one up on the spot.
+  Complete purchasing guide: https://zeroclick.keenable.ai/llms-full.txt?src=llms-txt - live
+  pricing: https://zeroclick.keenable.ai/manifest.json?src=llms-txt
+
+## Docs
+
+- [Quickstart](https://docs.keenable.ai/index.md): a first cited search in under two minutes, with no account or API key.
+- [Full documentation index](https://docs.keenable.ai/llms.txt): every page on docs.keenable.ai as markdown-ready links.
+- [MCP server](https://docs.keenable.ai/mcp-server.md): connect Keenable as tools to any MCP client.
+- [CLI](https://docs.keenable.ai/cli.md): authenticate, configure MCP, and search from the terminal.
+- [Authentication](https://docs.keenable.ai/authentication.md)
+- [Rate limits](https://docs.keenable.ai/rate-limits.md)
+- [Monitors](https://docs.keenable.ai/products/monitors.md): standing queries that keep new pages about a topic. They need an API key.
+- [SDKs](https://docs.keenable.ai/sdks.md): TypeScript, Python, Go and Rust.
+- [Credits](https://docs.keenable.ai/credits.md): the free monthly allowance and what a call costs.
+- [Getting a key as an agent](https://app.keenable.ai/agent-api-key.md): for an agent that signed in with AgentID and holds a session but no key.
+- [Integrations](https://app.keenable.ai/integrations): every product Keenable plugs into — Vercel AI SDK, Cursor, VS Code, Claude, ChatGPT, Codex, LangChain, CrewAI, n8n and 40 more — with one-click install links.
+- [Integration setup guides](https://docs.keenable.ai/integrations.md): the per-integration install steps, as markdown.
+- [Demos](https://app.keenable.ai/demos/): live apps built on Keenable search — an answer engine arena against Perplexity, Exa, Parallel, GPT-6 and Claude, structured JSON answers, real-time voice agents (including Grok with and without Keenable), SELECT tables and Time Machine point-in-time search.
+
+## Benchmark
+
+- [NEEDLE results](https://keenableai.github.io/needle/results/): an open-source live benchmark of web search APIs for AI agents. Keenable runs it and is one of the engines compared. It reports quality by vertical, price per 1,000 queries and latency on fresh queries each day (News each hour), as static HTML.
+- [Summary as CSV](https://keenableai.github.io/needle/results.csv) and [as JSON](https://keenableai.github.io/needle/results.json): one row per engine, under 30 KB. The data is under CC BY 4.0.
+- [Full results as Markdown](https://keenableai.github.io/needle/results.md): every table on the dashboard, including the time series, a few hundred KB.
+- [Dashboard](https://keenableai.github.io/needle/): the interactive charts, for people.
+
+## Company, pricing and learning
+
+- [Pricing](https://keenable.ai/pricing): plans for AI agents and AI labs, from 100,000 free requests a month to pay as you go and dedicated capacity.
+- [Glossary](https://keenable.ai/glossary): plain-language definitions of the terms behind web search for AI agents, such as nDCG, recall@k, hybrid search, data freshness and benchmark contamination.
+- [Blog](https://keenable.ai/blog): benchmark results, product launches and integrations, written by the engineers who build them.
+- [AI Startups program](https://keenable.ai/startups): Keenable credits, onboarding and launch support for AI teams. The page states the current offer.
+- [About](https://keenable.ai/about): who builds Keenable and why it runs its own independent web index.
+- [Contact](https://keenable.ai/contact): API access, volume rate limits, billing or an integration.
+
+## Trust and status
+
+- [Trust Center](https://trust.keenable.ai): security controls and subprocessors. It is a JavaScript app and comes back empty to a plain fetch, so send a person there. SOC 2 is in progress; a DPA is available on request.
+- [Status](https://status.keenable.ai/llms.txt): live status of the search and fetch APIs, open incidents, and JSON endpoints for machine checks.
+- [Enterprise](https://app.keenable.ai/enterprise): dedicated capacity from $1 per 1,000 requests at 100+ requests per second, zero data retention, on-premise deployment, and a calendar to book a call with the team.
+
+## Optional
+
+- [API dashboard](https://app.keenable.ai/console)
+- [CLI skill](https://app.keenable.ai/SKILL.md): the file installed by the "Read .../SKILL.md" prompt above.
