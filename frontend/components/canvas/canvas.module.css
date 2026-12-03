@@ -6,7 +6,7 @@
   overflow: hidden;
   font-family: Figtree, -apple-system, "Helvetica Neue", sans-serif;
   color: var(--ink);
-  background: var(--field-bg);
+  background: var(--field-grain), var(--field-bg);
   user-select: none;
 }
 .board { position: absolute; inset: 0; touch-action: none; cursor: default; }
@@ -89,20 +89,20 @@
 .wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 /* A wire draws itself once, from the row it comes from to the row it reaches (pathLength 1). The black of a
    live wire is a second line drawn over the grey when it goes live. */
-.wire { fill: none; stroke: var(--wire); stroke-width: 1; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 480ms var(--ease-in-out), stroke 420ms var(--ease), stroke-width 420ms var(--ease); }
-.wireOn { fill: none; stroke: var(--accent-line); stroke-width: 2; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 520ms var(--ease-in-out); }
+.wire { fill: none; stroke: var(--wire); stroke-width: 0.75; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 480ms var(--ease-in-out), stroke 420ms var(--ease), stroke-width 420ms var(--ease); }
+.wireOn { fill: none; stroke: var(--accent-line); stroke-width: 1.5; stroke-linecap: round; opacity: 0.88; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 520ms var(--ease-in-out); }
 /* The decision travels: monitor to score first, then score to video. */
 .wireOn[data-to="tile"] { transition-delay: 360ms; }
 /* The yes travels: a short black dash runs once from the video down the wire to its channel, and the
    channel's waiting dot answers with one ring as it arrives. */
-.spark { fill: none; stroke: var(--accent-line); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 0.24 1; stroke-dashoffset: 0.24; opacity: 0; animation: spark 640ms var(--ease-in-out) both; }
+.spark { fill: none; stroke: var(--accent-line); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 0.24 1; stroke-dashoffset: 0.24; opacity: 0; animation: spark 640ms var(--ease-in-out) both; }
 @keyframes spark { 0% { stroke-dashoffset: 0.24; opacity: 0; } 14% { opacity: 1; } 86% { opacity: 1; } 100% { stroke-dashoffset: -1; opacity: 0; } }
 .world[data-fan] .waitDot { position: relative; }
 .world[data-fan] .waitDot::after { content: ""; position: absolute; inset: -1.5px; border-radius: 50%; background: var(--accent-line); opacity: 0; animation: ping 900ms var(--ease) 520ms 1 both; }
 @keyframes ping { from { opacity: 0; scale: 1; } 20% { opacity: 0.3; } to { opacity: 0; scale: 3; } }
-.ring { fill: var(--paper); stroke: var(--ring); stroke-width: 1.5; transition: opacity 200ms var(--ease); }
+.ring { fill: var(--paper); stroke: var(--ring); stroke-width: 1; filter: var(--handle-shadow); transition: opacity 200ms var(--ease); }
 .ring[data-end] { transition-delay: 280ms; }
-.ring[data-on] { stroke: var(--accent-line); }
+.ring[data-on] { stroke: var(--accent-line); stroke-width: 1.25; }
 .badge { position: absolute; width: 64px; height: 32px; padding: 0; justify-content: center; gap: 5px; color: var(--accent-line); font-variant-numeric: tabular-nums; z-index: 7; }
 .badge .i { width: 13px; height: 13px; }
 .badge[data-selected] { box-shadow: var(--shadow-soft), 0 0 0 2px var(--acc), 0 0 0 6px var(--acc-soft); }
@@ -185,7 +185,9 @@
    shadow and a backdrop blur. Each kind of surface hands the kit its own four values from styles/theme.css
    (--row-*, --work-*, --panel-*, --bar-*), so a new material is an edit of those tokens and nothing here. */
 .item .r { --glass-fill: var(--row-fill); --glass-rim: var(--row-rim); --glass-shadow: var(--row-shadow); --glass-blur: var(--row-blur); border-radius: var(--row-radius); }
-.item .r[data-live] { --glass-fill-live: var(--work-fill); --glass-rim: var(--work-rim); border-radius: 999px; }
+.item .r[data-live] { --glass-fill-live: var(--work-fill); --glass-rim: var(--work-rim); --glass-blur: var(--work-blur); border-radius: 999px; }
+.item .r.ghostRow, .item .ghost, .item .ghostTile { --glass-fill: var(--ghost-fill); --glass-rim: var(--ghost-rim); --glass-shadow: var(--ghost-shadow); --glass-blur: var(--ghost-blur); }
+.site { --glass: var(--row-fill); --glass-rim: var(--row-rim); --glass-shadow: var(--row-shadow); --glass-blur-rich: var(--row-blur); }
 .feed { --glass-fill: var(--panel-fill); --glass-rim: var(--panel-rim); --glass-shadow: var(--panel-shadow); --glass-blur: var(--panel-blur); }
 .bar { --glass-fill: var(--bar-fill); --glass-rim: var(--bar-rim); --glass-shadow: var(--bar-shadow); --glass-blur: var(--bar-blur); }
 .item .r { position: relative; display: flex; align-items: center; gap: 10px; padding: 0 12px; white-space: nowrap; font-size: var(--text-body); color: var(--ink); cursor: grab; }
@@ -209,8 +211,9 @@
 .shim { position: absolute; left: 14px; right: 14px; bottom: 5px; display: block; height: 2px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--live-ink) 20%, transparent); }
 .shim::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 36%; border-radius: inherit; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--live-ink) 90%, transparent), transparent); animation: sweep 1.5s var(--ease-loop) infinite; }
 @keyframes sweep { from { translate: -100% 0; } to { translate: 280% 0; } }
-.ghost { height: 44px; padding: 0 12px; border-radius: var(--card-radius); border: 0; outline: 1px dashed var(--ghost-line); outline-offset: -1px; background: var(--plate); display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--faint); cursor: pointer; }
-.ghost:hover, .ghost[data-over] { color: var(--ink); outline-color: var(--muted); }
+.ghost { height: 44px; padding: 0 12px; border-radius: var(--card-radius); border: 0; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ghost-ink); cursor: pointer; }
+.item .ghost { border-radius: var(--row-radius); }
+.ghost:hover, .ghost[data-over] { color: var(--ink); }
 .ghost input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--ink); outline: none; }
 /* The dock and the zoom control keep one small size on every window: they sit outside the zoomed world
    and never stretch or shrink with it. */
@@ -245,11 +248,13 @@
 .v .waitIcon { width: 22px; height: 22px; position: absolute; left: 50%; top: 45%; translate: -50% -50%; color: var(--muted); }
 /* Before its phase a stack shows what will come, faintly: dashed and quiet */
 /* No dot shows through a surface: placeholders and the Keenable panel are filled with the field's own colour. */
-.item .r.ghostRow { border-radius: var(--row-radius); outline: 1px dashed var(--ghost-line); outline-offset: -1px; color: var(--faint); background: var(--plate); }
+/* A placeholder is a pane with almost no fill, held by its rim alone (Glass B): no dashes. */
+.item .r.ghostRow { border-radius: var(--row-radius); color: var(--ghost-ink); }
 .item .r.ghostRow img, .item .r.ghostRow svg { opacity: 0.45; filter: grayscale(1); }
-.ghostTile { border-radius: var(--radius); outline: 1px dashed var(--ghost-line); outline-offset: -1px; background: var(--plate); }
+.item .ghostTile { border-radius: var(--radius); }
 .ghostTile .waitIcon { width: 22px; height: 22px; position: absolute; left: 50%; top: 50%; translate: -50% -50%; color: var(--faint); }
-.wire[data-ghost] { stroke-dasharray: 2 5; opacity: 0.6; }
+.wire[data-ghost] { stroke: var(--wire-ghost); stroke-dasharray: none; }
+.wires g[data-ghost] .ring { display: none; }
 
 /* An "add" slot is not on the spring, so it glides to its new place at about the spring's pace. */
 .slot { transition: transform 420ms var(--ease), opacity 220ms var(--ease), translate 220ms var(--ease); }
@@ -272,7 +277,7 @@
   .world[data-armed] .wire, .world[data-armed] .wireOn { stroke-dashoffset: 1; }
   .world[data-armed] .ring { opacity: 0; }
   /* a wire to an insight was already drawn in black by the call; it cools to grey where it lies */
-  .world[data-armed] .wire[data-to="k"] { stroke-dashoffset: 0; stroke: var(--accent-line); stroke-width: 2; }
+  .world[data-armed] .wire[data-to="k"] { stroke-dashoffset: 0; stroke: var(--accent-line); stroke-width: 1.5; }
   .world[data-armed] .item[data-settle] { opacity: 1; translate: 0 0; }
   .world[data-armed] .item[data-settle]::after { opacity: 1; }
 }

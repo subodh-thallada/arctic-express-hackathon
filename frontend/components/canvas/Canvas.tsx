@@ -643,7 +643,7 @@ export function Canvas() {
             {/* Every wire is a grey line that draws itself once; the black of a live one is a second line drawn
                 over it when it goes live, so nothing is re-ordered and nothing draws twice. */}
             {[...wires, ...(pastWire ? [pastWire] : [])].map((w) => (
-              <g key={wireKey(w)}>
+              <g key={wireKey(w)} data-ghost={w.ghost || undefined}>
                 <path className={s.wire} d={w.d} data-ghost={w.ghost || undefined} data-to={wireTo(w.id)} pathLength={w.ghost ? undefined : 1} />
                 <circle className={s.ring} cx={w.a[0]} cy={w.a[1]} r={3.5} />
                 <circle className={s.ring} cx={w.b[0]} cy={w.b[1]} r={3.5} data-end="" />
@@ -702,7 +702,7 @@ export function Canvas() {
                 {r.id === "site" && <SiteField url={data.company.url || undefined} first={!data.company.url} busy={starting} onSubmit={(u) => void start(u)} />}
                 {r.kind === "row" && r.id !== "site" && (
                   <div
-                    className={[s.r, r.look === "live" ? `${glass.glass} ${glass.live}` : r.look === "ghost" ? s.ghostRow : glass.glass, r.look === "chip" && s.chip, selected === r.id && s.hov].filter(Boolean).join(" ")}
+                    className={[s.r, r.look === "live" ? `${glass.glass} ${glass.live}` : r.look === "ghost" ? `${glass.glass} ${s.ghostRow}` : glass.glass, r.look === "chip" && s.chip, selected === r.id && s.hov].filter(Boolean).join(" ")}
                     style={{ width: b.w, height: r.h, borderRadius: r.look === "chip" ? (r.h > 36 ? 18 : 999) : undefined }}
                     data-live={r.look === "live" || undefined}
                   >
@@ -724,7 +724,7 @@ export function Canvas() {
                   return <ReadyTile p={p} late={building ? wiresAt + 600 : 0} onDone={reload} />;
                 })()}
                 {r.kind === "tile" && (
-                  <div className={`${s.thumb} ${s.ghostTile}`} title={r.title}>
+                  <div className={`${s.thumb} ${glass.glass} ${s.ghostTile}`} title={r.title}>
                     <Hourglass className={s.waitIcon} />
                   </div>
                 )}
@@ -819,7 +819,7 @@ function Ghost({ row, w, open, onOpen, onClose, onAdd, onFiles }: { row: Row; w:
   const [over, setOver] = useState(false);
   return (
     <label
-      className={s.ghost}
+      className={`${glass.glass} ${s.ghost}`}
       style={{ width: w }}
       data-over={over || undefined}
       data-ask={row.asking || undefined}
