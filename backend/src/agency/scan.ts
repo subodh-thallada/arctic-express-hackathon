@@ -16,7 +16,7 @@ import { createProposal } from "./create";
 import { evaluateTopic, groupByTopic } from "./detect";
 import { deriveWatchItems } from "./onboard";
 import { CHANNEL_SITE, COMMUNITIES, COMMUNITY_PLATFORMS, FORMAT_PAGES, NETWORK_LABEL, VIRAL_QUERY, VIRAL_SITE, platformOf } from "./platforms";
-import { CLUSTER_SCHEMA, CLUSTER_SYSTEM, FIT_SCHEMA, FIT_SYSTEM, FORMAT_PAGE_PROMPT, FORMAT_SCHEMA, FORMAT_SYSTEM, VIRAL_SCHEMA, VIRAL_SYSTEM } from "./prompts";
+import { CLUSTER_SCHEMA, CLUSTER_SYSTEM, FIT_SCHEMA, FIT_SYSTEM, FORMAT_FAMILIES, FORMAT_PAGE_PROMPT, FORMAT_SCHEMA, FORMAT_SYSTEM, VIRAL_SCHEMA, VIRAL_SYSTEM } from "./prompts";
 import { decide, scoreParts } from "./score";
 import { engagementTotal, parseEngagement, viralScore } from "./virality";
 
@@ -349,6 +349,12 @@ function engagementLine(s: Signal): string {
     .join(", ");
 }
 
+/** The model sometimes returns the skeleton as one string; the Writer needs lines. */
+export function skeletonLines(raw: unknown): string[] {
+  const list = Array.isArray(raw) ? raw.map(String) : String(raw ?? "").split(/\n|(?:^|\s)\d+[.)]\s|;/);
+  return list.map((l) => l.trim()).filter(Boolean).slice(0, 6);
+}
+
 interface FormatOut {
   items: { id: string; relevant: boolean; viral: number; network: Channel; formatLabel: string; skeleton: string[]; hook: string; why: string }[];
 }
@@ -380,10 +386,16 @@ export async function analyseFormats(brand: Brand): Promise<number> {
       continue;
     }
     const label = f.formatLabel.toLowerCase().trim().replace(/\s+/g, " ");
+    // A post that fits no known family cannot group with others, so it never becomes a format trend.
+    if (!(FORMAT_FAMILIES as readonly string[]).includes(label)) {
+      await store().signals.update(f.id, { topic: "_ungrouped" });
+      continue;
+    }
     const network = (POST_CHANNELS as readonly string[]).includes(f.network) ? f.network : (post.platform as Channel);
     await store().signals.update(f.id, {
-      topic: `fmt:${label}`,
-      format: { network, name: label, skeleton: (f.skeleton ?? []).slice(0, 6), hook: f.hook, why: f.why },
+      // Grouped per network: a LinkedIn list post and a TikTok list video are different formats to copy.
+      topic: `fmt:${network}:${label}`,
+      format: { network, name: label, skeleton: skeletonLines(f.skeleton), hook: f.hook, why: f.why },
       // Visible counts, or the analyst's read discounted because it cannot see the counters.
       viralScore: Math.max(post.viralScore ?? 0, Math.max(0, Math.min(1, f.viral)) * 0.9),
     });
@@ -557,7 +569,10 @@ export async function rescore(brand: Brand, at = new Date()): Promise<Trend[]> {
           brandId: brand.id, agent: "Verifier", kind: "refuse", action: `Not proposing "${truncate(label, 50)}"`, trendId: t.id, score: t.score,
         });
       } else if (t.status === "proposed") {
-        await emit("trend.confirmed", `"${label}" on ${t.hosts.length} independent site${t.hosts.length === 1 ? "" : "s"}. Score ${t.score}: making the pack now.`, {
+        const spread = st.format
+          ? `used by ${t.signalIds.length} viral post${t.signalIds.length === 1 ? "" : "s"}`
+          : `on ${t.hosts.length} independent site${t.hosts.length === 1 ? "" : "s"}`;
+        await emit("trend.confirmed", `"${label}" ${spread}. Score ${t.score}: making the pack now.`, {
           brandId: brand.id, agent: "Verifier", kind: "trigger", action: "Trend confirmed", trendId: t.id, score: t.score, sourceUrl: st.signals[0].url,
         });
       }

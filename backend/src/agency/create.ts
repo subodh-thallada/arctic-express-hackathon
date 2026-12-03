@@ -7,6 +7,7 @@ import { store } from "../store";
 import { higgsfieldConfigured } from "../integrations/higgsfield";
 import type { Brand, ContentPackage, Drop, Evidence, MediaJob, PostFormat, Proposal, Signal, Trend } from "../types";
 import { NETWORK_LABEL } from "./platforms";
+import { skeletonLines } from "./scan";
 import { newId, now, truncate } from "../util";
 import { startRender } from "./media";
 import { DEFAULT_GUARDRAILS } from "./onboard";
@@ -111,7 +112,7 @@ async function momentText(m: Moment): Promise<{ title: string; text: string; evi
       `Why it works: ${f.why}`,
       `Hook pattern: ${f.hook}`,
       `Skeleton (follow it line by line for ${NETWORK_LABEL[f.network]}):`,
-      ...f.skeleton.map((l, i) => `${i + 1}. ${l}`),
+      ...skeletonLines(f.skeleton).map((l, i) => `${i + 1}. ${l}`),
       m.angle ? `Suggested angle for this brand: ${m.angle}` : "",
       "Example posts in this format (study the shape; never reuse their words, claims, footage or music):",
       ...examples,

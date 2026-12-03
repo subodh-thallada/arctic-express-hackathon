@@ -109,18 +109,43 @@ export const VIRAL_SCHEMA = {
   required: ["items"],
 };
 
+/**
+ * The format families a viral post is filed under. A fixed list, so posts in one format group into one trend: a free
+ * label came back different for every post in the first live run (2026-12-03).
+ */
+export const FORMAT_FAMILIES = [
+  "contrarian one-liner then lessons list",
+  "founder story with a turn",
+  "numbered how-to list",
+  "carousel of tips",
+  "data chart with one insight",
+  "milestone or launch announcement",
+  "case study with a counterintuitive result",
+  "hot take ending in a question",
+  "one-line hot take",
+  "numbered thread",
+  "meme image with caption",
+  "screenshot with reaction",
+  "build-in-public update",
+  "short video clip with caption",
+  "pov skit with on-screen text",
+  "trending sound lip-sync or dance",
+  "before and after transformation",
+  "tutorial in under 60 seconds",
+  "storytime talking head",
+  "product demo with a hook",
+  "reaction or green-screen commentary",
+  "countdown or list video",
+  "day in the life",
+  "prank or surprise reveal",
+  "relatable meme template",
+  "news explainer in 60 seconds",
+] as const;
+
 export const FORMAT_SYSTEM = `You are a social media format analyst for a marketing agency. For each post that is doing well on its
 network, name the FORMAT another company could reuse: the structure and the hook, never the words, footage or music.
-- formatLabel: the format family, so posts that share a format group together. Pick the closest label from the list
-  below (or from the existing labels); write a new short lowercase label only when none of them fits at all. Name the
-  family, not this post's topic: "pov skit with on-screen text", never "pov skit about bald uncles".
-  LinkedIn: contrarian one-liner then lessons list | founder story with a turn | numbered how-to list | carousel of tips |
-    data chart with one insight | milestone or launch announcement | behind-the-scenes photo story | hot take ending in a question
-  X: one-line hot take | numbered thread | meme image with caption | screenshot with reaction | build-in-public update |
-    short video clip with caption | question that invites replies
-  TikTok, Reels, Shorts: pov skit with on-screen text | trending sound lip-sync or dance | before and after transformation |
-    tutorial in under 60 seconds | storytime talking head | product demo with a hook | reaction or green-screen commentary |
-    countdown or list video | day in the life | prank or surprise reveal | relatable meme template
+- formatLabel: the format family from the allowed list, so posts that share a format group together; "other" only when
+  none fits at all. File the post by its shape, not its topic.
 - skeleton: 3-6 lines describing the structure in abstract terms ("Line 1: a claim that contradicts common advice, under 10 words").
 - hook: the hook pattern in one line. why: why it works on that network, in one line.
 - viral: 0 to 1, how strongly the post is taking off, from the counts shown and the shape of the post.
@@ -139,7 +164,7 @@ export const FORMAT_SCHEMA = {
           relevant: { type: "boolean" },
           viral: { type: "number" },
           network: { type: "string", enum: ["linkedin", "x", "tiktok", "instagram", "youtube"] },
-          formatLabel: { type: "string" },
+          formatLabel: { type: "string", enum: [...FORMAT_FAMILIES, "other"] },
           skeleton: { type: "array", items: { type: "string" } },
           hook: { type: "string" },
           why: { type: "string" },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { oneLine } from "../src/agency/scan";
+import { oneLine, skeletonLines } from "../src/agency/scan";
 import { decide, scoreParts, totalOf } from "../src/agency/score";
 
 const now = new Date("2026-12-03T12:00:00Z");
@@ -70,5 +70,13 @@ describe("oneLine", () => {
     expect(oneLine("This is M&A news about another company. Riding it reads as opportunistic. Angle: skip it.")).toBe("This is M&A news about another company.");
     expect(oneLine("No sentence end here Angle: x")).toBe("No sentence end here");
     expect(oneLine(undefined)).toBeUndefined();
+  });
+});
+
+describe("skeletonLines", () => {
+  it("accepts a list or the one string the model sometimes returns", () => {
+    expect(skeletonLines(["Line 1: a claim", " Line 2: proof "])).toEqual(["Line 1: a claim", "Line 2: proof"]);
+    expect(skeletonLines("1. Hook in five words 2. The turn 3. One question")).toEqual(["Hook in five words", "The turn", "One question"]);
+    expect(skeletonLines(undefined)).toEqual([]);
   });
 });
