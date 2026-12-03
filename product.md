@@ -1,5 +1,7 @@
 # Product (working name OPEN)
 
+Research: [notes/research/](notes/research/) and the short pitch [notes/research/pitch.md](notes/research/pitch.md).
+
 ## Positioning and pitch
 ### Positioning line
 
