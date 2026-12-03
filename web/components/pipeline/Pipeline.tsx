@@ -1,10 +1,11 @@
 "use client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AGENTS, PART_MAX, REJECT_REASONS, THRESHOLD, api, type ActivityEvent, type AgentName, type Proposal, type ScoreParts, type Trend } from "@/lib/api";
+import { AGENTS, PART_MAX, REJECT_REASONS, THRESHOLD, api, type ActivityEvent, type AgentName, type Mode, type Proposal, type ScoreParts, type Trend } from "@/lib/api";
 import { STAGES, stageOf, stageWord, type Stage } from "@/lib/stages";
 import { notifyWallet } from "../Shell";
 import { ProposalView } from "../proposal/ProposalView";
+import { DropZone, Learned } from "../drop/Drop";
 import { WatchChips } from "../watch/WatchChips";
 import s from "./pipeline.module.css";
 
@@ -195,6 +196,62 @@ function Row({ t, p, now, open, selected, onOpen, onToggle, onChanged }: {
   );
 }
 
+// "This week, focus on pricing news": the watchers read matching sources first.
+function Focus() {
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [draft, setDraft] = useState("");
+  useEffect(() => {
+    api.getMode().then((m) => { setMode(m); setDraft(m.focus ?? ""); }).catch(() => setMode(null));
+  }, []);
+  if (!mode) return null;
+  const save = (focus: string) => {
+    const m = { ...mode, focus: focus.trim() };
+    setMode(m);
+    setDraft(m.focus ?? "");
+    api.setMode(m).then(() => window.dispatchEvent(new Event("wallet-changed")));
+  };
+  return (
+    <form className={s.focus} onSubmit={(e) => { e.preventDefault(); save(draft); }}>
+      <span className={s.focusLabel}>This week, focus on</span>
+      <input className={s.focusInput} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="e.g. pricing news" aria-label="This week, focus on" />
+      {draft !== (mode.focus ?? "") && <button className="btn btn-small" type="submit">Set</button>}
+      {mode.focus && draft === mode.focus && <button className="btn btn-small btn-quiet" type="button" onClick={() => save("")}>Clear</button>}
+    </form>
+  );
+}
+
+const SEEN_KEY = "kairos-last-seen";
+
+// On opening: what changed since the last visit, counted from the records' own timestamps.
+function Brief({ rows }: { rows: { t: Trend; p?: Proposal; st: Stage }[] }) {
+  const [since, setSince] = useState<number | null>(null);
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    const last = Number(localStorage.getItem(SEEN_KEY) ?? 0);
+    if (last) setSince(last);
+    const mark = () => localStorage.setItem(SEEN_KEY, String(Date.now()));
+    window.addEventListener("beforeunload", mark);
+    return () => { mark(); window.removeEventListener("beforeunload", mark); };
+  }, []);
+  if (!since || !open) return null;
+  const fresh = rows.filter((r) => Date.parse(r.p?.createdAt ?? r.t.updatedAt) > since);
+  if (fresh.length === 0) return null;
+  const n = (st: Stage) => fresh.filter((r) => r.st === st).length;
+  const parts = [
+    `${fresh.length} trend${fresh.length === 1 ? "" : "s"} moved`,
+    n("waiting") && `${n("waiting")} waiting for you`,
+    n("posted") && `${n("posted")} posted`,
+    n("declined") && `${n("declined")} declined by Kairos`,
+  ].filter(Boolean);
+  return (
+    <div className={s.brief} role="status">
+      <span className={s.briefTag}>While you were away</span>
+      <span>Since {new Date(since).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}: {parts.join(" · ")}.</span>
+      <button className="btn btn-small btn-quiet" onClick={() => setOpen(false)}>Dismiss</button>
+    </div>
+  );
+}
+
 export function Pipeline() {
   const router = useRouter();
   const path = usePathname();
@@ -208,6 +265,7 @@ export function Pipeline() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
+  const [dropOpen, setDropOpen] = useState(false);
 
   useEffect(() => {
     let stop = () => {};
@@ -267,8 +325,10 @@ export function Pipeline() {
 
   return (
     <div className={`${s.page} ${openId ? s.withPanel : ""}`}>
+      <Brief rows={rows} />
       <Strip lanes={lanes} now={now} waiting={waiting} latest={latest} />
       <WatchChips />
+      <Focus />
       {error && <p className="error" role="alert">{error}</p>}
       <div className={s.body}>
         <section className={s.listCol}>
@@ -281,7 +341,16 @@ export function Pipeline() {
             <button role="tab" aria-selected={tab === "all"} className={`${s.tab} ${tab === "all" ? s.tabOn : ""}`} onClick={() => setTab("all")}>
               All <span className={s.tabCount}>{rows.length}</span>
             </button>
+            <button className={`btn btn-small ${s.dropBtn}`} aria-expanded={dropOpen} onClick={() => setDropOpen((o) => !o)}>
+              {dropOpen ? "Close the drop" : "Drop something in"}
+            </button>
           </div>
+          {dropOpen && (
+            <div className={s.drop}>
+              <DropZone />
+              <Learned />
+            </div>
+          )}
           <div className={s.list}>
             <span className={s.kairosLine} aria-hidden />
             <div className={s.head}>

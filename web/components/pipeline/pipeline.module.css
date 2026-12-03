@@ -82,3 +82,15 @@
   .head, .main { grid-template-columns: minmax(0, 1fr) var(--c-score); }
   .stage, .age, .head > :nth-child(3), .head > :nth-child(4) { display: none; }
 }
+
+/* ---- Focus line, the brief, the drop ---- */
+.focus { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.focusLabel { color: var(--ink-2); }
+.focusInput { min-width: 220px; height: 28px; padding: 0 8px; border: 0; border-radius: var(--r-control); background: transparent; box-shadow: inset 0 -1px 0 var(--hairline); font: inherit; }
+.focusInput:focus { outline: none; box-shadow: inset 0 -1px 0 var(--ink); }
+.brief { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); font-size: 13px; }
+.briefTag { font-family: var(--mono); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
+.brief button { margin-left: auto; }
+.dropBtn { margin-left: auto; }
+.drop { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; align-items: start; }
+@media (max-width: 1100px) { .drop { grid-template-columns: 1fr; } }
