@@ -173,9 +173,6 @@
   --line: var(--line-strong);
   --r: var(--radius);
   --field-bg: var(--field);
-  /* A soft colour along the bottom edge only, from palette 3's field (team, 2026-12-03) */
-  --field-glow-a: radial-gradient(52% 30% at 20% 106%, rgba(60, 214, 180, 0.26) 0%, rgba(60, 214, 180, 0) 72%);
-  --field-glow-b: radial-gradient(50% 28% at 72% 108%, rgba(110, 140, 255, 0.3) 0%, rgba(110, 140, 255, 0) 72%), radial-gradient(36% 20% at 46% 104%, rgba(160, 120, 255, 0.12) 0%, rgba(160, 120, 255, 0) 72%);
   --dots: var(--ink);
   --glass: var(--glass-fill);
   --solid: rgba(255, 255, 255, 0.82);

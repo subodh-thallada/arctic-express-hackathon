@@ -7,6 +7,7 @@ import { DotField, nextSwungId, wakeDrop } from "./motion/DotField.client";
 import { useWebMotion } from "./motion/useWebMotion";
 import { shownAt } from "./motion/webMotion";
 import type { KnowledgeWeb } from "./motion/web";
+import { brief } from "@/lib/brief";
 import { hostOf, pickScene, sourceKind } from "./scene";
 import { dropAt, lay, STACKS, TOP, type Entry, type Laid, type Move, type StackId } from "./stacks";
 import { SiteField } from "./SiteField";
@@ -59,7 +60,8 @@ const LABEL: Record<StackId, { icon: keyof typeof P; word: string; brand?: { src
   distribution: { icon: "send", word: "Distribution" },
 };
 // The mock's stack widths and the gaps after each stack (Monitor leaves room for the score)
-const WIDE: Record<StackId, number> = { company: 216, intelligence: 280, monitor: 248, generation: 176, distribution: 176 };
+// Every stack has one width and its rows never grow; text wraps to two lines at most (team, 2026-12-03).
+const WIDE: Record<StackId, number> = { company: 220, intelligence: 300, monitor: 260, generation: 180, distribution: 180 };
 const GAPS: Partial<Record<StackId, number>> = { company: 56, intelligence: 48, monitor: 104, generation: 56 };
 const KEEN: ActivityEvent["kind"][] = ["research_search", "research_fetch", "monitor_checked", "monitor_fired"];
 const hm = (iso: string, sec = false) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(sec ? { second: "2-digit" } : {}) });
@@ -100,14 +102,14 @@ function tw(text: string, font = "500 13px Figtree") {
 type Origin = "kairos" | "user" | null;
 type Row = Entry & {
   title: string; icon: ReactNode; dot?: "live" | "wait"; quiet?: boolean; origin?: Origin; pinned?: boolean; removable?: boolean; pinnable?: boolean; ghost?: StackId;
-  look?: "glass" | "card" | "chip" | "live" | "ghost"; sub?: string; tag?: string; from?: string; fired?: boolean;
+  look?: "glass" | "card" | "chip" | "live" | "ghost"; hint?: string; sub?: string; tag?: string; from?: string; fired?: boolean;
 };
 
-// A row is as wide as its stack in the mock, and wider when its text needs it: nothing is cut.
+// A row is as wide as its stack; text that does not fit takes a second line.
 const rowW = (r: { stack: StackId; title: string; sub?: string; dot?: unknown; tag?: string; look?: Row["look"]; pinned?: boolean }) => {
   const text = r.look === "chip" ? tw(r.title, "400 13.5px Figtree") + (r.pinned ? 22 : 0) : Math.max(tw(r.title, "400 15px Figtree"), r.sub ? tw(r.sub, "400 12px Figtree") : 0);
   const lead = r.tag ? 12 + tw(r.tag.toUpperCase(), "400 10px 'IBM Plex Mono'") + 12 + 10 : r.look === "chip" ? 14 + 8 : 18 + 10;
-  return Math.max(WIDE[r.stack], 12 + lead + text + (r.dot ? 18 : 0) + 12 + 2);
+  return { w: WIDE[r.stack], lines: 12 + lead + text + (r.dot ? 18 : 0) + 12 + 2 > WIDE[r.stack] ? 2 : 1 };
 };
 
 function knowledgeShown(list: Knowledge[]) {
@@ -143,8 +145,9 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
   const out: Row[] = [];
   const row = (r: Omit<Row, "w" | "h" | "kind"> & { kind?: Row["kind"]; h?: number }) => {
     const kind = r.kind ?? "row";
-    const h = r.h ?? (r.look === "chip" ? 36 : r.sub || r.look === "live" ? 56 : 44);
-    out.push({ ...r, kind, w: rowW(r as Row), h } as Row);
+    const { w, lines } = rowW(r as Row);
+    const h = r.h ?? (r.look === "chip" ? 36 : r.sub || r.look === "live" ? 56 : 44) + (lines - 1) * 18;
+    out.push({ ...r, kind, w, h } as Row);
   };
   row({ id: "site", stack: "company", look: "glass", title: hostOf(d.company.url) || d.company.name, icon: <I n="globe" /> });
   for (const f of sc.files) row({ id: `file:${f.id}`, stack: "company", look: "card", title: f.name, icon: <I n="file" />, origin: "user", removable: true });
@@ -152,7 +155,7 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
 
   for (const k of knowledgeShown(d.knowledge)) {
     const from = !k.from ? undefined : k.from === "site" ? "site" : `file:${k.from}`;
-    row({ id: `k:${k.id}`, stack: "intelligence", look: "chip", title: k.text, icon: KN_ICON[k.kind], origin: k.origin, pinned: k.pinned, removable: true, pinnable: true, from });
+    row({ id: `k:${k.id}`, stack: "intelligence", look: "chip", title: brief(k.text), hint: k.text, icon: KN_ICON[k.kind], origin: k.origin, pinned: k.pinned, removable: true, pinnable: true, from });
   }
   // The page Keenable is reading right now: one live row with its method, while it works.
   const keen = d.activity.filter((e) => e.agent === "Keenable");
@@ -614,7 +617,7 @@ export function Canvas() {
                   >
                     {r.tag && <span className={s.tag}>{r.tag}</span>}
                     {r.icon}
-                    <span className={s.tx}>
+                    <span className={s.tx} title={r.hint}>
                       {r.title}
                       {r.sub && <small>{r.sub}</small>}
                       {r.look === "live" && <i className={s.shim} />}

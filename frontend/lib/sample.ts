@@ -34,12 +34,12 @@ const FIELDNOTE_WS: SampleWorkspace = {
   trends: SAMPLE_TRENDS as SampleTrend[],
   research: {
     steps: [
-      { method: "Search", what: "{site}", result: "{site}: 14 pages", finding: { id: "f-sells", text: "Sells AI meeting notes that write the summary and follow-ups" } },
-      { method: "Fetch", what: "{site}/pricing", result: "{site}/pricing, reading", finding: { id: "f-price", text: "Pricing: free for one seat, then per seat" } },
-      { method: "Fetch", what: "{site}/about", result: "{site}/about, reading", finding: { id: "f-team", text: "Team: three founders, no marketing hire" } },
+      { method: "Search", what: "{site}", result: "{site}: 14 pages", finding: { id: "f-sells", text: "Sells: AI meeting notes" } },
+      { method: "Fetch", what: "{site}/pricing", result: "{site}/pricing, reading", finding: { id: "f-price", text: "Pricing: free seat, then per seat" } },
+      { method: "Fetch", what: "{site}/about", result: "{site}/about, reading", finding: { id: "f-team", text: "Team: three founders, no marketer" } },
       { method: "Search", what: "\u201c{name} alternatives\u201d", result: "\u201c{name} alternatives\u201d: 9 results", finding: { id: "f-comp", text: "Competitors: Notion, Fireflies, Otter" } },
       { method: "Fetch", what: "{site}/blog", result: "{site}/blog, reading", finding: { id: "f-voice", text: "Voice: plain, dry" } },
-      { method: "Search", what: "\u201c{name} reviews\u201d", result: "\u201c{name} reviews\u201d: 6 results", finding: { id: "f-aud", text: "Audience: small teams in back-to-back calls" } },
+      { method: "Search", what: "\u201c{name} reviews\u201d", result: "\u201c{name} reviews\u201d: 6 results", finding: { id: "f-aud", text: "Audience: small teams in calls" } },
     ],
     monitors: [
       { id: "m-notion", label: "notion.com/releases", kind: "site", target: "https://www.notion.com/releases", from: "f-comp", method: "Monitor" },
@@ -494,19 +494,19 @@ function upsertTrend(s: WsState, t: Trend) {
 // found so far (lib/score.ts), so the bar moves for a reason. Weak ones first, so refusals are
 // on screen before the trigger.
 // What Keenable finds on a workspace without written research: read off its company card.
-function researchFor(w: SampleWorkspace): SampleResearch {
-  if (w.research) return w.research;
+function researchFor(w: SampleWorkspace): Required<SampleResearch> {
+  if (w.research?.steps.length && w.research.monitors) return { steps: w.research.steps, monitors: w.research.monitors };
   const c = w.company;
   const lower = (x: string) => x.charAt(0).toLowerCase() + x.slice(1).replace(/\.$/, "");
   return {
-    steps: [
-      { method: "Search", what: "{site}", result: "{site}: 12 pages", finding: { id: "f-sells", text: `Sells ${lower(c.sells)}` } },
+    steps: w.research?.steps ?? [
+      { method: "Search", what: "{site}", result: "{site}: 12 pages", finding: { id: "f-sells", text: `Sells: ${lower(c.sells)}` } },
       { method: "Fetch", what: "{site}/about", result: "{site}/about, reading", finding: { id: "f-team", text: `Team: ${lower(c.team ?? "small")}` } },
       { method: "Search", what: "\u201c{name} alternatives\u201d", result: "\u201c{name} alternatives\u201d: 8 results", finding: { id: "f-comp", text: `Competitors: ${c.competitors.slice(0, 3).join(", ")}` } },
       { method: "Fetch", what: "{site}/blog", result: "{site}/blog, reading", finding: { id: "f-voice", text: `Voice: ${lower(c.tone)}` } },
       { method: "Search", what: "\u201c{name} reviews\u201d", result: "\u201c{name} reviews\u201d: 5 results", finding: { id: "f-aud", text: `Audience: ${lower(c.audience)}` } },
     ],
-    monitors: w.watches.map((x) => ({ ...x, from: x.kind === "competitor" ? "f-comp" : "f-sells", method: x.kind === "community" ? ("Fetch" as const) : x.kind === "topic" ? ("Search" as const) : ("Monitor" as const) })),
+    monitors: w.research?.monitors ?? w.watches.map((x) => ({ ...x, from: x.kind === "competitor" ? "f-comp" : "f-sells", method: x.kind === "community" ? ("Fetch" as const) : x.kind === "topic" ? ("Search" as const) : ("Monitor" as const) })),
   };
 }
 const host = (u: string) => u.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");

@@ -29,5 +29,5 @@ export type SampleWorkspace = {
 export type SampleResearch = {
   // Each step: one Keenable call (a Search or a Fetch), then the finding it made. "{site}" is the company's host.
   steps: { method: "Search" | "Fetch"; what: string; result: string; finding: { id: string; text: string } }[];
-  monitors: { id: string; label: string; kind: Watch["kind"]; target: string; from: string; method: "Search" | "Fetch" | "Monitor"; firstCheck?: string }[];
+  monitors?: { id: string; label: string; kind: Watch["kind"]; target: string; from: string; method: "Search" | "Fetch" | "Monitor"; firstCheck?: string }[];
 };

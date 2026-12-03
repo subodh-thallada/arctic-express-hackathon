@@ -13,6 +13,16 @@ export const CREEM_WS: SampleWorkspace = {
     team: "Payments team based in Tallinn; raised a EUR 5M seed in September 2026.",
     competitors: ["Paddle", "Lemon Squeezy", "Polar", "Stripe Managed Payments"],
   },
+  // Insight rows as the canvas shows them: a label and at most five words (lib/brief.ts).
+  research: {
+    steps: [
+      { method: "Search", what: "{site}", result: "{site}: 12 pages", finding: { id: "f-sells", text: "Sells: payments and tax for SaaS" } },
+      { method: "Fetch", what: "{site}/about", result: "{site}/about, reading", finding: { id: "f-team", text: "Team: Tallinn, EUR 5M seed" } },
+      { method: "Search", what: "\u201c{name} alternatives\u201d", result: "\u201c{name} alternatives\u201d: 8 results", finding: { id: "f-comp", text: "Competitors: Paddle, Polar, Lemon Squeezy" } },
+      { method: "Fetch", what: "{site}/blog", result: "{site}/blog, reading", finding: { id: "f-voice", text: "Voice: developer-direct, plain numbers" } },
+      { method: "Search", what: "\u201c{name} reviews\u201d", result: "\u201c{name} reviews\u201d: 5 results", finding: { id: "f-aud", text: "Audience: SaaS and AI startups" } },
+    ],
+  },
   facts: [
     {
       text: "Fee of 3.9% + $0.40 per successful transaction, with no monthly or setup fee.",
@@ -174,6 +184,16 @@ export const KEENABLE_WS: SampleWorkspace = {
     tone: "Technical and plain: short sentences, code before claims.",
     team: "San Francisco team out of stealth in August 2026 with a $26M seed led by Accel; hiring in the Bay Area and Europe.",
     competitors: ["Tavily", "Exa", "Perplexity Search API", "Brave Search API", "Parallel"],
+  },
+  // Insight rows as the canvas shows them: a label and at most five words (lib/brief.ts).
+  research: {
+    steps: [
+      { method: "Search", what: "{site}", result: "{site}: 12 pages", finding: { id: "f-sells", text: "Sells: web search for AI agents" } },
+      { method: "Fetch", what: "{site}/about", result: "{site}/about, reading", finding: { id: "f-team", text: "Team: SF, $26M seed (Accel)" } },
+      { method: "Search", what: "\u201c{name} alternatives\u201d", result: "\u201c{name} alternatives\u201d: 8 results", finding: { id: "f-comp", text: "Competitors: Exa, Tavily, Brave" } },
+      { method: "Fetch", what: "{site}/blog", result: "{site}/blog, reading", finding: { id: "f-voice", text: "Voice: technical, direct" } },
+      { method: "Search", what: "\u201c{name} reviews\u201d", result: "\u201c{name} reviews\u201d: 5 results", finding: { id: "f-aud", text: "Audience: AI agent builders" } },
+    ],
   },
   facts: [
     {
