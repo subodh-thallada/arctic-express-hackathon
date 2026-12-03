@@ -617,12 +617,12 @@ export function Canvas() {
   // Stop 6: the decision card stands where the score goes; once the video exists it folds into the score.
   const opened = [...data.activity].reverse().find((e) => e.kind === "decision_opened" && e.verdict === "make");
   const answer = opened && data.activity.find((e) => e.kind === "decision_resolved" && e.findingId === opened.id);
-  const videoIn = scene.drafts.some((p) => !generating(p)) || scene.posted.some((p) => p.trendId === opened?.trendId);
   const cardState: "open" | "badge" | null = !opened || !firstMon ? null
     : opened.verdict === "skip" ? (now - Date.parse(opened.at) < 4500 ? "open" : null)
-    : !answer ? "open"
-    : answer.verdict === "skip" ? null
-    : videoIn ? (selected === "badge" ? "open" : "badge") : "open";
+    : answer?.verdict === "skip" ? null
+    : selected === "badge" ? "open" : "badge";
+  // Questions are asked in one place, the card above the dock (043): the found trend's, then the finished video's.
+  const awaiting = !!opened && opened.verdict === "make" && !opened.auto && !answer;
   const badge = cardState && firstMon ? { x: monStack.x + monStack.w + 20, y: firstMon.b.y + 28 - 16 } : null;
   const wires: Wire[] = [];
   const wire = (id: string, a: [number, number], b: [number, number], on?: boolean, draw?: string, ghost?: boolean) => wires.push({ id, d: curve(a, b), a, b, on, draw, ghost });
@@ -648,7 +648,7 @@ export function Canvas() {
   const hotAt = data.watches.filter((w) => w.on && w.heat !== undefined).sort((a, b) => b.heat! - a.heat!).slice(0, 3).findIndex((w) => w.heat! >= THRESHOLD.propose);
   if (badge && hotAt >= 0) {
     const from: [number, number] = [monStack.x + monStack.w, -PAT_ROOM + PAT_ROW.top + hotAt * PAT_ROW.h + PAT_ROW.h / 2];
-    const to: [number, number] = [badge.x + 32, badge.y];
+    const to: [number, number] = tile ? [tile.b.x + tile.b.w / 2, tile.b.y] : [badge.x + 32, badge.y];
     wires.push({ id: "pat>badge", d: `M${from[0]},${from[1]} C${to[0]},${from[1]} ${to[0]},${from[1]} ${to[0]},${to[1]}`, a: from, b: to, on: true, draw: opened?.trendId });
   }
   wires.push({ id: "mon>pat", d: `M${patX},${TOP - 30} V${-PAT_ROOM + PAT_H}`, a: [patX, TOP - 30], b: [patX, -PAT_ROOM + PAT_H], on: false, ghost: !data.watches.some((w) => w.heat !== undefined) });
@@ -740,7 +740,7 @@ export function Canvas() {
           else if (e.dataTransfer.files.length) void addFiles(e.dataTransfer.files);
         }}
       >
-        <div className={s.world} data-armed={armed || undefined} data-fan={fan > 0 || undefined} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+        <div className={s.world} data-armed={armed || undefined} data-fan={fan > 0 || undefined} data-make={awaiting || undefined} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
           <svg className={`${s.wires} ${building ? s.wiresIn : ""}`} style={building ? { animationDelay: `${wiresAt}ms` } : undefined} width={1} height={1} aria-hidden>
             {/* Every wire is a grey line that draws itself once; the black of a live one is a second line drawn
                 over it when it goes live, so nothing is re-ordered and nothing draws twice. */}
@@ -927,6 +927,14 @@ export function Canvas() {
       {/* The question pops up over the canvas, above the dock; the dock keeps its tools meanwhile. */}
       {askCh && <ChannelsAsk data={data} picking={replanning} onPicked={() => { setReplanning(false); reload(); }} />}
       {!askCh && asking && <FilesAsk drops={data.drops} onFiles={(f) => void addFiles(f)} onChoose={() => fileInput.current?.click()} />}
+      {!askCh && !asking && awaiting && opened && (
+        <MakeAsk
+          e={opened}
+          channels={(data.mode?.channels ?? []).filter((c) => PLAN_CHANNELS.includes(c)).map((c) => ({ c, full: usedThisWeek(data.proposals, c, now) >= (data.mode?.cadence?.[c] ?? 1) }))}
+          onDecide={(make) => void api.decideEvent(make, opened.id).then(reload)}
+        />
+      )}
+      {!askCh && !asking && !awaiting && readyVid && data.mode?.mode !== "autopilot" && <PostAsk key={readyVid.id} p={readyVid} onDone={reload} />}
 
       <div className={`${glass.glass} ${s.bar} ${s.zoom}`} data-ui>
         <button type="button" className={s.ib} onClick={() => { touched.current = true; zoomCenter(1 / 1.2); }} aria-label="Zoom out" title="Zoom out"><I n="minus" /></button>
@@ -1118,7 +1126,6 @@ function ReadyTile({ p, late, onDone }: { p: Proposal; late: number; onDone: () 
         </button>
         {big && (
           <Player src={v?.url || RUN_VIDEO.src} poster={v?.url ? undefined : RUN_VIDEO.poster} from={big.from} at={big.at} onClose={() => setBig(null)}>
-            <button type="button" className={`${pill.pill} ${pill.glass} ${s.pb}`} disabled={busy} onClick={() => { setBig(null); setRejecting(true); }} title="Rejecting is free"><I n="close" style={{ width: 14, height: 14 }} />Reject</button>
             <button type="button" className={`${pill.pill} ${pill.white} ${s.pb}`} disabled={busy} onClick={() => { setBig(null); run(() => api.accept(p.id)); }}><I n="check" style={{ width: 14, height: 14 }} />Approve</button>
           </Player>
         )}
@@ -1205,6 +1212,54 @@ function DecisionCard({ e, answered, at, channels, onDecide, folded }: {
         <div className={s.dActs}>
           <button type="button" className={`${pill.pill} ${pill.white} ${s.pb}`} onClick={() => onDecide(true)}>Make a video</button>
           <button type="button" className={`${s.btn} ${s.q}`} onClick={() => onDecide(false)}>Skip</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The found trend's question, asked where every question is asked: what was found, its score and why, the angle,
+// where it would go, then Make a video or Skip.
+function MakeAsk({ e, channels, onDecide }: { e: ActivityEvent; channels: { c: Channel; full: boolean }[]; onDecide: (make: boolean) => void }) {
+  const [busy, setBusy] = useState(false);
+  const going = channels.filter((x) => !x.full).map((x) => chLabel(x.c));
+  const later = channels.filter((x) => x.full).map((x) => chLabel(x.c));
+  const answer = (make: boolean) => { setBusy(true); onDecide(make); };
+  return (
+    <div className={`${glass.glass} ${s.askCard}`} data-wide="" role="dialog" aria-label="Make a video?" data-ui onPointerDown={(ev) => ev.stopPropagation()}>
+      <b className={s.askTitle}>Make a video?</b>
+      <div className={s.askEvent}>{e.event ?? e.note}</div>
+      <div className={s.askWhy}>
+        <b>{e.score}</b>
+        {(e.reasons ?? []).map((r) => <span key={r.text} data-ok={r.ok || undefined}>{r.ok ? <Check className={s.i} /> : <X className={s.i} />}{r.text}</span>)}
+      </div>
+      {e.angle && <div className={s.askNote}>Angle: {e.angle}</div>}
+      {channels.length > 0 && <div className={s.askNote}>To {going.join(", ") || "no channel this week"}{later.length ? ` · ${later.join(", ")} next week` : ""}</div>}
+      <div className={s.askActs}>
+        <button type="button" className={s.quiet} disabled={busy} onClick={() => answer(false)}>Skip</button>
+        <button type="button" className={s.askStart} disabled={busy} onClick={() => answer(true)}>Make a video</button>
+      </div>
+    </div>
+  );
+}
+
+// The finished video's question, in the same card: post it or not. A no asks why, once, in the same place.
+function PostAsk({ p, onDone }: { p: Proposal; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState(false);
+  const run = (f: () => Promise<unknown>) => { setBusy(true); f().then(onDone).finally(() => setBusy(false)); };
+  return (
+    <div className={`${glass.glass} ${s.askCard}`} role="dialog" aria-label="Post this video?" data-ui onPointerDown={(ev) => ev.stopPropagation()}>
+      <b className={s.askTitle}>{why ? "Why not?" : "Post this video?"}</b>
+      {!why && <div className={s.askNote}>{p.title}</div>}
+      {why ? (
+        <div className={s.askReasons}>
+          {REJECT_REASONS.slice(0, 3).map((r) => <button key={r} type="button" className={s.quiet} disabled={busy} onClick={() => run(() => api.reject(p.id, r))}>{r}</button>)}
+        </div>
+      ) : (
+        <div className={s.askActs}>
+          <button type="button" className={s.quiet} disabled={busy} onClick={() => setWhy(true)} title="Rejecting is free">Reject</button>
+          <button type="button" className={s.askStart} disabled={busy} onClick={() => run(() => api.accept(p.id))} title={`Approve and post. ${p.priceCredits} credit, charged through CREEM only on a yes.`}>Approve</button>
         </div>
       )}
     </div>
