@@ -225,10 +225,10 @@ export const KEENABLE_WS: SampleWorkspace = {
   research: {
     steps: [
       { method: "Search", what: "{site}", result: "{site}: 12 pages", finding: { id: "f-sells", text: "What you sell: Web search for AI agents" } },
-      { method: "Fetch", what: "{site}/about", result: "{site}/about, reading", finding: { id: "f-team", text: "Talked about now: Agents that browse" } },
       { method: "Search", what: "\u201c{name} alternatives\u201d", result: "\u201c{name} alternatives\u201d: 8 results", finding: { id: "f-comp", text: "Competitors: Exa, Tavily, Brave" } },
-      { method: "Fetch", what: "{site}/blog", result: "{site}/blog, reading", finding: { id: "f-voice", text: "Your voice: Technical, direct" } },
       { method: "Search", what: "\u201c{name} reviews\u201d", result: "\u201c{name} reviews\u201d: 5 results", finding: { id: "f-aud", text: "Audience: AI agent builders" } },
+      { method: "Fetch", what: "{site}/about", result: "{site}/about, reading", finding: { id: "f-team", text: "Talked about now: Agents that browse" } },
+      { method: "Fetch", what: "{site}/blog", result: "{site}/blog, reading", finding: { id: "f-voice", text: "Your voice: Technical, direct" } },
     ],
     // Exactly three Monitors (144): the topic that fires, a competitor, and where builders talk.
     monitors: [

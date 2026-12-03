@@ -236,19 +236,7 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
     if (cat) row({ id: `k:${k.id}`, stack: "intelligence", look: "chip", cat: cat.label, title: cat.answer, hint: k.text, icon: CATS[cat.label], h: cat.answer.includes(", ") && cat.answer.length > 22 ? 54 : 36, origin: k.origin, pinned: k.pinned, removable: true, pinnable: true, from });
     else row({ id: `k:${k.id}`, stack: "intelligence", look: "chip", title: brief(k.text), hint: k.text, fresh: k.fresh, icon: <InsightMark k={k} />, origin: k.origin, pinned: k.pinned, removable: true, pinnable: true, from });
   }
-  // Every Keenable call still working: a black row with its method, until its result comes back.
-  const keen = d.activity.filter((e) => e.agent === "Keenable");
-  // The row is as tall as the insight it turns into. When its call returned one (the result's note is the
-  // insight's text), it stays the moment longer until that insight is on the canvas, so black settles into
-  // white in one place; a call that found nothing new leaves at once.
-  const found = new Map(keen.filter((e) => e.kind === "finding").map((e) => [e.findingId, e]));
-  const landed = (f: ActivityEvent) => d.knowledge.some((k) => k.id === f.findingId || k.text === f.note);
-  const working = (e: ActivityEvent) => {
-    const f = found.get(e.findingId);
-    return !f || (!!f.note && f.note !== f.result && !landed(f) && now - Date.parse(f.at) < 1500);
-  };
-  for (const e of keen.filter((e) => (e.kind === "research_search" || e.kind === "research_fetch") && working(e)))
-    row({ id: `work:${e.findingId ?? e.id}`, stack: "intelligence", look: "live", tag: e.method, title: e.note || e.result || "", icon: null, from: "site", h: 36 });
+  // Intelligence holds only what was learned; the calls themselves show in the Keenable panel alone (158).
   if (!d.watches.length) ghosts("intelligence");
   if (!empty) row({ id: "+intelligence", stack: "intelligence", title: "add", icon: <I n="plus" />, ghost: "intelligence" });
 
@@ -384,7 +372,11 @@ export function Canvas() {
     const id = setTimeout(() => setArmed(true), 600);
     return () => clearTimeout(id);
   }, [shownOnce]);
-  const working = rows.some((r) => r.look === "live");
+  const working = useMemo(() => {
+    const ev = data?.activity ?? [];
+    const answered = new Set(ev.filter((e) => e.kind === "finding").map((e) => e.findingId));
+    return ev.some((e) => (e.kind === "research_search" || e.kind === "research_fetch") && !answered.has(e.findingId));
+  }, [data?.activity]);
   // What the dock is busy with: Kairos's open question, else a finished video waiting for its yes.
   const asking = askOpen(data?.activity ?? [], "context");
   const askCh = !!data?.company.url && (replanning || askOpen(data?.activity ?? [], "channels"));
