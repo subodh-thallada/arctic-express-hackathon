@@ -85,7 +85,7 @@ function ChannelMark({ c }: { c: Channel }) {
   if (c === "tiktok") return <I n="tiktok" style={{ width: 18, height: 18 }} />;
   return <img src={`/brand/${c}.svg`} width={18} height={18} alt="" />;
 }
-function SourceMark({ w, size = 18 }: { w: { kind: Watch["kind"]; target: string }; size?: number }) {
+export function SourceMark({ w, size = 18 }: { w: { kind: Watch["kind"]; target: string }; size?: number }) {
   const [broken, setBroken] = useState(false);
   const h = hostOf(w.target);
   const own = h.endsWith("notion.com") ? "notion" : h.includes("reddit.com") ? "reddit" : h.includes("ycombinator.com") ? "hackernews" : null;
@@ -187,7 +187,7 @@ const curve = (a: [number, number], b: [number, number]) => {
 };
 
 // The Monitor row's live line, from the last Keenable event about it.
-function monitorLine(w: Watch, events: ActivityEvent[]): { line: string; fired: boolean } {
+export function monitorLine(w: Watch, events: ActivityEvent[]): { line: string; fired: boolean } {
   const e = [...events].reverse().find((x) => x.agent === "Keenable" && x.watchId === w.id && x.kind.startsWith("monitor_"));
   if (!e) return { line: "starting", fired: false };
   // A short line that says what changed is shown as it is; a feed line falls back to its kind.
@@ -1458,11 +1458,21 @@ function RefNode({ at, found }: { at: { x: number; y: number; w: number }; found
 // "Trending in your market": the three trends the Monitors watch, hottest first, each with one heat bar
 // against the tick where Kairos makes a video, and one word for where it is going (128).
 function Patterns({ at, watches }: { at: { x: number; y: number; w: number }; watches: Watch[] }) {
-  const top = watches.filter((w) => w.on && w.heat !== undefined).sort((a, b) => b.heat! - a.heat!).slice(0, 3);
-  const word = (w: Watch, i: number) => (w.heat! >= THRESHOLD.propose ? "Hot · video" : i === 0 ? "Heating up" : w.heat! >= 30 ? "Warm" : "Cooling"); // one row heats up at a time (161)
+  const top = watches.filter((w) => w.on && w.heat !== undefined);
   return (
     <div className={`${glass.glass} ${s.patterns}`} style={{ position: "absolute", left: at.x, top: at.y, width: at.w, height: PAT_H }} data-empty={top.length ? undefined : ""} data-ui>
       <div className={s.patHead}><b>Trending in your market</b><span className={s.patSub}>Kairos makes a video when one gets hot enough</span></div>
+      <TrendRows watches={watches} />
+    </div>
+  );
+}
+
+// The trend rows on their own, so the Monitors page shows the same three bars as the canvas (168).
+export function TrendRows({ watches }: { watches: Watch[] }) {
+  const top = watches.filter((w) => w.on && w.heat !== undefined).sort((a, b) => b.heat! - a.heat!).slice(0, 3);
+  const word = (w: Watch, i: number) => (w.heat! >= THRESHOLD.propose ? "Hot · video" : i === 0 ? "Heating up" : w.heat! >= 30 ? "Warm" : "Cooling"); // one row heats up at a time (161)
+  return (
+    <>
       {top.map((w, i) => (
         <div key={w.id} className={s.patRow} data-hot={w.heat! >= THRESHOLD.propose || undefined} data-word={word(w, i)}>
           <SourceMark w={w} size={18} />
@@ -1474,7 +1484,7 @@ function Patterns({ at, watches }: { at: { x: number; y: number; w: number }; wa
           <span className={s.patWord}>{word(w, i)}</span>
         </div>
       ))}
-    </div>
+    </>
   );
 }
 
