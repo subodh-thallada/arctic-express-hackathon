@@ -1,6 +1,7 @@
 // The one client the screens use. NEXT_PUBLIC_API_BASE empty = built-in sample data and a
 // scripted live replay; set = the teammates' backend. Wiring guide: web/README.md.
 import * as sample from "./sample";
+import { workspaceFor } from "./workspace";
 
 // ---- Shapes the backend returns -------------------------------------------------------
 
@@ -251,6 +252,15 @@ export const api = {
 
   // Workspaces: the demo switches between ready ones. A backend with one workspace may return [].
   getWorkspaces: () => (staged ? sample.getWorkspaces() : call<{ active: string; list: Workspace[] }>("/api/workspaces")),
+  // Wired and staged: point the backend at its existing workspace for this site, so the wallet is real. Never
+  // saves or reads a company there; true when one was selected.
+  bindWorkspace: async (site: string) => {
+    if (isSample || !staged) return false;
+    const w = workspaceFor((await call<{ active: string; list: Workspace[] }>("/api/workspaces")).list, site);
+    if (!w) return false;
+    await call("/api/workspaces/select", { id: w.id });
+    return true;
+  },
   selectWorkspace: (id: string) =>
     staged ? sample.selectWorkspace(id) : call<{ active: string; list: Workspace[] }>("/api/workspaces/select", { id }),
 

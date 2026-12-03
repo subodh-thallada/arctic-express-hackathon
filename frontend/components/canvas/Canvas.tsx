@@ -354,6 +354,7 @@ export function Canvas() {
     try {
       if (pick) await api.selectWorkspace(pick.id);
       else await api.saveCompany(await api.readSite(raw));
+      void api.bindWorkspace(pick?.url ?? raw).then((on) => on && window.dispatchEvent(new Event("wallet-changed"))).catch(() => undefined);
       fitted.current = false;
       seen.current = null;
       setSelected(null);
