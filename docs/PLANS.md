@@ -15,5 +15,6 @@ Steps:
 Log:
 - 2026-12-02: harness installed, yolo mode (D-002)
 - 2026-12-03: paid step: a 6-agent workflow stress-tested the agent-security idea. About 347k subagent tokens, 83 s. Output in notes/tracks/security-idea-swarm.md
+- 2026-12-03 10:39: harness, docs and notes copied from the Helsinki prep repo into subodh-thallada/arctic-express-hackathon; first push to main started
 
 ## Completed
