@@ -47,9 +47,9 @@
 .formRow { display: flex; gap: 12px; }
 .siteInput:global(.input) { flex: 1; min-width: 0; min-height: 56px; font-size: 1.1rem; border-radius: var(--r); }
 .siteInput:global(.input):disabled { opacity: 0.6; }
-.siteInput[aria-invalid="true"]:global(.input) { box-shadow: inset 0 0 0 2px rgba(226, 61, 45, 0.5); }
+.siteInput[aria-invalid="true"]:global(.input) { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--danger) 50%, transparent); }
 
-.hint { font-size: 0.88rem; color: #a3271b; }
+.hint { font-size: 0.88rem; color: var(--danger); }
 .hint:global(.muted) { color: var(--muted); }
 .small { font-size: 0.82rem; line-height: 1.5; }
 .compliance { margin-top: 12px; max-width: 40em; }
@@ -110,8 +110,8 @@ textarea.quiet:global(.input) {
   resize: none;
   field-sizing: content;
 }
-.quiet:global(.input):hover { background: rgba(255, 255, 255, 0.5); box-shadow: inset 0 0 0 1px var(--hairline); }
-.quiet:global(.input):focus { background: rgba(255, 255, 255, 0.8); box-shadow: inset 0 0 0 2px var(--accent); }
+.quiet:global(.input):hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--hairline); }
+.quiet:global(.input):focus { background: var(--surface-strong); box-shadow: inset 0 0 0 2px var(--accent); }
 .quiet:global(.input)::placeholder { color: var(--faint); }
 
 .name:global(.input) {
@@ -128,7 +128,7 @@ textarea.quiet:global(.input) {
   background: transparent; color: var(--muted); font-size: 1rem; line-height: 1;
   display: grid; place-items: center;
 }
-.chipX:hover { background: rgba(18, 19, 23, 0.06); color: var(--ink); }
+.chipX:hover { background: var(--sunken); color: var(--ink); }
 .chipX:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .addItem { flex: 1 1 140px; min-width: 140px; }
 .addInput:global(.input) { min-height: 32px; padding: 4px 10px; margin-left: 0; width: 100%; font-size: 0.88rem; }
@@ -137,7 +137,7 @@ textarea.quiet:global(.input) {
 .actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .hints { display: flex; flex-direction: column; gap: 8px; flex: 1 1 240px; min-width: 0; padding-top: 6px; }
 .buttons { display: flex; align-items: center; gap: 12px; margin-left: auto; }
-.btnSpin:global(.spinner) { width: 16px; height: 16px; border-color: rgba(255, 255, 255, 0.35); border-top-color: #fff; }
+.btnSpin:global(.spinner) { width: 16px; height: 16px; border-color: color-mix(in srgb, var(--on-accent) 35%, transparent); border-top-color: var(--on-accent); }
 
 @keyframes fadeIn { from { opacity: 0; } }
 
