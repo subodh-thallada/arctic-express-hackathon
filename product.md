@@ -25,6 +25,13 @@ In marketing, time is the issue. A trend is worth something for hours. A startup
 4. **Makes it at once.** A LinkedIn post, a post for X, a short video or Instagram Reel, in your company's voice, with the sources attached.
 5. **You say yes, or it does.** Accept or reject each piece, or switch on Autopilot inside a budget you set. Only a yes costs credits.
 
+## The flow in four steps
+
+1. **Enter your company's website.** Kairos reads it and collects what it needs: product, audience, tone, people, competitors.
+2. **Set it up once.** Choose what to watch (competitors, topics, communities, and the trend pages of the platforms you care about, such as Instagram and TikTok), and give it your constraints: the "never" list, the channels, the budget.
+3. **Choose the rhythm.** For example one video a day, or one a week. Inside that rhythm Kairos picks the best moment: it posts when a trend is live, and if nothing moves it makes the best evergreen piece so the rhythm is kept.
+4. **It watches, spots and makes.** Videos and posts built on the trends, waiting for your yes or posted by Autopilot.
+
 ## Why us
 
 Other AI content tools give you a library, a calendar, an editor and a set of settings, and you run them. Kairos is different in three ways.
@@ -185,6 +192,18 @@ Rules for doing this well:
 - Only their public pages are read. Nothing is posted under their name; every piece stays a labelled draft unless they say yes themselves.
 - No logos or faces in generated media. Claims about their products link to their own pages.
 - Letting a judge press Accept or Reject on a post for their own company is the strongest moment available.
+
+## Trends and remixing: what we can and cannot take from TikTok and Instagram
+
+**Where the trend signal comes from.** Public pages that list what is trending and that Keenable can read: TikTok's Creative Center (trending hashtags, sounds and videos), public trend trackers, Google Trends, Reddit, YouTube. Not checked today: how fresh and complete these are through Keenable.
+
+**Getting the videos themselves.** There is no official way for a new app to download other people's TikTok or Instagram videos for reuse. TikTok's research access is for academics; Instagram's hashtag search needs an approved business app. Scraping or downloader tools break the platforms' terms, the event rule ("Never use data without consent") and CREEM's prohibited list. So Kairos does not download them. (Platform access rules are from memory, not re-read today.)
+
+**What "remix" means in Kairos.** The format is remade, the footage is not reused:
+- The user or the Watcher points at a trending video by its link. Kairos shows it embedded, with its creator credited by the platform's own player.
+- Kairos reads what is public about it (caption, hashtags, sound name, length) and describes the format: the hook line, the structure, the pacing, the text on screen.
+- It then generates a new video in that format for your company: a fresh hook, then your own demo clip and brand.
+- For a true remix of someone's clip, the platforms' own tools (TikTok Duet and Stitch, Instagram Remix) do it with the creator's consent built in; Kairos hands you the script and the clip to use there.
 
 ## Honest limits
 
