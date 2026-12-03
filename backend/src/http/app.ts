@@ -249,7 +249,11 @@ export function createApp() {
     const p = await store().proposals.get(req.params.id);
     if (!p) throw new HttpError(404, "proposal not found");
     const kind = req.body?.kind === "video" ? "video" : "image";
-    if (kind === "video" && p.status !== "accepted" && p.status !== "published") throw new HttpError(402, "videos render after the proposal is accepted");
+    // "Make the video first" (product.md "How we charge"): the agency carries the clip's cost until the yes; the daily cap still applies.
+    const first = req.body?.first === true;
+    if (kind === "video" && !first && p.status !== "accepted" && p.status !== "published") {
+      throw new HttpError(402, "videos render after the proposal is accepted; send first: true to make it before the yes");
+    }
     await startRender(p.id, kind);
     res.json(await store().proposals.get(p.id));
   });
