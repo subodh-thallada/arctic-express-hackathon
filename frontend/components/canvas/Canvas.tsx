@@ -1091,7 +1091,7 @@ export function Player({ src, poster, from, at, onClose, children }: { src: stri
     if (!el || reduced()) return;
     const to = el.getBoundingClientRect();
     const dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
-    el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${Math.max(0.2, from.height / to.height)})` }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(0.32, 0.72, 0, 1)" });
+    el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${Math.max(0.2, from.height / to.height)})` }, { transform: "none" }], { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }); // open in under 200 ms (171)
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const close = useCallback(() => {
     const el = scrim.current;
@@ -1165,6 +1165,8 @@ function Making({ title, step }: { title: string; step?: string }) {
       <img className={s.makingMark} src={LABEL.generation.brand?.src} alt="" />
       <span className={s.makingText}>{step ?? "Generating"} · {Math.floor(sec / 60)}:{String(sec % 60).padStart(2, "0")}</span>
       <div className={s.indet} aria-hidden><i /></div>
+      {/* Fetched while it generates, so the finished clip shows at once, never a black wait (171). */}
+      <video src={RUN_VIDEO.src} preload="auto" muted playsInline aria-hidden style={{ display: "none" }} />
     </div>
   );
 }
@@ -1475,7 +1477,7 @@ function Patterns({ at, watches }: { at: { x: number; y: number; w: number }; wa
   const top = watches.filter((w) => w.on && w.heat !== undefined);
   return (
     <div className={`${glass.glass} ${s.patterns}`} style={{ position: "absolute", left: at.x, top: at.y, width: at.w, height: PAT_H }} data-empty={top.length ? undefined : ""} data-ui>
-      <div className={s.patHead}><b>Trending in your market</b><span className={s.patSub}>Kairos makes a video when one gets hot enough</span></div>
+      <div className={s.patHead}><b>Trending in your market</b><span className={s.patSub}>{top.some((w) => w.heat! >= THRESHOLD.propose) ? "Over 80: making a video" : "Kairos makes a video when one gets hot enough"}</span></div>
       <TrendRows watches={watches} />
     </div>
   );
@@ -1484,21 +1486,33 @@ function Patterns({ at, watches }: { at: { x: number; y: number; w: number }; wa
 // The trend rows on their own, so the Monitors page shows the same three bars as the canvas (168).
 export function TrendRows({ watches }: { watches: Watch[] }) {
   const top = watches.filter((w) => w.on && w.heat !== undefined).sort((a, b) => b.heat! - a.heat!).slice(0, 3);
-  const word = (w: Watch, i: number) => (w.heat! >= THRESHOLD.propose ? "Hot · video" : i === 0 ? "Heating up" : w.heat! >= 30 ? "Warm" : "Cooling"); // one row heats up at a time (161)
+  return <>{top.map((w, i) => <TrendRow key={w.id} w={w} i={i} />)}</>;
+}
+
+// One trend: its live number beside the bar, so the room sees it count up and pass 80 (171). At the crossing
+// the number becomes a black pill, the tick says "over 80" and the row is swept once.
+function TrendRow({ w, i }: { w: Watch; i: number }) {
+  const heat = Math.round(Math.max(0, Math.min(100, w.heat!)));
+  const hot = heat >= THRESHOLD.propose;
+  const word = hot ? "Hot · video" : i === 0 ? "Heating up" : heat >= 30 ? "Warm" : "Cooling"; // one row heats up at a time (161)
+  const row = useRef<HTMLDivElement>(null);
+  const was = useRef(hot);
+  useEffect(() => {
+    if (hot && !was.current && row.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      row.current.animate([{ backgroundColor: "color-mix(in srgb, var(--ink) 9%, transparent)" }, { backgroundColor: "transparent" }], { duration: 400, easing: "ease-out" });
+    was.current = hot;
+  }, [hot]);
   return (
-    <>
-      {top.map((w, i) => (
-        <div key={w.id} className={s.patRow} data-hot={w.heat! >= THRESHOLD.propose || undefined} data-word={word(w, i)}>
-          <SourceMark w={w} size={18} />
-          <span className={s.patText}><span className={s.patTitle}>{w.trend ?? w.label}</span>{w.evidence && <small>{w.evidence}</small>}</span>
-          <span className={s.patBar} title={i === 0 ? "the tick is where Kairos makes a video" : undefined}>
-            <i style={{ clipPath: `inset(0 ${100 - Math.max(0, Math.min(100, w.heat!))}% 0 0 round 3px)` }} />
-            <b style={{ left: `${THRESHOLD.propose}%` }}>{i === 0 && <em>video</em>}</b>
-          </span>
-          <span className={s.patWord}>{word(w, i)}</span>
-        </div>
-      ))}
-    </>
+    <div ref={row} className={s.patRow} data-hot={hot || undefined} data-word={word} style={{ gridTemplateColumns: "20px minmax(0, 1fr) 120px 36px 88px" }}>
+      <SourceMark w={w} size={18} />
+      <span className={s.patText}><span className={s.patTitle}>{w.trend ?? w.label}</span>{w.evidence && <small>{w.evidence}</small>}</span>
+      <span className={s.patBar} title={i === 0 ? "the tick is where Kairos makes a video" : undefined}>
+        <i style={{ clipPath: `inset(0 ${100 - heat}% 0 0 round 3px)` }} />
+        <b style={{ left: `${THRESHOLD.propose}%` }}>{i === 0 && <em>{hot ? "over 80" : "video"}</em>}</b>
+      </span>
+      <span style={{ justifySelf: "end", fontSize: 12, fontVariantNumeric: "tabular-nums", ...(hot ? { fontWeight: 700, color: "var(--on-acc, #fff)", background: "var(--ink)", borderRadius: 10, padding: "1px 7px" } : { opacity: 0.6 }) }}>{heat}</span>
+      <span className={s.patWord}>{word}</span>
+    </div>
   );
 }
 

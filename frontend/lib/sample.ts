@@ -715,7 +715,7 @@ let stepMode = false;
 let listener: ((m: LiveMessage) => void) | null = null;
 // The video chain's beats, slow enough to read each one (167): the trend passes 80, the reference
 // appears, its wire lights, then the clip is made under three changing labels.
-const BEAT = { reference: 1500, generate: 3000, video: 12000 };
+const BEAT = { reference: 1500, generate: 3000, video: 8000 };
 const VIDEO_MS = BEAT.video;
 const MAKING = ["Writing the script", "Rendering scenes", "Adding captions"];
 const POST_GAP = 900; // the fan-out: one channel after another
