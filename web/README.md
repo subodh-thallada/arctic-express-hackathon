@@ -1,6 +1,13 @@
 # web/: the frontend
 
-Four screens: Start (`/`), Live (`/live`), Proposal (`/proposal/[id]`, `latest` = newest draft), Plan and mode (`/plan`).
+Kairos in three places on a left rail:
+
+- **Pipeline** (`/`): the agent strip with one NOW line, the watch list as chips, and every trend as a row in one of four
+  stages (Waiting for you, Watching, Posted, Declined; `lib/stages.ts`). A pack opens as a panel beside the list
+  (`/?p=<proposalId>`; `/proposal/<id>` redirects there). The vertical line on the scores is the proposing score.
+- **Company** (`/company`): three steps, 1 Company (paste a site, guardrails), 2 What we watch, 3 How we post (Review or
+  Autopilot with its limits, video timing). On the first run, before a company is saved, this is the whole screen.
+- **Plan** (`/plan`): credits, history, top-up.
 
 ```bash
 npm --prefix web install
@@ -13,7 +20,7 @@ Every screen gets its data from one file, `web/lib/api.ts`. One switch decides w
 
 | `NEXT_PUBLIC_API_BASE` | What runs |
 |---|---|
-| empty (default) | Built-in sample data (`lib/sample.ts`) and a scripted live replay. State lives in this browser's localStorage; "Sample data · reset" in the nav starts it over. Labelled SAMPLE / REPLAY / TEST on screen. |
+| empty (default) | Built-in sample data (`lib/sample.ts`) and a scripted live replay. State lives in this browser's localStorage; "Sample data · reset" in the top bar starts it over; that is the one sample label. Three ready workspaces (CREEM, Keenable, Fieldnote) use real, dated source pages. |
 | e.g. `http://localhost:8000` | Every call goes to the backend below. Nothing else changes. |
 
 ```bash
@@ -38,7 +45,13 @@ JSON in, JSON out; the TypeScript types in `lib/api.ts` are the contract (`Compa
 | publish | `POST /api/proposals/:id/publish` `{channel}` | `Proposal` with `published[]` (`link` null = copy-and-open) |
 | wallet | `GET /api/wallet` | `Wallet` |
 | top up | `POST /api/wallet/topup` | `{checkoutUrl, test}`; the page redirects to `checkoutUrl` (CREEM). Send the buyer back to `/plan?checkout=done`. |
-| mode | `GET /api/mode`, `POST /api/mode` `Mode` | `Mode` |
+| mode | `GET /api/mode`, `POST /api/mode` `Mode` | `Mode` (`paused`, `focus`, `videoTiming` "on_accept" or "first") |
+| take down | `POST /api/proposals/:id/takedown` | `Proposal` with status `taken_down` (Autopilot posts) |
+| watch list | `GET /api/watches`, `POST /api/watches/:id` `{on}`, `POST /api/watches` `{target}` | `Watch[]` |
+| learnings | `GET /api/learnings` | `Learning[]` |
+| the drop | `GET /api/drops`, `POST /api/drops` `{kind,name,detail?}`, `POST /api/drops/:id/remove` | `Drop[]` |
+| missed | `GET /api/missed` | `Missed[]` (the last 30 days, before the user joined) |
+| workspaces | `GET /api/workspaces`, `POST /api/workspaces/select` `{id}` | `{active, list}` (may be empty) |
 | live | `GET /api/live` (Server-Sent Events) | one `LiveMessage` JSON per `data:` line |
 
 Live stream messages, in any order:
@@ -49,10 +62,13 @@ Live stream messages, in any order:
 {"type":"proposal","proposal":{…}}
 ```
 
+A trend may carry `parts` (sources, recency, movement, fit; max 40/30/20/10): the row then shows how the score was
+made. Without `parts` it shows the total and the reason only; the screen never computes them itself.
+
 `agent` is one of Watcher, Verifier, Writer, Video, Publisher. `kind` "trigger" marks the moment a trend
 crosses the threshold. The backend owns the score and the status; the screen only draws them
 (`THRESHOLD` in `api.ts` places the marks on the bar).
 
 ## Checks
 
-`scripts/gate.sh` runs typecheck, the unit tests (`lib/score.test.ts`) and a production build.
+`scripts/gate.sh` runs the register check, the unit tests (`lib/*.test.ts`, `components/plan/ledger.test.ts`), a production build and the typecheck.
