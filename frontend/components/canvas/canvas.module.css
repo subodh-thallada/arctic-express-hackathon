@@ -149,7 +149,7 @@
 /* The website field: the first Company row, and alone and larger on an empty canvas */
 .site { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 12px; }
 .site input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--ink); }
-.site input::placeholder { color: var(--faint); }
+.site input::placeholder { color: var(--ghost-ink); }
 .siteMark { width: 18px; height: 18px; display: grid; place-items: center; color: var(--ink); flex: none; }
 .siteMark img { width: 16px; height: 16px; border-radius: 3px; }
 .go { width: 32px; height: 32px; flex: none; border: 0; border-radius: 10px; display: grid; place-items: center; color: var(--on-acc); background: var(--approve); box-shadow: var(--approve-shadow); cursor: pointer; transition: transform 140ms var(--ease), opacity 140ms var(--ease); }
@@ -193,7 +193,7 @@
 @media (prefers-reduced-motion: reduce) { .indet i, .popIn { animation: none; } }
 
 /* Ported from the round-6 mock's layout block (swarm-final / palette-1); surfaces come from the kit. */
-.eb { position: absolute; height: 20px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.eb { position: absolute; height: 20px; display: flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--label-ink); }
 .eb img { width: 16px; height: 16px; border-radius: 4px; }
 .nm { font-family: var(--font-sans); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink); }
 /* The live dot rests with its halo; while Keenable works one soft ring leaves it, and a monitor that just
@@ -258,8 +258,9 @@
 .feedRow > .i { width: 16px; height: 16px; }
 .tm { font-family: var(--font-mono); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 .pb { flex: 1; justify-content: center; padding: 0; }
-.brand { position: fixed; left: 32px; top: 32px; display: flex; align-items: center; gap: 12px; z-index: 20; }
-.word2 { font-size: 22px; font-weight: 500; letter-spacing: -0.02em; color: var(--ink); }
+/* Pinned inside the window, clear of its edge at any size or zoom */
+.brand { position: fixed; left: max(28px, env(safe-area-inset-left)); top: max(24px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 12px; z-index: 20; }
+.word2 { font-size: 22px; line-height: 28px; font-weight: 500; letter-spacing: -0.02em; color: var(--ink); }
 .div { width: 1px; height: 18px; background: var(--line-strong); }
 .now { font-size: 14px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .pulse::after, .shim::after { animation: none; } }
