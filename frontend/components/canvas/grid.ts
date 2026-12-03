@@ -9,7 +9,8 @@ export const COLUMNS = [
 ] as const;
 
 export const CARD = { w: 260, h: 104 };
-export const rowsOf = (k: Kind) => (k === "pack" ? 2 : 1);
+// The company card holds its fact chips and page dots, and the video card its buttons: two rows each.
+export const rowsOf = (k: Kind) => (k === "pack" || k === "company" ? 2 : 1);
 export const CELL = { x: 360, y: 136 }; // card plus gap
 export type Cell = { col: number; row: number };
 export type Item = Cell & { id: string; kind: Kind; ref?: string };
@@ -28,7 +29,10 @@ export type GridScene = {
 export function layoutGrid(s: GridScene): Item[] {
   const out: Item[] = [];
   const col = (c: number, list: [Kind, string, string?][]) => list.forEach(([kind, id, ref], row) => out.push({ id, kind, col: c, row, ref }));
-  col(0, [["company", "company"], ...(s.file ? [["file", `file:${s.file}`, s.file] as [Kind, string, string]] : []), ...(s.learned ? [["learned", "learned"] as [Kind, string]] : [])]);
+  out.push({ id: "company", kind: "company", col: 0, row: 0 });
+  let r0 = rowsOf("company");
+  if (s.file) out.push({ id: `file:${s.file}`, kind: "file", col: 0, row: r0++, ref: s.file });
+  if (s.learned) out.push({ id: "learned", kind: "learned", col: 0, row: r0++ });
   col(1, [...s.sources.map((id) => ["source", `source:${id}`, id] as [Kind, string, string]), ...(s.moreSources > 0 ? [["more", "more"] as [Kind, string]] : [])]);
   col(2, [...(s.trend ? [["trend", `trend:${s.trend}`, s.trend] as [Kind, string, string]] : []), ...(s.declined ? [["declined", `declined:${s.declined}`, s.declined] as [Kind, string, string]] : [])]);
   // The video card carries the Approve and Reject buttons, so it takes two rows.
