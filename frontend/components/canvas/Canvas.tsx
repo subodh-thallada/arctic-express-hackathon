@@ -1,6 +1,6 @@
 "use client";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { Ban, Check, FileText, Flame, Hourglass, Lightbulb, MessageSquare, Package, Pin, Plus, Sparkles, Swords, Users, X, Zap } from "lucide-react";
 import { api, staged, usedThisWeek, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace, type Company } from "@/lib/api";
 import { nextSwungId, wakeDrop } from "./motion/DotField.client";
@@ -656,14 +656,15 @@ export function Canvas() {
 
   const stackAt = (st: StackId) => STACKS.indexOf(st);
   const intel = laid.stacks.find((x) => x.id === "intelligence")!;
-  // The panel sits under the tallest the two stacks have been: it steps down as they grow and never bobs back up.
-  feedTop.current = Math.max(feedTop.current, intel.h, monStack.h);
-  const feedAt = { x: intel.x, y: feedTop.current + 24, w: monStack.x + monStack.w - intel.x };
   // The Keenable panel is a node: while it crawls its wire runs up into Intelligence (what it learned) (135, 137).
   const calls = data.activity.filter((e) => e.kind === "research_search" || e.kind === "research_fetch");
   const crawlOn = calls.length > 0 && calls.some((e) => !data.activity.some((f) => f.kind === "finding" && f.findingId === e.findingId));
+  // While it crawls the panel only steps down as the stacks grow, so it never bobs with each call; once the
+  // crawl is over it settles right under them.
+  feedTop.current = crawlOn ? Math.max(feedTop.current, intel.h, monStack.h) : Math.max(intel.h, monStack.h);
+  const feedAt = { x: intel.x, y: feedTop.current + 20, w: monStack.x + monStack.w - intel.x };
   const fx = intel.x + 48;
-  wires.push({ id: "feed>k", d: `M${fx},${feedAt.y} V${intel.h + 6}`, a: [fx, feedAt.y], b: [fx, intel.h + 6], on: crawlOn, ghost: calls.length === 0 });
+  wires.push({ id: "feed>k", d: `M${fx},${feedAt.y} V${intel.h}`, a: [fx, feedAt.y], b: [fx, intel.h], on: crawlOn, ghost: calls.length === 0 });
 
   const delay = (r: Entry) => (building ? { animationDelay: `${stackAt(r.stack) * 140 + laid.order[r.stack].indexOf(r) * 60}ms` } : undefined);
   const wiresAt = STACKS.length * 140 + 300;
@@ -758,6 +759,10 @@ export function Canvas() {
             {/* The yes: one dash runs down each wire from the video to its channel, a beat apart. */}
             {fan > 0 && wires.filter((w) => wireTo(w.id) === "ch").map((w, i) => (
               <path key={`${w.id}@${fan}`} className={s.spark} d={w.d} pathLength={1} style={{ animationDelay: `${i * 70}ms` }} />
+            ))}
+            {/* What the crawl reads travels up its wire into Intelligence: three small dots, one after another. */}
+            {crawlOn && [0, 1, 2].map((i) => (
+              <circle key={`up${i}`} className={s.upDot} cx={fx} cy={feedAt.y} r={1.75} style={{ "--rise": `${intel.h - feedAt.y}px`, animationDelay: `${i * 233}ms` } as CSSProperties} />
             ))}
           </svg>
 

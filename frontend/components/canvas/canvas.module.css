@@ -135,6 +135,11 @@
    channel's waiting dot answers with one ring as it arrives. */
 .spark { fill: none; stroke: var(--accent-line); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 0.24 1; stroke-dashoffset: 0.24; opacity: 0; animation: spark 640ms var(--ease-in-out) both; }
 @keyframes spark { 0% { stroke-dashoffset: 0.24; opacity: 0; } 14% { opacity: 1; } 86% { opacity: 1; } 100% { stroke-dashoffset: -1; opacity: 0; } }
+/* The crawl's findings rise from the panel into Intelligence: a dot leaves the panel's handle, travels the
+   wire at an even pace and fades as it arrives. Transform and opacity only. */
+.upDot { fill: var(--ink); opacity: 0; transform-box: fill-box; animation: rise 700ms linear infinite; pointer-events: none; }
+@keyframes rise { 0% { opacity: 0; transform: translateY(0); } 18% { opacity: 0.9; } 78% { opacity: 0.9; } 100% { opacity: 0; transform: translateY(var(--rise)); } }
+@media (prefers-reduced-motion: reduce) { .upDot { display: none; } }
 .world[data-fan] .waitDot { position: relative; }
 .world[data-fan] .waitDot::after { content: ""; position: absolute; inset: -1.5px; border-radius: 50%; background: var(--accent-line); opacity: 0; animation: ping 900ms var(--ease) 520ms 1 both; }
 @keyframes ping { from { opacity: 0; scale: 1; } 20% { opacity: 0.3; } to { opacity: 0; scale: 3; } }
