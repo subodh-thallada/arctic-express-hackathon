@@ -12,8 +12,6 @@ import { useWallet } from "../useWallet";
 import s from "../shell.module.css";
 
 type Checkout = { checkoutUrl: string; test: boolean };
-// The subscribe call is the backend's to add; the button is live only where the client has it.
-const subscribe = (api as unknown as { subscribe?: () => Promise<Checkout> }).subscribe;
 const changed = () => window.dispatchEvent(new Event("wallet-changed"));
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -22,7 +20,7 @@ export function SubscriptionPage({ seed }: { seed: Wallet | null }) {
   const [busy, setBusy] = useState<"credits" | "plan" | null>(null);
   const [error, setError] = useState("");
   const [test, setTest] = useState(false);
-  const [step, setStep] = useState(false); // sample mode's labelled TEST payment step
+  const [step, setStep] = useState<"credits" | "plan" | null>(null); // sample mode's labelled TEST step, and what it stands for
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
   const active = isAutopilot(wallet?.plan);
@@ -33,7 +31,7 @@ export function SubscriptionPage({ seed }: { seed: Wallet | null }) {
     call()
       .then(({ checkoutUrl, test }) => {
         setTest(test);
-        if (isTestStep(checkoutUrl)) return setStep(true);
+        if (isTestStep(checkoutUrl)) return setStep(what);
         window.open(checkoutUrl, "_blank", "noopener");
         stop.current?.();
         stop.current = watch(() => { read(); changed(); });
@@ -65,11 +63,18 @@ export function SubscriptionPage({ seed }: { seed: Wallet | null }) {
           <button type="button" className={s.btn} data-inert="">Manage</button>
         </div>
       </div>
-      {step && (
+      {step === "credits" && (
         <div className={s.testStep} role="status">
           <span><b>TEST payment</b> · sample data, no money moves and CREEM is not called.</span>
-          <button type="button" className={s.btn} onClick={() => void api.sampleCompleteTopUp().then(() => { setStep(false); read(); changed(); })}>Add the test credits</button>
-          <button type="button" className={s.btn} data-quiet="" onClick={() => setStep(false)}>Cancel</button>
+          <button type="button" className={s.btn} onClick={() => void api.sampleCompleteTopUp().then(() => { setStep(null); read(); changed(); })}>Add the test credits</button>
+          <button type="button" className={s.btn} data-quiet="" onClick={() => setStep(null)}>Cancel</button>
+        </div>
+      )}
+      {/* The sample has no plan to switch on, so this step says so instead of pretending a subscription. */}
+      {step === "plan" && (
+        <div className={s.testStep} role="status">
+          <span><b>TEST subscription</b> · sample data: CREEM is not called and no plan changes here. On the wired canvas this opens the Autopilot checkout.</span>
+          <button type="button" className={s.btn} data-quiet="" onClick={() => setStep(null)}>Close</button>
         </div>
       )}
       {error && <p className={s.subError} role="alert">{error}</p>}
@@ -86,7 +91,7 @@ export function SubscriptionPage({ seed }: { seed: Wallet | null }) {
               <ul>{p.points.map((x) => <li key={x}><Check aria-hidden />{x}</li>)}</ul>
               {auto ? (
                 on ? <button type="button" className={`${s.btn} ${s.btnInk}`} data-inert="">Your plan</button>
-                  : <button type="button" className={`${s.btn} ${s.btnInk}`} disabled={!subscribe || busy !== null} title={subscribe ? undefined : "The backend has no subscribe call yet"} onClick={() => subscribe && pay("plan", subscribe)}>{busy === "plan" ? "Opening checkout" : p.act}</button>
+                  : <button type="button" className={`${s.btn} ${s.btnInk}`} disabled={busy !== null} onClick={() => pay("plan", api.subscribe)}>{busy === "plan" ? "Opening checkout" : p.act}</button>
               ) : (
                 <button type="button" className={s.btn} data-inert="" aria-label={`${p.act} (${priceLine(p)})`}>{p.act}</button>
               )}
