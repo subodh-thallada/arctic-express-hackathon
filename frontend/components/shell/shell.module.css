@@ -71,7 +71,7 @@
 .monMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .monMain b { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .monLink { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-size: 12px; line-height: 16px; color: var(--shell-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.monFrom { flex: 0 1 auto; max-width: 300px; padding: 4px 10px; border-radius: 8px; background: var(--shell-fill); font-size: 12px; line-height: 16px; color: var(--shell-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monFrom { margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--shell-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The trend's heat against the line a video is made over. */
 .heat { flex: none; position: relative; width: 80px; height: 4px; border-radius: 2px; background: var(--shell-track); }
 .heat i { position: absolute; inset: 0; border-radius: 2px; background: var(--accent); transform-origin: left; transition: transform 400ms var(--ease); }
@@ -83,7 +83,6 @@
 .state[data-fired] { background: var(--accent); color: var(--paper); font-weight: 600; }
 .block { padding: 6px 20px 8px; border: 1px solid var(--node-line); border-radius: 14px; background: var(--paper); box-shadow: var(--node-shadow); }
 .block[data-waiting] > div { opacity: 0.6; }
-@media (max-width: 1100px) { .monFrom { display: none; } }
 /* A page's title, once: top left, with its context on the same line at the right. */
 .pageHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 16px; min-height: 48px; }
 .pageHead h1 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
