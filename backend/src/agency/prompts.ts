@@ -14,6 +14,7 @@ export const ONBOARD_SCHEMA = {
     oneLiner: { type: "string", description: "What the product does, for whom, in one sentence" },
     audience: { type: "string", description: "Who buys and who uses it" },
     voice: { type: "string", description: "Brand voice in a few adjectives plus one example sentence" },
+    team: { type: "string", description: "Who is behind it in a few words, only as the material states it; 'Not stated on the site' otherwise" },
     keywords: { type: "array", items: { type: "string" }, description: "5-10 category and problem keywords" },
     trendQueries: { type: "array", items: { type: "string" }, description: "4-6 topics worth watching for this brand" },
     competitors: {
@@ -27,7 +28,7 @@ export const ONBOARD_SCHEMA = {
     },
     channels: { type: "array", items: { type: "string", enum: [...POST_CHANNELS] }, description: "Networks where this audience is" },
   },
-  required: ["name", "oneLiner", "audience", "voice", "keywords", "trendQueries", "competitors", "channels"],
+  required: ["name", "oneLiner", "audience", "voice", "team", "keywords", "trendQueries", "competitors", "channels"],
 };
 
 export const CLUSTER_SYSTEM = `You group web pages into stories for a marketing agency. Pages about the same underlying

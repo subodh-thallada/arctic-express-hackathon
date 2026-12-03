@@ -7,7 +7,8 @@ import { config } from "../config";
 import { store } from "../store";
 import { drainPendingEvents } from "./billing";
 import { pollRenders } from "./media";
-import { acceptProposal, onMediaOutcome } from "./proposals";
+import { acceptProposal, onMediaOutcome, publishChannel } from "./proposals";
+import { ACT_NOW_AT } from "./score";
 import { scanBrand } from "./scan";
 
 let scanTimer: NodeJS.Timeout | null = null;
@@ -23,6 +24,7 @@ export async function scanAll(): Promise<void> {
   cycle++;
   try {
     for (const b of await store().brands.find({ status: "active" })) {
+      if (b.paused) continue;
       await scanBrand(b.id, { competitors: cycle % COMPETITOR_EVERY === 1 }).catch((err) =>
         emit("scan.failed", (err as Error).message.slice(0, 200), { brandId: b.id }),
       );
@@ -32,20 +34,55 @@ export async function scanAll(): Promise<void> {
   }
 }
 
-/** Autopilot accepts ready proposals on the brand's behalf; it stops on the first billing refusal. */
+/**
+ * Autopilot (product.md): the yes is the standing rule the owner wrote. It takes only "act now" packs (score 80 and
+ * over), never past the daily budget or the balance, and posts to the channels the owner allowed; anything else
+ * waits for a human. Each pack is judged once.
+ */
 export async function runAutopilot(): Promise<void> {
   for (const b of await store().brands.find({ status: "active", autopilot: true })) {
+    if (b.paused) continue;
     if (config.agency.autopilotRequiresPlan && b.plan !== "autopilot") continue;
-    for (const p of await store().proposals.find({ brandId: b.id, status: "ready" }, { sort: "createdAt", limit: 3 })) {
+    const today = new Date().toISOString().slice(0, 10);
+    const spentToday = (await store().ledger.find({ brandId: b.id, kind: "accepted" }))
+      .filter((l) => l.at.slice(0, 10) === today)
+      .reduce((n, l) => n - l.credits, 0);
+    let spent = spentToday;
+    for (const p of await store().proposals.find({ brandId: b.id, status: "ready" }, { sort: "createdAt", limit: 5 })) {
+      if (held.has(p.id)) continue;
+      const price = p.priceCredits ?? config.pricing.postCredits;
+      const channels = (b.autopilotChannels ?? []).filter((c) => b.channels.includes(c));
+      const why =
+        (p.score ?? 0) < ACT_NOW_AT
+          ? `Score ${p.score ?? "?"} is under ${ACT_NOW_AT}: proposed, not act-now.`
+          : spent + price > (b.dailyBudget ?? 0)
+            ? `Over today's budget (${spent + price} of ${b.dailyBudget ?? 0} credits).`
+            : !channels.length
+              ? "No channel is allowed for Autopilot."
+              : null;
+      if (why) {
+        held.add(p.id);
+        await emit("autopilot.hold", `${why} This one waits for you.`, { brandId: b.id, agent: "Publisher", kind: "think", action: "Holding for a human", trendId: p.origin.refId });
+        continue;
+      }
       try {
+        await emit("autopilot.accept", `Inside today's budget (${spent + price} of ${b.dailyBudget} credits).`, {
+          brandId: b.id, agent: "Publisher", kind: "make", action: "Accepting on autopilot", trendId: p.origin.refId,
+        });
         await acceptProposal(p.id, { by: "autopilot" });
+        spent += price;
+        for (const c of channels) await publishChannel(p.id, c, "autopilot");
       } catch (err) {
-        await emit("autopilot.paused", `Autopilot stopped: ${(err as Error).message.slice(0, 160)}`, { brandId: b.id });
+        held.add(p.id);
+        await emit("autopilot.paused", `Autopilot stopped: ${(err as Error).message.slice(0, 160)}`, { brandId: b.id, agent: "Publisher", kind: "think", action: "Holding for a human" });
         break;
       }
     }
   }
 }
+
+/** Packs Autopilot already declined to take this process lifetime, so the strip says it once. */
+const held = new Set<string>();
 
 export async function pollOnce(): Promise<void> {
   if (polling) return;

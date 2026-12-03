@@ -39,3 +39,8 @@ Who: user · Opened: 2026-12-03 · Blocks: rendered images and videos
 Known: without UPLOAD_POST_API_KEY the agency hands over share links (X and LinkedIn composers open prefilled) and the media plus caption for Instagram, TikTok and YouTube. Upload-Post's free tier allows 10 uploads a month and excludes TikTok (upload-post.com/pricing, read by agent 2026-12-03)
 Settles it: user signs up at upload-post.com, connects the startup's accounts to a profile, sets UPLOAD_POST_API_KEY and the brand's uploadPostUser
 Who: user · Opened: 2026-12-03 · Blocks: fully hands-off posting
+
+## Q-008 — Does Autopilot need the subscription before the screens can sell one?
+Known: product.md ("CREEM: Subscription") ties Autopilot to the plan, and the backend enforces that by default (AUTOPILOT_REQUIRES_PLAN). The Kairos screens have no subscribe step (Plan only tops up credits), so with the gate on the Autopilot switch silently snaps back. The deployment runs with AUTOPILOT_REQUIRES_PLAN=false: Autopilot still only takes packs scoring 80+, inside the daily budget and the credit balance
+Settles it: the team either adds a subscribe button on Plan (POST /api/brands/:id/checkout {sku: "autopilot"} exists) and turns the gate back on, or writes that Autopilot is free and metered by credits
+Who: team · Opened: 2026-12-03 · Blocks: nothing

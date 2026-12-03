@@ -9,6 +9,7 @@ import * as creem from "../integrations/creem";
 import { store } from "../store";
 import type { Brand, Proposal } from "../types";
 import { HttpError, now } from "../util";
+import { ledger } from "./memory";
 
 export type Sku = "pack" | "autopilot";
 
@@ -67,6 +68,7 @@ export async function ensureWallet(brand: Brand): Promise<Brand> {
   }
   const updated = (await store().brands.update(brand.id, { creemCustomerId, creemCreditAccountId, updatedAt: now() })) ?? brand;
   if (!brand.creemCreditAccountId) {
+    await ledger({ brandId: brand.id, kind: "topup", title: "Starter credits", credits: config.creem.starterCredits }, `starter:${brand.id}`);
     await emit("billing.wallet", `Wallet opened with ${config.creem.starterCredits} starter credits`, { brandId: brand.id });
   }
   return updated;
@@ -135,6 +137,7 @@ export async function refundVideo(brand: Brand, proposal: Proposal): Promise<voi
   const txId = proposal.creditTransactions?.video;
   if (!creem.creemConfigured() || !brand.creemCreditAccountId || !txId) return;
   await creem.reverse(brand.creemCreditAccountId, txId);
+  await ledger({ brandId: brand.id, kind: "refund", title: `Video failed: ${proposal.origin.title}`, credits: config.pricing.videoCredits, proposalId: proposal.id });
   await emit("billing.refund", `Video failed, ${config.pricing.videoCredits} credits returned`, { brandId: brand.id, data: { proposalId: proposal.id } });
 }
 
@@ -217,6 +220,12 @@ export async function handleCreemEvent(ev: creem.CreemEvent): Promise<void> {
       const sku = ((obj.metadata ?? {}) as Record<string, string>).sku;
       const cust = obj.customer as { id?: string } | undefined;
       if (cust?.id && !brand.creemCustomerId) await store().brands.update(brand.id, { creemCustomerId: cust.id });
+      // The balance itself moves when Creem grants the product's credits; this line is the record of the purchase.
+      const granted = sku === "autopilot" ? config.pricing.autopilotMonthlyCredits : config.pricing.packCredits;
+      await ledger(
+        { brandId: brand.id, kind: "topup", title: sku === "autopilot" ? "Autopilot plan, monthly credits" : `Top-up, ${granted} credits${config.creem.mode === "test" ? " (TEST payment)" : ""}`, credits: granted },
+        `checkout:${String(obj.id)}`,
+      );
       await emit("billing.paid", `Payment received (${sku ?? "product"})`, { brandId: brand.id, data: { checkoutId: obj.id } });
       break;
     }

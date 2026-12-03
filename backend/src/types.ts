@@ -34,10 +34,38 @@ export interface Brand {
   /** Upload-Post profile ("user") whose connected accounts receive the posts. */
   uploadPostUser?: string;
   status: "onboarding" | "active" | "paused" | "failed";
+  /** Who works there, in a few words (the company card's "team"). */
+  team?: string;
+  /** The "never" list: every agent obeys it in both modes. */
+  guardrails?: string[];
+  /** What the watchers look at first this week, in plain words. */
+  focus?: string;
+  /** "Pause everything": no watching, no drafts, no posts. */
+  paused?: boolean;
+  /** Most credits Autopilot may spend in one day. */
+  dailyBudget?: number;
+  /** Channels Autopilot may post to. */
+  autopilotChannels?: Channel[];
+  /** Render the video after the yes (default) or before proposing. */
+  videoTiming?: "on_accept" | "first";
+  /** The watch list the startup can switch on and off. */
+  watchItems?: WatchItem[];
+  /** Listed as a ready workspace for every visitor. */
+  showcase?: boolean;
   lastScanAt?: string;
   error?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface WatchItem {
+  id: string;
+  label: string;
+  kind: "competitor" | "topic" | "community" | "site";
+  /** A URL, a host, a search phrase, or a community key. */
+  target: string;
+  on: boolean;
+  addedByUser?: boolean;
 }
 
 export interface Engagement {
@@ -85,7 +113,15 @@ export interface Trend {
   lastSeen: string;
   /** Independent hosts per day over the window. */
   velocity: number;
-  status: "emerging" | "confirmed";
+  /** Where it comes from on the Kairos screen. */
+  kind: "competitor" | "community" | "topic";
+  status: "watching" | "proposed" | "refused";
+  score: number;
+  parts: { sources: number; recency: number; movement: number; fit: number };
+  /** Why it was declined, in plain words. */
+  reason?: string;
+  /** Our readings of it over time: movement is measured between them. */
+  readings?: { at: string; hosts: number; engagement: number }[];
   fitScore?: number;
   fitReason?: string;
   proposalId?: string;
@@ -150,11 +186,25 @@ export interface Proposal {
   content: ContentPackage;
   evidence: Evidence[];
   media: MediaJob[];
-  status: "drafting" | "ready" | "accepted" | "rejected" | "published" | "failed";
+  status: "drafting" | "ready" | "accepted" | "rejected" | "published" | "failed" | "taken_down";
+  /** Trend score when the pack was made. */
+  score?: number;
+  /** Credits a yes costs, fixed when the pack is made so the card and the charge agree. */
+  priceCredits?: number;
+  /** Text the startup rewrote before accepting, per channel. */
+  edits?: Partial<Record<Channel, string>>;
+  rejectReason?: string;
+  /** One line: which past decision shaped this pack. */
+  learnedFrom?: string;
+  acceptedBy?: "human" | "autopilot";
+  /** Channels the startup published to by hand (link null = copy and open). */
+  published?: { channel: Channel; link: string | null }[];
   creditsCharged?: number;
   creditTransactions?: { post?: string; video?: string };
   /** Video debit already reversed, so a repeated failure never refunds twice. */
   videoRefunded?: boolean;
+  /** Distribute as soon as the video is ready (admin API and Autopilot accepts). */
+  publishWhenReady?: boolean;
   publications: Publication[];
   error?: string;
   createdAt: string;
@@ -174,12 +224,57 @@ export interface Watch {
   createdAt: string;
 }
 
+export type AgentName = "Watcher" | "Verifier" | "Writer" | "Video" | "Publisher";
+export type ActivityKind = "read" | "think" | "score" | "refuse" | "trigger" | "make" | "ready" | "idle";
+
 export interface ActivityEvent {
   id: string;
   brandId?: string;
   type: string;
   message: string;
   data?: unknown;
+  /** How the Kairos agent strip shows it. */
+  agent?: AgentName;
+  kind?: ActivityKind;
+  action?: string;
+  sourceUrl?: string;
+  trendId?: string;
+  score?: number;
+  at: string;
+}
+
+/** What the agency took from a decision, a drop or the company card; fed into every new pack. */
+export interface Learning {
+  id: string;
+  brandId: string;
+  text: string;
+  from: "accept" | "reject" | "edit" | "drop" | "seed";
+  dropId?: string;
+  at: string;
+}
+
+export type DropKind = "own_post" | "demo" | "brand" | "document" | "liked_link" | "date" | "note";
+
+/** Something the startup handed over by hand so the next packs get better. */
+export interface Drop {
+  id: string;
+  brandId: string;
+  kind: DropKind;
+  name: string;
+  detail?: string;
+  changed: string;
+  at: string;
+}
+
+/** One line of the credit history the Plan screen shows (signed: top-ups positive, accepts negative). */
+export interface LedgerItem {
+  id: string;
+  brandId: string;
+  kind: "accepted" | "rejected" | "topup" | "refund";
+  title: string;
+  credits: number;
+  proposalId?: string;
+  reason?: string;
   at: string;
 }
 

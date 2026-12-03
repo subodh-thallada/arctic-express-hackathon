@@ -1,5 +1,6 @@
 import { ensureCatalog, ensureWebhookDelivery } from "./agency/billing";
 import { ensureWatches } from "./agency/onboard";
+import { rescore } from "./agency/scan";
 import { startScheduler, stopScheduler } from "./agency/scheduler";
 import { config } from "./config";
 import { createApp } from "./http/app";
@@ -15,6 +16,11 @@ await ensureCatalog()
 await ensureWebhookDelivery()
   .then((w) => w && console.log(`[boot] creem webhooks via ${w.mode === "http" ? config.publicBaseUrl : "CLI queue (polled)"}`))
   .catch((e) => console.warn("[boot] creem webhook:", (e as Error).message));
+
+// Scores are recomputed from stored readings at boot (no model calls), so a rule change shows at once (D-013).
+for (const b of await store.brands.find({ status: "active" })) {
+  await rescore(b).catch((e) => console.warn(`[boot] rescore ${b.id}:`, (e as Error).message));
+}
 
 if (config.publicBaseUrl) {
   // A server that gained a public URL moves every brand's monitors from polling to webhooks.

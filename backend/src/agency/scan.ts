@@ -1,6 +1,7 @@
 /**
- * One full agency cycle for a brand (product.md steps 2-5): collect readings, label stories, apply the trend rule,
- * judge competitor posts, and turn the best moments into proposals.
+ * One full agency cycle for a brand (product.md "What it does" 2-5): read what the watch list points at, label
+ * stories, score every story with the product.md confidence score (D-013), judge competitor posts, and turn the
+ * best moments into packs. Each step is narrated to the agent strip.
  */
 import { emit } from "../activity";
 import { config } from "../config";
@@ -8,18 +9,22 @@ import * as keenable from "../integrations/keenable";
 import { callStructured } from "../integrations/llm";
 import { googleTrends, hackerNewsFrontPage, type FeedItem } from "../integrations/sources";
 import { store } from "../store";
-import type { Brand, Signal, Trend } from "../types";
+import type { Brand, Signal, Trend, WatchItem } from "../types";
 import { hostOf, mapLimit, newId, now, truncate } from "../util";
 import { createProposal } from "./create";
 import { evaluateTopic, groupByTopic } from "./detect";
-import { CHANNEL_SITE, CULTURE_QUERIES, platformOf } from "./platforms";
+import { deriveWatchItems } from "./onboard";
+import { CHANNEL_SITE, COMMUNITIES, COMMUNITY_PLATFORMS, platformOf } from "./platforms";
 import { CLUSTER_SCHEMA, CLUSTER_SYSTEM, FIT_SCHEMA, FIT_SYSTEM, VIRAL_SCHEMA, VIRAL_SYSTEM } from "./prompts";
-import { parseEngagement, viralScore } from "./virality";
+import { decide, scoreParts } from "./score";
+import { engagementTotal, parseEngagement, viralScore } from "./virality";
+
+type Reading = Omit<Signal, "id" | "brandId">;
 
 /* Shared readings (culture-wide queries and free feeds) are fetched once per window and reused by every brand. */
-const shared = new Map<string, { at: number; items: Omit<Signal, "id" | "brandId">[] }>();
+const shared = new Map<string, { at: number; items: Reading[] }>();
 
-async function cached(key: string, ttlMs: number, load: () => Promise<Omit<Signal, "id" | "brandId">[]>) {
+async function cached(key: string, ttlMs: number, load: () => Promise<Reading[]>) {
   const hit = shared.get(key);
   if (hit && Date.now() - hit.at < ttlMs) return hit.items;
   const items = await load();
@@ -27,7 +32,7 @@ async function cached(key: string, ttlMs: number, load: () => Promise<Omit<Signa
   return items;
 }
 
-function fromSearch(r: keenable.SearchResult, query: string, kind: Signal["kind"], competitor?: string): Omit<Signal, "id" | "brandId"> {
+function fromSearch(r: keenable.SearchResult, query: string, kind: Signal["kind"], competitor?: string): Reading {
   const host = hostOf(r.url);
   const engagement = parseEngagement(`${r.title} ${r.snippet}`);
   const base = {
@@ -47,7 +52,7 @@ function fromSearch(r: keenable.SearchResult, query: string, kind: Signal["kind"
   return { ...base, viralScore: viralScore(base) };
 }
 
-function fromFeed(f: FeedItem): Omit<Signal, "id" | "brandId"> {
+function fromFeed(f: FeedItem): Reading {
   const host = hostOf(f.url) || (f.source === "hackernews" ? "news.ycombinator.com" : "trends.google.com");
   const base = {
     kind: "trend" as const,
@@ -65,7 +70,7 @@ function fromFeed(f: FeedItem): Omit<Signal, "id" | "brandId"> {
 }
 
 /** Store readings, one per brand and URL; a repeat reading refreshes engagement but keeps the label. */
-export async function saveSignals(brandId: string, items: Omit<Signal, "id" | "brandId">[]): Promise<Signal[]> {
+export async function saveSignals(brandId: string, items: Reading[]): Promise<Signal[]> {
   const fresh: Signal[] = [];
   for (const it of items) {
     if (!it.url) continue;
@@ -81,25 +86,66 @@ export async function saveSignals(brandId: string, items: Omit<Signal, "id" | "b
   return fresh;
 }
 
+export function watchList(brand: Brand): WatchItem[] {
+  return brand.watchItems ?? deriveWatchItems(brand);
+}
+
+/** Hosts of switched-off site watches: never searched, never counted in a score. */
+export function mutedHosts(brand: Brand): Set<string> {
+  return new Set(watchList(brand).filter((w) => w.kind === "site" && !w.on).map((w) => w.target.toLowerCase()));
+}
+
 export async function collectTrends(brand: Brand): Promise<Signal[]> {
-  const items: Omit<Signal, "id" | "brandId">[] = [];
-  const brandQueries = await mapLimit(brand.trendQueries.slice(0, 6), 3, (q) =>
-    keenable.search(q, { maxResults: 8, publishedAfter: "3d", snippetMaxLength: 500 }).then((rs) => rs.map((r) => fromSearch(r, q, "trend"))),
+  const items: Reading[] = [];
+  const watches = watchList(brand);
+  const muted = [...mutedHosts(brand)];
+  const focus = brand.focus?.trim();
+  // The focus line is read first, so the lanes visibly react to it.
+  const topics = [...(focus ? [focus] : []), ...watches.filter((w) => w.kind === "topic" && w.on).map((w) => w.target)].slice(0, 7);
+  for (const q of topics.slice(0, 3)) {
+    await emit("watch.search", `Searching the live web for "${truncate(q, 80)}"`, {
+      brandId: brand.id,
+      agent: "Watcher",
+      kind: "read",
+      action: q === focus ? "Reading your focus first" : "Searching a topic",
+    });
+  }
+  const topicResults = await mapLimit(topics, 3, (q) =>
+    keenable
+      .search(q, { maxResults: 8, publishedAfter: "3d", snippetMaxLength: 500, excludeDomains: muted })
+      .then((rs) => rs.map((r) => fromSearch(r, q, "trend"))),
   );
-  for (const r of brandQueries) if (r) items.push(...r);
+  for (const r of topicResults) if (r) items.push(...r);
 
-  const culture = await mapLimit(CULTURE_QUERIES, 3, (q) =>
-    cached(`culture:${q}`, 60 * 60_000, () =>
-      keenable.search(q, { maxResults: 6, publishedAfter: "7d", snippetMaxLength: 500 }).then((rs) => rs.map((r) => fromSearch(r, q, "trend"))),
-    ),
+  const on = new Set(watches.filter((w) => w.kind === "community" && w.on).map((w) => w.target));
+  const communities = COMMUNITIES.filter((c) => on.has(c.key));
+  const searchCommunities = await mapLimit(
+    communities.filter((c) => c.query || c.key === "reddit"),
+    3,
+    (c) =>
+      c.key === "reddit"
+        ? keenable
+            .search(brand.keywords.slice(0, 4).join(" OR ") || brand.name, { site: "reddit.com", maxResults: 6, publishedAfter: "7d", snippetMaxLength: 500 })
+            .then((rs) => rs.map((r) => fromSearch(r, "reddit", "trend")))
+        : cached(`culture:${c.query}`, 60 * 60_000, () =>
+            keenable.search(c.query!, { maxResults: 6, publishedAfter: "7d", snippetMaxLength: 500 }).then((rs) => rs.map((r) => fromSearch(r, c.query!, "trend"))),
+          ),
   );
-  for (const r of culture) if (r) items.push(...r);
-
+  for (const r of searchCommunities) if (r) items.push(...r);
   const feeds = await Promise.allSettled([
-    cached("hn", 30 * 60_000, async () => (await hackerNewsFrontPage(20)).map(fromFeed)),
-    cached("gtrends", 30 * 60_000, async () => (await googleTrends("US")).slice(0, 15).map(fromFeed)),
+    on.has("hn") ? cached("hn", 30 * 60_000, async () => (await hackerNewsFrontPage(20)).map(fromFeed)) : Promise.resolve([]),
+    on.has("gtrends") ? cached("gtrends", 30 * 60_000, async () => (await googleTrends("US")).slice(0, 15).map(fromFeed)) : Promise.resolve([]),
   ]);
   for (const f of feeds) if (f.status === "fulfilled") items.push(...f.value);
+
+  // Sites the startup added: what those pages say about its market.
+  const sites = watches.filter((w) => w.kind === "site" && w.on && w.addedByUser);
+  const siteResults = await mapLimit(sites, 3, (w) =>
+    keenable
+      .search(brand.keywords.slice(0, 3).join(" ") || brand.name, { site: w.target, maxResults: 5, publishedAfter: "14d", snippetMaxLength: 500 })
+      .then((rs) => rs.map((r) => fromSearch(r, `site:${w.target}`, "trend"))),
+  );
+  for (const r of siteResults) if (r) items.push(...r);
 
   // Monitors without a webhook are read here; with a webhook their results arrive on their own.
   if (!config.publicBaseUrl) {
@@ -109,10 +155,21 @@ export async function collectTrends(brand: Brand): Promise<Signal[]> {
       for (const r of results) items.push(monitorSignal(r, w.query, w.kind === "competitor" ? "competitor_post" : "trend"));
     }
   }
-  return saveSignals(brand.id, items);
+  const mutedSet = new Set(muted);
+  const fresh = await saveSignals(brand.id, items.filter((i) => !mutedSet.has(i.host)));
+  for (const s of fresh.slice(0, 6)) {
+    await emit("watch.read", `Something new: "${truncate(s.title, 100)}"`, {
+      brandId: brand.id,
+      agent: "Watcher",
+      kind: "read",
+      action: `Reading ${s.host}`,
+      sourceUrl: s.url,
+    });
+  }
+  return fresh;
 }
 
-export function monitorSignal(r: keenable.MonitorResult, query: string, kind: Signal["kind"]): Omit<Signal, "id" | "brandId"> {
+export function monitorSignal(r: keenable.MonitorResult, query: string, kind: Signal["kind"]): Reading {
   const host = hostOf(r.url);
   const base = {
     kind,
@@ -130,7 +187,9 @@ export function monitorSignal(r: keenable.MonitorResult, query: string, kind: Si
 }
 
 export async function collectCompetitorPosts(brand: Brand): Promise<Signal[]> {
-  const jobs = brand.competitors.slice(0, 5).flatMap((c) => brand.channels.map((ch) => ({ c, ch })));
+  const on = new Set(watchList(brand).filter((w) => w.kind === "competitor" && w.on).map((w) => w.label.toLowerCase()));
+  const rivals = brand.competitors.filter((c) => on.has(c.name.toLowerCase())).slice(0, 5);
+  const jobs = rivals.flatMap((c) => brand.channels.map((ch) => ({ c, ch })));
   const results = await mapLimit(jobs, 4, ({ c, ch }) =>
     keenable
       .search(`"${c.name}"`, {
@@ -142,10 +201,20 @@ export async function collectCompetitorPosts(brand: Brand): Promise<Signal[]> {
       })
       .then((rs) => rs.map((r) => fromSearch(r, `${c.name} on ${ch}`, "competitor_post", c.name))),
   );
-  return saveSignals(brand.id, results.flatMap((r) => r ?? []));
+  const fresh = await saveSignals(brand.id, results.flatMap((r) => r ?? []));
+  if (rivals.length) {
+    await emit("watch.competitors", `Read ${fresh.length} new posts from ${rivals.map((c) => c.name).join(", ")}`, {
+      brandId: brand.id,
+      agent: "Watcher",
+      kind: "read",
+      action: "Reading competitor posts",
+      sourceUrl: fresh[0]?.url,
+    });
+  }
+  return fresh;
 }
 
-/* ------------------------------- Labelling and the trend rule ------------------------------- */
+/* ------------------------------- Labelling ------------------------------- */
 
 interface ClusterOut {
   assignments: { id: string; topic: string; relevant: boolean }[];
@@ -156,52 +225,118 @@ export async function labelSignals(brand: Brand): Promise<number> {
   const recent = await store().signals.find({ brandId: brand.id, kind: "trend" }, { sort: "observedAt", desc: true, limit: 400 });
   const unlabelled = recent.filter((s) => !s.topic).slice(0, 80);
   if (!unlabelled.length) return 0;
+  await emit("verify.label", `Grouping ${unlabelled.length} new pages into stories`, { brandId: brand.id, agent: "Verifier", kind: "think", action: "Checking which pages tell the same story" });
   const trends = await store().trends.find({ brandId: brand.id }, { sort: "updatedAt", desc: true, limit: 40 });
   const res = await callStructured<ClusterOut>({
     tier: "fast",
     system: CLUSTER_SYSTEM,
-    user: `Brand: ${brand.name}: ${brand.oneLiner}\nMarket keywords: ${brand.keywords.join(", ")}\n\nExisting topic labels:\n${
-      trends.map((t) => `- ${t.topic}`).join("\n") || "(none)"
+    user: `Brand: ${brand.name}: ${brand.oneLiner}\nMarket keywords: ${brand.keywords.join(", ")}\n${brand.focus ? `This week's focus: ${brand.focus}\n` : ""}\nExisting topic labels:\n${
+      trends.filter((t) => t.kind !== "competitor").map((t) => `- ${t.topic}`).join("\n") || "(none)"
     }\n\nPages:\n${unlabelled.map((s) => `${s.id} | ${s.host} | ${s.title} | ${truncate(s.snippet, 220)}`).join("\n")}`,
     toolName: "submit_topics",
     schema: CLUSTER_SCHEMA,
     maxTokens: 6000,
   });
-  const summaries = new Map(res.data.topics.map((t) => [t.label.toLowerCase().trim(), t.summary]));
+  const summaries = ((await store().settings.get(`topic_summaries:${brand.id}`))?.value ?? {}) as Record<string, string>;
+  for (const t of res.data.topics) summaries[t.label.toLowerCase().trim()] = t.summary;
   const ids = new Set(unlabelled.map((s) => s.id));
   for (const a of res.data.assignments) {
     if (!ids.has(a.id)) continue;
     await store().signals.update(a.id, { topic: a.relevant ? a.topic.toLowerCase().trim() : "_irrelevant" });
   }
-  await store().settings.upsert({ id: `topic_summaries:${brand.id}`, value: Object.fromEntries(summaries) });
+  await store().settings.upsert({ id: `topic_summaries:${brand.id}`, value: summaries });
   return res.data.assignments.length;
 }
 
-export async function detectTrends(brand: Brand, at = new Date()): Promise<Trend[]> {
-  const signals = await store().signals.find({ brandId: brand.id, kind: "trend" }, { sort: "observedAt", desc: true, limit: 600 });
-  const groups = groupByTopic(signals.filter((s) => s.topic && s.topic !== "_irrelevant"));
+/* ------------------------------- Scoring ------------------------------- */
+
+function timeOf(s: Signal): number {
+  return Date.parse(s.publishedAt ?? s.observedAt) || Date.parse(s.observedAt);
+}
+
+/** Append a reading when something changed or an hour passed: movement is measured between these. */
+function nextReadings(prev: Trend | null, hosts: number, engagement: number, at: Date): NonNullable<Trend["readings"]> {
+  const list = prev?.readings ?? [];
+  const last = list[list.length - 1];
+  const stale = !last || at.getTime() - Date.parse(last.at) > 3.6e6;
+  if (last && !stale && last.hosts === hosts && last.engagement === engagement) return list;
+  return [...list, { at: at.toISOString(), hosts, engagement }].slice(-24);
+}
+
+interface Story {
+  topic: string;
+  kind: Trend["kind"];
+  summary: string;
+  signals: Signal[];
+}
+
+/** Every story the brand has: labelled trend groups, plus each relevant competitor post as its own story. */
+async function stories(brand: Brand, at: Date): Promise<Story[]> {
+  const muted = mutedHosts(brand);
+  const signals = (await store().signals.find({ brandId: brand.id, kind: "trend" }, { sort: "observedAt", desc: true, limit: 600 })).filter(
+    (s) => !muted.has(s.host),
+  );
   const summaries = ((await store().settings.get(`topic_summaries:${brand.id}`))?.value ?? {}) as Record<string, string>;
+  const out: Story[] = [];
+  for (const [topic, list] of groupByTopic(signals.filter((s) => s.topic && s.topic !== "_irrelevant"))) {
+    const platforms = list.map((s) => s.platform);
+    const social = platforms.filter((p) => COMMUNITY_PLATFORMS.includes(p)).length;
+    out.push({ topic, kind: social * 2 > platforms.length ? "community" : "topic", summary: summaries[topic] ?? list[0].title, signals: list });
+  }
+  const rivals = (await store().signals.find({ brandId: brand.id, kind: "competitor_post" }, { sort: "observedAt", desc: true, limit: 120 })).filter(
+    (p) => p.mechanism && !muted.has(p.host) && at.getTime() - timeOf(p) < 14 * 86_400_000,
+  );
+  for (const p of rivals) {
+    out.push({ topic: `competitor:${p.id}`, kind: "competitor", summary: `${p.competitor}: ${p.mechanism}`, signals: [p] });
+  }
+  return out;
+}
+
+/** Recompute every story's score and status (no model calls). Returns stories whose status changed. */
+export async function rescore(brand: Brand, at = new Date()): Promise<Trend[]> {
   const changed: Trend[] = [];
-  for (const [topic, list] of groups) {
-    const v = evaluateTopic(list, at, {
-      minSources: config.agency.minIndependentSources,
-      windowHours: config.agency.trendWindowHours,
-      viralThreshold: config.agency.viralThreshold,
-    });
+  let scoreLines = 0;
+  for (const st of await stories(brand, at)) {
+    const v = evaluateTopic(st.signals, at, { minSources: 3, windowHours: config.agency.trendWindowHours, viralThreshold: config.agency.viralThreshold });
     if (!v.signals.length) continue;
-    const prev = await store().trends.findOne({ brandId: brand.id, topic });
+    const prev = await store().trends.findOne({ brandId: brand.id, topic: st.topic });
+    const engagement = Math.round(v.signals.reduce((n, s) => n + engagementTotal(s.engagement), 0));
+    const readings = nextReadings(prev, v.hosts.length, engagement, at);
+    const first = readings[0];
+    const newest = Math.max(...v.signals.map(timeOf));
+    const fit = prev?.fitScore ?? null;
+    const parts = scoreParts(
+      {
+        hosts: v.hosts.length,
+        newestAt: Number.isFinite(newest) ? newest : null,
+        hostsGained: first ? v.hosts.length - first.hosts : 0,
+        engagementGrew: Boolean(first && engagement > first.engagement),
+        viral: Math.max(0, ...v.signals.map((s) => s.viralScore ?? 0)),
+        fit,
+      },
+      at,
+    );
+    const ageHours = Number.isFinite(newest) ? (at.getTime() - newest) / 3.6e6 : Infinity;
+    const verdict = decide(parts, { fitKnown: fit !== null, hosts: v.hosts.length, ageHours, fitReason: prev?.fitReason, kind: st.kind });
+    // A pack already made keeps its trend "proposed": the decision is the startup's now.
+    const status = prev?.proposalId ? "proposed" : verdict.status;
     const t: Trend = {
       id: prev?.id ?? newId("trend"),
       brandId: brand.id,
-      topic,
-      summary: summaries[topic] ?? prev?.summary ?? v.signals[0].title,
+      topic: st.topic,
+      kind: st.kind,
+      summary: st.summary,
       signalIds: v.signals.map((s) => s.id),
       hosts: v.hosts,
       platforms: v.platforms,
       firstSeen: v.firstSeen,
       lastSeen: v.lastSeen,
       velocity: v.velocity,
-      status: v.status,
+      status,
+      score: verdict.score,
+      parts,
+      reason: status === "refused" ? verdict.reason : undefined,
+      readings,
       fitScore: prev?.fitScore,
       fitReason: prev?.fitReason,
       proposalId: prev?.proposalId,
@@ -209,15 +344,29 @@ export async function detectTrends(brand: Brand, at = new Date()): Promise<Trend
       updatedAt: now(),
     };
     await store().trends.upsert(t);
-    if (!prev || prev.status !== t.status || prev.hosts.length !== t.hosts.length) changed.push(t);
-    if (t.status === "confirmed" && prev?.status !== "confirmed") {
-      await emit("trend.confirmed", `Trend confirmed: "${topic}" on ${t.hosts.length} independent sites`, { brandId: brand.id, data: { trendId: t.id } });
+    const label = st.kind === "competitor" ? truncate(st.signals[0].title, 80) : st.topic;
+    if (prev?.status !== t.status) {
+      changed.push(t);
+      if (t.status === "refused") {
+        await emit("trend.refused", `${t.reason}. Not confident enough: not proposed.`, {
+          brandId: brand.id, agent: "Verifier", kind: "refuse", action: `Not proposing "${truncate(label, 50)}"`, trendId: t.id, score: t.score,
+        });
+      } else if (t.status === "proposed") {
+        await emit("trend.confirmed", `"${label}" on ${t.hosts.length} independent site${t.hosts.length === 1 ? "" : "s"}. Score ${t.score}: making the pack now.`, {
+          brandId: brand.id, agent: "Verifier", kind: "trigger", action: "Trend confirmed", trendId: t.id, score: t.score, sourceUrl: st.signals[0].url,
+        });
+      }
+    } else if (prev && Math.abs(prev.score - t.score) >= 5 && scoreLines < 4) {
+      scoreLines++;
+      await emit("trend.score", `"${truncate(label, 60)}" moved from ${prev.score} to ${t.score}`, {
+        brandId: brand.id, agent: "Verifier", kind: "score", action: "Rescoring", trendId: t.id, score: t.score,
+      });
     }
   }
   return changed;
 }
 
-/* ------------------------------- Picking moments ------------------------------- */
+/* ------------------------------- Model judgements ------------------------------- */
 
 interface FitOut {
   items: { id: string; fit: number; reason: string; angle: string }[];
@@ -225,11 +374,14 @@ interface FitOut {
 
 async function scoreFit(brand: Brand, trends: Trend[]): Promise<Map<string, FitOut["items"][number]>> {
   if (!trends.length) return new Map();
+  const learnings = await store().learnings.find({ brandId: brand.id }, { sort: "at", desc: true, limit: 8 });
   const res = await callStructured<FitOut>({
     tier: "fast",
     system: FIT_SYSTEM,
-    user: `Brand: ${brand.name}: ${brand.oneLiner}\nAudience: ${brand.audience}\n\nTrends:\n${trends
-      .map((t) => `${t.id} | ${t.topic} | ${t.summary} | ${t.hosts.length} sites, ${t.platforms.join("/")}`)
+    user: `Brand: ${brand.name}: ${brand.oneLiner}\nAudience: ${brand.audience}\n${brand.focus ? `This week's focus: ${brand.focus}\n` : ""}${
+      brand.guardrails?.length ? `Never: ${brand.guardrails.join("; ")}\n` : ""
+    }${learnings.length ? `What the startup taught us:\n${learnings.map((l) => `- ${l.text}`).join("\n")}\n` : ""}\nTrends:\n${trends
+      .map((t) => `${t.id} | ${t.kind} | ${t.kind === "competitor" ? t.summary : `${t.topic} | ${t.summary}`} | ${t.hosts.length} sites, ${t.platforms.join("/")}`)
       .join("\n")}`,
     toolName: "submit_fit",
     schema: FIT_SCHEMA,
@@ -258,11 +410,34 @@ async function judgeCompetitorPosts(brand: Brand, posts: Signal[]): Promise<Map<
   return new Map(res.data.items.map((i) => [i.id, i]));
 }
 
+async function judgeNewCompetitorPosts(brand: Brand): Promise<void> {
+  const posts = (await store().signals.find({ brandId: brand.id, kind: "competitor_post" }, { sort: "observedAt", desc: true, limit: 80 })).filter(
+    (p) => p.mechanism == null,
+  );
+  const batch = posts.slice(0, 40);
+  if (!batch.length) return;
+  await emit("verify.competitors", `Judging ${batch.length} competitor posts: is it theirs, and is it taking off?`, {
+    brandId: brand.id, agent: "Verifier", kind: "think", action: "Reading competitor posts",
+  });
+  const judged = await judgeCompetitorPosts(brand, batch);
+  for (const p of batch) {
+    const j = judged.get(p.id);
+    if (!j) continue;
+    // The search matched the name, but the post is neither by nor about the competitor: never remix it.
+    if (!j.relevant) await store().signals.update(p.id, { viralScore: 0, mechanism: "", used: true });
+    // Visible counts, or the analyst's read discounted because it cannot see the counters.
+    else await store().signals.update(p.id, { viralScore: Math.max(p.viralScore ?? 0, j.score * 0.9), mechanism: j.mechanism });
+  }
+}
+
+/* ------------------------------- The cycle ------------------------------- */
+
 export interface ScanReport {
   brandId: string;
   newSignals: number;
   newCompetitorPosts: number;
-  confirmedTrends: number;
+  proposedTrends: number;
+  refusedTrends: number;
   proposals: string[];
   errors: string[];
 }
@@ -282,10 +457,36 @@ export function isScanning(brandId: string): boolean {
   return inFlight.has(brandId);
 }
 
+/** Make packs for proposed trends that have none yet, best score first, within the per-scan budget. */
+export async function makePacks(brand: Brand, budget: number, report?: ScanReport): Promise<string[]> {
+  const made: string[] = [];
+  const ready = (await store().trends.find({ brandId: brand.id, status: "proposed" })).filter((t) => !t.proposalId).sort((a, b) => b.score - a.score);
+  for (const t of ready) {
+    if (made.length >= budget) break;
+    const signals = (await Promise.all(t.signalIds.slice(0, 10).map((id) => store().signals.get(id)))).filter(Boolean) as Signal[];
+    try {
+      const p =
+        t.kind === "competitor" && signals[0]
+          ? await createProposal(brand, { type: "competitor_post", post: signals[0], mechanism: signals[0].mechanism, trend: t })
+          : await createProposal(brand, { type: "trend", trend: t, signals, angle: t.fitReason });
+      await store().trends.update(t.id, { proposalId: p.id, updatedAt: now() });
+      if (t.kind === "competitor" && signals[0]) await store().signals.update(signals[0].id, { used: true });
+      made.push(p.id);
+    } catch (err) {
+      report?.errors.push(`create: ${(err as Error).message.slice(0, 200)}`);
+    }
+  }
+  return made;
+}
+
 async function runScan(brandId: string, opts: { competitors?: boolean }): Promise<ScanReport> {
   const brand = await store().brands.get(brandId);
   if (!brand) throw new Error("brand not found");
-  const report: ScanReport = { brandId, newSignals: 0, newCompetitorPosts: 0, confirmedTrends: 0, proposals: [], errors: [] };
+  const report: ScanReport = { brandId, newSignals: 0, newCompetitorPosts: 0, proposedTrends: 0, refusedTrends: 0, proposals: [], errors: [] };
+  if (brand.paused) {
+    await emit("scan.paused", "Nothing is watched, made or posted until you resume.", { brandId, agent: "Watcher", kind: "idle", action: "Paused" });
+    return report;
+  }
   const step = async <T>(name: string, fn: () => Promise<T>): Promise<T | undefined> => {
     try {
       return await fn();
@@ -295,77 +496,35 @@ async function runScan(brandId: string, opts: { competitors?: boolean }): Promis
     }
   };
 
-  await emit("scan.started", `Scanning trends${opts.competitors !== false ? " and competitors" : ""}`, { brandId });
   report.newSignals = (await step("trends", () => collectTrends(brand)))?.length ?? 0;
   if (opts.competitors !== false) report.newCompetitorPosts = (await step("competitors", () => collectCompetitorPosts(brand)))?.length ?? 0;
   await step("label", () => labelSignals(brand));
-  await step("detect", () => detectTrends(brand));
+  await step("judge competitors", () => judgeNewCompetitorPosts(brand));
+  await step("score", () => rescore(brand));
 
-  let budget = config.agency.maxProposalsPerScan;
-
-  // Confirmed trends that fit the brand and have no proposal yet.
-  const open = (await store().trends.find({ brandId, status: "confirmed" })).filter((t) => !t.proposalId);
-  report.confirmedTrends = open.length;
-  const unscored = open.filter((t) => t.fitScore == null);
-  const fits = (await step("fit", () => scoreFit(brand, unscored))) ?? new Map();
-  for (const t of unscored) {
-    const f = fits.get(t.id);
-    if (f) await store().trends.update(t.id, { fitScore: f.fit, fitReason: `${f.reason} Angle: ${f.angle}` });
-  }
-  const candidates = (await store().trends.find({ brandId, status: "confirmed" }))
-    .filter((t) => !t.proposalId && (t.fitScore ?? 0) >= 0.6)
-    .sort((a, b) => (b.fitScore ?? 0) - (a.fitScore ?? 0));
-  for (const t of candidates) {
-    if (budget <= 0) break;
-    const signals = (await Promise.all(t.signalIds.slice(0, 10).map((id) => store().signals.get(id)))).filter(Boolean) as Signal[];
-    const p = await step("create(trend)", () => createProposal(brand, { type: "trend", trend: t, signals, angle: t.fitReason }));
-    if (p) {
-      await store().trends.update(t.id, { proposalId: p.id });
-      report.proposals.push(p.id);
-      budget--;
+  // Ask for the fit only where it can change the outcome: stories that could still reach the proposing score.
+  const pending = (await store().trends.find({ brandId, status: "watching" })).filter((t) => t.fitScore == null).sort((a, b) => b.score - a.score).slice(0, 20);
+  if (pending.length) {
+    await emit("verify.fit", `Checking how ${pending.length} stories fit ${brand.name}`, { brandId, agent: "Verifier", kind: "think", action: "Checking the fit" });
+    const fits = (await step("fit", () => scoreFit(brand, pending))) ?? new Map();
+    for (const t of pending) {
+      const f = fits.get(t.id);
+      if (f) await store().trends.update(t.id, { fitScore: f.fit, fitReason: `${f.reason} Angle: ${f.angle}` });
     }
+    await step("score", () => rescore(brand));
   }
 
-  // Competitor posts that are taking off.
-  const posts = (await store().signals.find({ brandId, kind: "competitor_post" }, { sort: "observedAt", desc: true, limit: 60 })).filter((p) => !p.used);
-  const unjudged = posts.filter((p) => p.mechanism == null).slice(0, 40);
-  const judged = (await step("virality", () => judgeCompetitorPosts(brand, unjudged))) ?? new Map();
-  for (const p of unjudged) {
-    const j = judged.get(p.id);
-    if (!j) continue;
-    if (!j.relevant) {
-      // The search matched the name, but the post is neither by nor about the competitor: never remix it.
-      await store().signals.update(p.id, { viralScore: 0, mechanism: "", used: true });
-      continue;
-    }
-    // Heuristic from visible counts, or the analyst's read discounted because it cannot see the counters.
-    const score = Math.max(p.viralScore ?? 0, j.score * 0.9);
-    await store().signals.update(p.id, { viralScore: score, mechanism: j.mechanism });
-  }
-  const hot = (await store().signals.find({ brandId, kind: "competitor_post" }, { sort: "observedAt", desc: true, limit: 60 }))
-    .filter((p) => !p.used && (p.viralScore ?? 0) >= config.agency.viralThreshold)
-    .sort((a, b) => (b.viralScore ?? 0) - (a.viralScore ?? 0));
-  for (const post of hot) {
-    if (budget <= 0) break;
-    await emit("competitor.viral", `${post.competitor} post may go viral on ${post.platform} (${Math.round((post.viralScore ?? 0) * 100)}%)`, {
-      brandId,
-      data: { url: post.url },
-    });
-    const p = await step("create(remix)", () => createProposal(brand, { type: "competitor_post", post, mechanism: post.mechanism }));
-    await store().signals.update(post.id, { used: true });
-    if (p) {
-      report.proposals.push(p.id);
-      budget--;
-    }
-  }
+  report.proposedTrends = (await store().trends.find({ brandId, status: "proposed" })).length;
+  report.refusedTrends = (await store().trends.find({ brandId, status: "refused" })).length;
+  report.proposals = await makePacks(brand, config.agency.maxProposalsPerScan, report);
 
   await store().brands.update(brandId, { lastScanAt: now() });
   await emit(
     "scan.done",
-    `Scan done: ${report.newSignals} new readings, ${report.newCompetitorPosts} competitor posts, ${report.proposals.length} proposals${
-      report.errors.length ? `, ${report.errors.length} errors` : ""
-    }`,
-    { brandId, data: report },
+    `All watches checked: ${report.newSignals} new pages, ${report.newCompetitorPosts} competitor posts, ${report.proposals.length} new pack${
+      report.proposals.length === 1 ? "" : "s"
+    }. Next check in ${config.agency.scanIntervalMinutes} minutes.`,
+    { brandId, data: report, agent: "Watcher", kind: "idle", action: "Watching" },
   );
   return report;
 }

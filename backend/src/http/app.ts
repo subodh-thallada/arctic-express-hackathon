@@ -17,6 +17,7 @@ import { uploadPostConfigured } from "../integrations/publish";
 import { store } from "../store";
 import { POST_CHANNELS, type Brand, type Channel } from "../types";
 import { HttpError, now, safeEqual } from "../util";
+import { contractRouter } from "./contract";
 import { webhooks } from "./webhooks";
 
 const running = new Set<string>();
@@ -59,6 +60,8 @@ export function createApp() {
   // Webhooks read the raw body for signature checks, so they mount before the JSON parser.
   app.use("/api/webhooks", webhooks);
   app.use(express.json({ limit: "1mb" }));
+  // The Kairos screens (web/), reached through the Vercel proxy (D-014).
+  app.use("/k/api", contractRouter());
 
   app.get("/health", (_req, res) => void res.json({ ok: true, at: now() }));
 
@@ -142,7 +145,7 @@ export function createApp() {
 
   api.patch("/brands/:id", async (req, res) => {
     const b = await mustBrand(req.params.id);
-    const allowed = ["name", "oneLiner", "audience", "voice", "keywords", "trendQueries", "competitors", "channels", "autopilot", "contactEmail", "publishWebhookUrl", "uploadPostUser", "status"] as const;
+    const allowed = ["name", "oneLiner", "audience", "voice", "keywords", "trendQueries", "competitors", "channels", "autopilot", "contactEmail", "publishWebhookUrl", "uploadPostUser", "status", "showcase", "guardrails", "team"] as const;
     const patch: Partial<Brand> = {};
     for (const k of allowed) if (k in req.body) (patch as Record<string, unknown>)[k] = req.body[k];
     if (patch.channels && !patch.channels.every((c: Channel) => (POST_CHANNELS as readonly string[]).includes(c))) throw new HttpError(400, "bad channels");
@@ -183,7 +186,7 @@ export function createApp() {
 
   api.get("/brands/:id/trends", async (req, res) => {
     const list = await store().trends.find({ brandId: req.params.id }, { sort: "updatedAt", desc: true, limit: 100 });
-    res.json(list.sort((a, b) => (a.status === b.status ? b.hosts.length - a.hosts.length : a.status === "confirmed" ? -1 : 1)));
+    res.json(list.sort((a, b) => (b.score ?? 0) - (a.score ?? 0)));
   });
 
   api.get("/brands/:id/competitor-posts", async (req, res) => {
@@ -228,7 +231,7 @@ export function createApp() {
   });
 
   api.post("/proposals/:id/accept", async (req, res) => {
-    res.json(await acceptProposal(req.params.id, { withVideo: req.body?.withVideo }));
+    res.json(await acceptProposal(req.params.id, { withVideo: req.body?.withVideo, publish: true }));
   });
 
   api.post("/proposals/:id/reject", async (req, res) => {

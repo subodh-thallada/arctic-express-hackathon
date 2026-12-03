@@ -1,0 +1,612 @@
+/**
+ * The Kairos screen contract (web/README.md, types in web/lib/api.ts), served from the agency's own records. The
+ * Vercel app proxies /api/* here (D-014), so the active workspace is a cookie per visitor: two people looking at
+ * the demo never switch each other's company.
+ */
+import { Router, type Request, type Response } from "express";
+import { emit, onActivity } from "../activity";
+import { balance, checkout } from "../agency/billing";
+import { learn } from "../agency/memory";
+import { DEFAULT_GUARDRAILS, ensureWatches, normalizeWebsite, readBrief, saveCompanyCard, type CompanyCard } from "../agency/onboard";
+import { acceptProposal, editDraft, publishChannel, rejectProposal, takeDown } from "../agency/proposals";
+import { isScanning, rescore, scanBrand, watchList } from "../agency/scan";
+import { packPrice } from "../agency/create";
+import { config } from "../config";
+import { higgsfieldConfigured } from "../integrations/higgsfield";
+import { store } from "../store";
+import { POST_CHANNELS, type ActivityEvent, type AgentName, type Brand, type Channel, type Drop, type DropKind, type Proposal, type Signal, type Trend, type WatchItem } from "../types";
+import { HttpError, hostOf, newId, now, truncate } from "../util";
+
+/* ------------------------------- Contract shapes (mirror web/lib/api.ts) ------------------------------- */
+
+type Source = { url: string; title: string; site: string; date: string | null };
+type KTrend = {
+  id: string;
+  title: string;
+  kind: Trend["kind"];
+  score: number;
+  status: Trend["status"];
+  reason?: string;
+  why?: string;
+  parts?: Trend["parts"];
+  sources: Source[];
+  proposalId?: string;
+  updatedAt: string;
+};
+type KDraft = { text: string; video?: { url: string | null; label: string; state?: "still" | "rendering" | "ready" } };
+type KProposal = {
+  id: string;
+  trendId: string;
+  title: string;
+  why: string;
+  score: number;
+  sources: Source[];
+  drafts: Partial<Record<Channel, KDraft>>;
+  priceCredits: number;
+  status: "draft" | "accepted" | "rejected" | "published" | "taken_down";
+  rejectReason?: string;
+  learnedFrom?: string;
+  autopilot?: boolean;
+  published?: { channel: Channel; link: string | null }[];
+  createdAt: string;
+};
+type KActivity = {
+  id: string;
+  agent: AgentName;
+  action: string;
+  kind: NonNullable<ActivityEvent["kind"]>;
+  note: string;
+  sourceUrl?: string;
+  trendId?: string;
+  score?: number;
+  at: string;
+};
+
+/* ------------------------------- Sessions ------------------------------- */
+
+const WS = "kairos_ws";
+const MINE = "kairos_mine";
+
+function cookies(req: Request): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of (req.header("cookie") ?? "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+function setCookies(req: Request, res: Response, values: Record<string, string>) {
+  const local = /^(localhost|127\.0\.0\.1)$/.test(req.hostname);
+  res.setHeader(
+    "Set-Cookie",
+    Object.entries(values).map(([k, v]) => `${k}=${encodeURIComponent(v)}; Path=/; Max-Age=${60 * 60 * 24 * 30}; SameSite=Lax; HttpOnly${local ? "" : "; Secure"}`),
+  );
+}
+
+function mine(req: Request): string[] {
+  return (cookies(req)[MINE] ?? "").split(".").filter(Boolean).slice(-10);
+}
+
+async function active(req: Request): Promise<Brand | null> {
+  const id = cookies(req)[WS];
+  if (!id) return null;
+  const b = await store().brands.get(id);
+  return b && b.status !== "failed" ? b : null;
+}
+
+async function mustActive(req: Request): Promise<Brand> {
+  const b = await active(req);
+  if (!b) throw new HttpError(409, "Choose a company first.");
+  return b;
+}
+
+/* Reading a site and saving a company cost model and search calls; a public demo needs a ceiling. */
+const hits = new Map<string, number[]>();
+function limit(req: Request, key: string, perHour: number) {
+  const ip = (req.header("x-forwarded-for") ?? req.ip ?? "?").split(",")[0].trim();
+  const k = `${key}:${ip}`;
+  const recent = (hits.get(k) ?? []).filter((t) => Date.now() - t < 3.6e6);
+  if (recent.length >= perHour) throw new HttpError(429, "That is a lot of companies in one hour. Try again a little later.");
+  recent.push(Date.now());
+  hits.set(k, recent);
+}
+
+/* ------------------------------- Mapping ------------------------------- */
+
+const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
+function companyOf(b: Brand) {
+  return {
+    url: b.website,
+    name: b.name,
+    sells: b.oneLiner,
+    audience: b.audience,
+    tone: b.voice,
+    team: b.team ?? "",
+    competitors: b.competitors.map((c) => c.name),
+    never: b.guardrails ?? DEFAULT_GUARDRAILS,
+  };
+}
+
+function sourceOf(s: { url: string; title: string; host: string; publishedAt?: string }): Source {
+  return { url: s.url, title: s.title, site: s.host, date: s.publishedAt ?? null };
+}
+
+async function signalsOf(ids: string[]): Promise<Signal[]> {
+  return (await Promise.all(ids.slice(0, 10).map((id) => store().signals.get(id)))).filter(Boolean) as Signal[];
+}
+
+async function trendOf(t: Trend): Promise<KTrend> {
+  const signals = await signalsOf(t.signalIds);
+  const lead = signals[0];
+  return {
+    id: t.id,
+    title: t.kind === "competitor" && lead ? `${lead.competitor ?? "Competitor"}: ${truncate(lead.title, 110)}` : cap(t.topic),
+    kind: t.kind ?? "topic",
+    score: t.score ?? 0,
+    status: t.status ?? "watching",
+    reason: t.reason,
+    why: t.kind === "competitor" ? t.summary : t.fitReason ? `${t.summary} ${t.fitReason}` : t.summary,
+    parts: t.parts,
+    sources: signals.map(sourceOf),
+    proposalId: t.proposalId,
+    updatedAt: t.updatedAt,
+  };
+}
+
+function shotsText(shots?: { seconds: number; voiceover: string; onScreenText: string; visual: string }[]): string {
+  if (!shots?.length) return "";
+  let t = 0;
+  return shots
+    .map((s) => {
+      const line = `${t}-${t + s.seconds}s  ${s.voiceover}${s.onScreenText ? `  [on screen: ${s.onScreenText}]` : ""}`;
+      t += s.seconds;
+      return line;
+    })
+    .join("\n");
+}
+
+function videoOf(p: Proposal): KDraft["video"] {
+  const v = p.media.find((m) => m.kind === "video");
+  if (v?.status === "completed" && v.url) return { url: v.url, state: "ready", label: "Short video for TikTok, Reels and Shorts" };
+  if (v?.status === "queued" || v?.status === "running") return { url: null, state: "rendering", label: "Rendering the video…" };
+  if (!higgsfieldConfigured()) return { url: null, state: "still", label: "Script and storyboard only: video rendering is off until a Higgsfield key is set." };
+  if (v?.status === "failed") return { url: null, state: "still", label: `The video failed (${v.error ?? "unknown"}); its credits were returned.` };
+  return { url: null, state: "still", label: "Still preview. The video is made when you accept, so a no costs nothing." };
+}
+
+export function draftsOf(p: Proposal): KProposal["drafts"] {
+  const c = p.content;
+  const e = p.edits ?? {};
+  const tags = (h?: string[]) => (h?.length ? "\n\n" + h.map((x) => (x.startsWith("#") ? x : `#${x}`)).join(" ") : "");
+  const out: KProposal["drafts"] = {};
+  if (c.linkedin) out.linkedin = { text: e.linkedin ?? c.linkedin.text };
+  if (c.x) out.x = { text: e.x ?? c.x.post };
+  if (c.instagram) out.instagram = { text: e.instagram ?? `${c.instagram.caption}${tags(c.instagram.hashtags)}\n\n${shotsText(c.instagram.reel)}`.trim(), video: videoOf(p) };
+  if (c.tiktok) out.tiktok = { text: e.tiktok ?? `${c.tiktok.caption}${tags(c.tiktok.hashtags)}\n\n${shotsText(c.tiktok.script)}`.trim(), video: videoOf(p) };
+  if (c.youtube) out.youtube = { text: e.youtube ?? `${c.youtube.title}\n\n${c.youtube.description}\n\n${shotsText(c.youtube.shortScript)}`.trim(), video: videoOf(p) };
+  return out;
+}
+
+const STATUS: Record<Proposal["status"], KProposal["status"]> = {
+  drafting: "draft",
+  ready: "draft",
+  accepted: "accepted",
+  rejected: "rejected",
+  published: "published",
+  taken_down: "taken_down",
+  failed: "rejected",
+};
+
+export async function proposalOf(p: Proposal, brand?: Brand | null): Promise<KProposal> {
+  const b = brand ?? (await store().brands.get(p.brandId));
+  const trend = p.origin.refId ? await store().trends.get(p.origin.refId) : null;
+  return {
+    id: p.id,
+    trendId: trend?.id ?? p.origin.refId ?? "",
+    title: cap(p.origin.title || p.content.hook),
+    why: p.content.angle,
+    score: p.score ?? trend?.score ?? 0,
+    sources: p.evidence.map(sourceOf),
+    drafts: draftsOf(p),
+    priceCredits: p.priceCredits ?? (b ? packPrice(b) : config.pricing.postCredits),
+    status: STATUS[p.status],
+    rejectReason: p.rejectReason ?? (p.status === "failed" ? p.error : undefined),
+    learnedFrom: p.learnedFrom,
+    autopilot: p.acceptedBy === "autopilot",
+    published:
+      p.published ??
+      (p.publications.length ? p.publications.map((x) => ({ channel: x.channel, link: x.status === "posted" ? x.url ?? null : null })) : undefined),
+    createdAt: p.createdAt,
+  };
+}
+
+function agentOf(ev: ActivityEvent): AgentName {
+  if (ev.agent) return ev.agent;
+  const t = ev.type;
+  if (/^(trend|verify)/.test(t)) return "Verifier";
+  if (/^media/.test(t)) return "Video";
+  if (/^pack|^proposal\.ready/.test(t)) return "Writer";
+  if (/^(publish|autopilot|billing|proposal)/.test(t)) return "Publisher";
+  return "Watcher";
+}
+
+function kindOf(ev: ActivityEvent): KActivity["kind"] {
+  if (ev.kind) return ev.kind;
+  if (ev.type === "scan.done") return "idle";
+  if (ev.type === "trend.confirmed") return "trigger";
+  if (ev.type === "trend.refused") return "refuse";
+  if (ev.type === "proposal.ready") return "ready";
+  if (/^media/.test(ev.type)) return "make";
+  if (/^(monitor|watch|brand\.read)/.test(ev.type)) return "read";
+  return "think";
+}
+
+function activityOf(ev: ActivityEvent): KActivity {
+  const action = ev.action ?? cap(ev.type.split(".").pop()!.replace(/_/g, " "));
+  return { id: ev.id, agent: agentOf(ev), kind: kindOf(ev), action, note: ev.message, sourceUrl: ev.sourceUrl, trendId: ev.trendId, score: ev.score, at: ev.at };
+}
+
+async function walletOf(b: Brand) {
+  const items = await store().ledger.find({ brandId: b.id }, { sort: "at", desc: true, limit: 60 });
+  return {
+    plan: b.plan === "autopilot" ? "Autopilot plan" : "Pay per yes",
+    credits: (await balance(b).catch(() => null)) ?? 0,
+    items: items.map((l) => ({
+      id: l.id,
+      kind: l.kind === "refund" ? ("topup" as const) : l.kind,
+      title: l.kind === "refund" ? `Credit back: ${l.title}` : l.title,
+      credits: l.credits,
+      proposalId: l.proposalId,
+      reason: l.reason,
+      at: l.at,
+    })),
+  };
+}
+
+function modeOf(b: Brand) {
+  return {
+    mode: b.autopilot ? ("autopilot" as const) : ("approve" as const),
+    dailyBudget: b.dailyBudget ?? 3,
+    channels: b.autopilotChannels ?? (["linkedin", "x"] as Channel[]),
+    paused: Boolean(b.paused),
+    focus: b.focus ?? "",
+    videoTiming: b.videoTiming ?? ("on_accept" as const),
+  };
+}
+
+/** The watch list, plus every site the agents read from, so any source can be switched off (product.md screen 2). */
+async function watchesOf(b: Brand): Promise<WatchItem[]> {
+  const list = watchList(b);
+  const known = new Set(list.map((w) => w.kind === "site" ? w.target : "").filter(Boolean));
+  const trends = await store().trends.find({ brandId: b.id }, { sort: "updatedAt", desc: true, limit: 40 });
+  const count = new Map<string, number>();
+  for (const t of trends) for (const h of t.hosts) count.set(h, (count.get(h) ?? 0) + 1);
+  const sites = [...count.entries()]
+    .filter(([h]) => !known.has(h))
+    .sort((a, z) => z[1] - a[1])
+    .slice(0, 12)
+    .map(([h]) => ({ id: `s-${h}`, label: h, kind: "site" as const, target: h, on: true }));
+  return [...list, ...sites];
+}
+
+const DROP_EFFECT: Record<DropKind, (name: string, detail?: string) => string> = {
+  own_post: (n) => `Read your own post "${n}": drafts follow its length and voice.`,
+  demo: (n) => `Your demo "${n}" becomes the second half of every short video, after the hook.`,
+  brand: (n) => `Brand kit "${n}": video stills and cards use its colours and fonts.`,
+  document: (n) => `Read "${n}": product facts in drafts now come from it.`,
+  liked_link: (n) => `More like ${n}: its format and hook only. Never its footage, music or words.`,
+  date: (n, d) => `Dates that matter: ${n}${d ? ` on ${d}` : ""}. Kairos plans around it.`,
+  note: (n) => `New guardrail: never ${n.replace(/^never\s+/i, "")}.`,
+};
+
+/* ------------------------------- Routes ------------------------------- */
+
+export function contractRouter(): Router {
+  const r = Router();
+
+  r.get("/company", async (req, res) => {
+    const b = await active(req);
+    res.json(b ? companyOf(b) : null);
+  });
+
+  r.post("/company/read", async (req, res) => {
+    const url = normalizeWebsite(String(req.body?.url ?? ""));
+    const existing = await store().brands.findOne({ website: url });
+    if (existing && existing.status === "active") return void res.json(companyOf(existing));
+    limit(req, "read", 8);
+    const prof = await readBrief(url);
+    res.json({
+      url,
+      name: prof.name,
+      sells: prof.oneLiner,
+      audience: prof.audience,
+      tone: prof.voice,
+      team: prof.team,
+      competitors: (prof.competitors ?? []).map((c) => c.name).slice(0, 5),
+      never: DEFAULT_GUARDRAILS,
+    });
+  });
+
+  r.post("/company", async (req, res) => {
+    const card = req.body as CompanyCard;
+    if (!card?.url) throw new HttpError(400, "The company needs a website.");
+    const website = normalizeWebsite(card.url);
+    const isNew = !(await store().brands.findOne({ website }));
+    if (isNew) {
+      limit(req, "save", 4);
+      if ((await store().brands.find({})).length >= Number(process.env.MAX_BRANDS || 40)) {
+        throw new HttpError(503, "The demo is full for today. Open one of the ready companies instead.");
+      }
+    }
+    const b = await saveCompanyCard(card);
+    setCookies(req, res, { [WS]: b.id, [MINE]: [...new Set([...mine(req), b.id])].join(".") });
+    if (isNew || !b.lastScanAt) void scanBrand(b.id, { competitors: true }).catch(() => {});
+    res.json(companyOf(b));
+  });
+
+  r.get("/trends", async (req, res) => {
+    const b = await active(req);
+    if (!b) return void res.json([]);
+    const list = (await store().trends.find({ brandId: b.id }, { sort: "updatedAt", desc: true, limit: 120 })).filter((t) => typeof t.score === "number");
+    const keep = list.filter((t) => t.status === "proposed" || Date.now() - Date.parse(t.updatedAt) < 7 * 86_400_000).slice(0, 60);
+    res.json((await Promise.all(keep.map(trendOf))).sort((a, z) => z.score - a.score));
+  });
+
+  r.get("/proposals/:id", async (req, res) => {
+    const p = await store().proposals.get(req.params.id);
+    if (!p) throw new HttpError(404, "This proposal does not exist (any more).");
+    res.json(await proposalOf(p));
+  });
+
+  r.post("/proposals/:id/accept", async (req, res) => {
+    const p = await acceptProposal(req.params.id, { by: "human" });
+    const b = (await store().brands.get(p.brandId))!;
+    res.json({ proposal: await proposalOf(p, b), wallet: await walletOf(b) });
+  });
+
+  r.post("/proposals/:id/reject", async (req, res) => {
+    res.json(await proposalOf(await rejectProposal(req.params.id, String(req.body?.reason ?? "") || undefined)));
+  });
+
+  r.post("/proposals/:id/edit", async (req, res) => {
+    const channel = req.body?.channel as Channel;
+    if (!POST_CHANNELS.includes(channel)) throw new HttpError(400, "Unknown channel.");
+    res.json(await proposalOf(await editDraft(req.params.id, channel, String(req.body?.text ?? ""))));
+  });
+
+  r.post("/proposals/:id/publish", async (req, res) => {
+    const channel = req.body?.channel as Channel;
+    if (!POST_CHANNELS.includes(channel)) throw new HttpError(400, "Unknown channel.");
+    res.json(await proposalOf(await publishChannel(req.params.id, channel)));
+  });
+
+  r.post("/proposals/:id/takedown", async (req, res) => {
+    res.json(await proposalOf(await takeDown(req.params.id)));
+  });
+
+  r.get("/missed", async (req, res) => {
+    const b = await active(req);
+    if (!b) return void res.json([]);
+    const joined = Date.parse(b.createdAt);
+    const trends = await store().trends.find({ brandId: b.id }, { sort: "updatedAt", desc: true, limit: 120 });
+    const out = [];
+    for (const t of trends) {
+      const k = await trendOf(t);
+      const dates = k.sources.map((s) => s.date).filter((d): d is string => Boolean(d)).sort();
+      const date = dates[dates.length - 1] ?? null;
+      if (!date || Date.parse(date) >= joined || joined - Date.parse(date) > 30 * 86_400_000) continue;
+      out.push({ id: k.id, title: k.title, date, score: k.score, wouldPropose: k.score >= 50, reason: k.score >= 50 ? undefined : k.reason ?? "Below the bar to propose", sources: k.sources });
+    }
+    res.json(out.sort((a, z) => z.date.localeCompare(a.date)).slice(0, 20));
+  });
+
+  /* ---------- watch list ---------- */
+
+  r.get("/watches", async (req, res) => {
+    const b = await active(req);
+    res.json(b ? await watchesOf(b) : []);
+  });
+
+  r.post("/watches/:id", async (req, res) => {
+    const b = await mustActive(req);
+    const on = Boolean(req.body?.on);
+    const all = await watchesOf(b);
+    const w = all.find((x) => x.id === req.params.id);
+    if (!w) throw new HttpError(404, "That watch is gone.");
+    const items = watchList(b);
+    const next = items.some((x) => x.id === w.id) ? items.map((x) => (x.id === w.id ? { ...x, on } : x)) : [...items, { ...w, on }];
+    const updated = (await store().brands.update(b.id, { watchItems: next, updatedAt: now() }))!;
+    await emit("watch.toggle", on ? "Back on the list from the next check." : w.kind === "site" ? "Its pages no longer count towards any score." : "Not read any more.", {
+      brandId: b.id, agent: "Watcher", kind: "think", action: on ? `Watching ${w.label} again` : `Stopped watching ${w.label}`,
+    });
+    await rescore(updated).catch(() => {});
+    if (w.kind === "topic" || w.kind === "competitor") void ensureWatches(updated).catch(() => {});
+    res.json(await watchesOf(updated));
+  });
+
+  r.post("/watches", async (req, res) => {
+    const b = await mustActive(req);
+    const t = String(req.body?.target ?? "").trim();
+    if (!t) throw new HttpError(400, "Type a website or a search phrase.");
+    const isUrl = /^https?:\/\//.test(t) || /^[\w-]+(\.[\w-]+)+(\/.*)?$/.test(t);
+    const host = isUrl ? hostOf(/^https?:\/\//.test(t) ? t : `https://${t}`) : "";
+    const label = isUrl ? host : t;
+    const all = await watchesOf(b);
+    if (all.some((w) => w.label.toLowerCase() === label.toLowerCase())) throw new HttpError(409, "Already on your watch list.");
+    const item: WatchItem = { id: `u-${newId("w").slice(2)}`, label, kind: isUrl ? "site" : "topic", target: isUrl ? host : t, on: true, addedByUser: true };
+    const updated = (await store().brands.update(b.id, { watchItems: [item, ...watchList(b)], updatedAt: now() }))!;
+    await emit("watch.added", "On the list now. First reading in the next check.", { brandId: b.id, agent: "Watcher", kind: "think", action: `Added ${label}` });
+    if (!isUrl) void ensureWatches(updated).catch(() => {});
+    res.json(await watchesOf(updated));
+  });
+
+  /* ---------- memory ---------- */
+
+  r.get("/learnings", async (req, res) => {
+    const b = await active(req);
+    if (!b) return void res.json([]);
+    const list = await store().learnings.find({ brandId: b.id }, { sort: "at", desc: true, limit: 20 });
+    res.json(list.map((l) => ({ id: l.id, text: l.text, from: l.from, at: l.at, dropId: l.dropId })));
+  });
+
+  const dropsOf = async (b: Brand) =>
+    (await store().drops.find({ brandId: b.id }, { sort: "at", desc: true })).map((d) => ({ id: d.id, kind: d.kind, name: d.name, detail: d.detail, changed: d.changed, at: d.at }));
+
+  r.get("/drops", async (req, res) => {
+    const b = await active(req);
+    res.json(b ? await dropsOf(b) : []);
+  });
+
+  r.post("/drops", async (req, res) => {
+    const b = await mustActive(req);
+    const kind = req.body?.kind as DropKind;
+    const name = String(req.body?.name ?? "").trim();
+    if (!DROP_EFFECT[kind]) throw new HttpError(400, "Unknown kind of drop.");
+    if (!name) throw new HttpError(400, "Add a file, a link or a few words first.");
+    const detail = req.body?.detail ? String(req.body.detail).slice(0, 4000) : undefined;
+    const drop: Drop = { id: newId("drop"), brandId: b.id, kind, name: name.slice(0, 300), detail, changed: DROP_EFFECT[kind](name, detail), at: now() };
+    await store().drops.insert(drop);
+    if (kind === "note") await store().brands.update(b.id, { guardrails: [...(b.guardrails ?? DEFAULT_GUARDRAILS), name.replace(/^never\s+/i, "")] });
+    await learn(b.id, "drop", drop.changed, drop.id);
+    await emit("pack.drop", drop.changed, { brandId: b.id, agent: "Writer", kind: "think", action: "Took in your drop" });
+    res.json(await dropsOf(b));
+  });
+
+  r.post("/drops/:id/remove", async (req, res) => {
+    const b = await mustActive(req);
+    const drop = await store().drops.get(req.params.id);
+    if (drop && drop.brandId === b.id) {
+      await store().drops.remove(drop.id);
+      for (const l of await store().learnings.find({ brandId: b.id, dropId: drop.id })) await store().learnings.remove(l.id);
+      if (drop.kind === "note") {
+        const rule = drop.name.replace(/^never\s+/i, "");
+        await store().brands.update(b.id, { guardrails: (b.guardrails ?? []).filter((g) => g !== rule) });
+      }
+    }
+    res.json(await dropsOf(b));
+  });
+
+  /* ---------- workspaces ---------- */
+
+  const workspacesOf = async (req: Request, activeId?: string) => {
+    const own = mine(req);
+    const all = await store().brands.find({ status: "active" }, { sort: "createdAt" });
+    const list = all.filter((b) => b.showcase || own.includes(b.id)).map((b) => ({ id: b.id, name: b.name, url: b.website }));
+    return { active: activeId ?? (await active(req))?.id ?? "", list };
+  };
+
+  r.get("/workspaces", async (req, res) => void res.json(await workspacesOf(req)));
+
+  r.post("/workspaces/select", async (req, res) => {
+    const id = String(req.body?.id ?? "");
+    const b = await store().brands.get(id);
+    if (!b || b.status !== "active") throw new HttpError(404, "That workspace is not available.");
+    setCookies(req, res, { [WS]: b.id, [MINE]: mine(req).join(".") });
+    res.json(await workspacesOf(req, b.id));
+  });
+
+  /* ---------- wallet and mode ---------- */
+
+  r.get("/wallet", async (req, res) => {
+    const b = await active(req);
+    res.json(b ? await walletOf(b) : { plan: "Pay per yes", credits: 0, items: [] });
+  });
+
+  r.post("/wallet/topup", async (req, res) => {
+    const b = await mustActive(req);
+    const origin = String(req.header("origin") ?? req.header("referer") ?? "").replace(/^(https?:\/\/[^/]+).*$/, "$1") || process.env.FRONTEND_URL || "";
+    const co = await checkout(b, "pack", origin ? `${origin}/plan?checkout=done` : undefined);
+    res.json({ checkoutUrl: co.url, test: config.creem.mode === "test" });
+  });
+
+  r.get("/mode", async (req, res) => {
+    const b = await active(req);
+    res.json(b ? modeOf(b) : { mode: "approve", dailyBudget: 3, channels: ["linkedin", "x"], paused: false, focus: "", videoTiming: "on_accept" });
+  });
+
+  r.post("/mode", async (req, res) => {
+    const b = await mustActive(req);
+    const m = req.body as ReturnType<typeof modeOf>;
+    const autopilot = m.mode === "autopilot";
+    if (autopilot && !b.autopilot && config.agency.autopilotRequiresPlan && b.plan !== "autopilot") {
+      throw new HttpError(402, "Autopilot comes with the Agency Autopilot plan.");
+    }
+    const channels = (m.channels ?? []).filter((c) => POST_CHANNELS.includes(c));
+    const updated = (await store().brands.update(b.id, {
+      autopilot,
+      dailyBudget: Math.max(0, Math.min(100, Math.round(Number(m.dailyBudget) || 0))),
+      autopilotChannels: channels,
+      paused: Boolean(m.paused),
+      focus: String(m.focus ?? "").slice(0, 200),
+      videoTiming: m.videoTiming === "first" ? "first" : "on_accept",
+      updatedAt: now(),
+    }))!;
+    if ((m.focus ?? "") !== (b.focus ?? "")) {
+      await emit("watch.focus", m.focus ? "Matching sources are read first, from this check on." : "Back to the normal order.", {
+        brandId: b.id, agent: "Watcher", kind: "think", action: m.focus ? `New focus: ${truncate(m.focus, 60)}` : "Focus cleared",
+      });
+      if (m.focus && !updated.paused && !isScanning(b.id)) void scanBrand(b.id, { competitors: false }).catch(() => {});
+    }
+    if (Boolean(m.paused) !== Boolean(b.paused)) {
+      await emit("watch.pause", m.paused ? "Nothing is watched, made or posted until you resume." : "Picking up where it stopped.", {
+        brandId: b.id, agent: "Watcher", kind: m.paused ? "idle" : "think", action: m.paused ? "Paused" : "Running again",
+      });
+    }
+    if (autopilot !== b.autopilot) {
+      await emit("autopilot.mode", autopilot ? `Posts packs scoring 80 or more, up to ${updated.dailyBudget} credits a day.` : "Every pack waits for your yes.", {
+        brandId: b.id, agent: "Publisher", kind: "think", action: autopilot ? "Autopilot on" : "Review mode",
+      });
+    }
+    res.json(modeOf(updated));
+  });
+
+  /* ---------- live ---------- */
+
+  r.get("/live", async (req, res) => {
+    const b = await active(req);
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+    res.write("retry: 3000\n\n");
+    const send = (m: unknown) => res.write(`data: ${JSON.stringify(m)}\n\n`);
+    if (!b) {
+      send({ type: "activity", event: { id: "idle", agent: "Watcher", kind: "idle", action: "Waiting for a company", note: "Paste a website to start.", at: now() } });
+      return void res.end();
+    }
+    let since = now();
+    const trends = (await store().trends.find({ brandId: b.id }, { sort: "updatedAt", desc: true, limit: 80 })).filter((t) => typeof t.score === "number");
+    for (const t of trends.reverse()) send({ type: "trend", trend: await trendOf(t) });
+    for (const p of await store().proposals.find({ brandId: b.id }, { sort: "createdAt", desc: true, limit: 40 })) send({ type: "proposal", proposal: await proposalOf(p, b) });
+    const recent = await store().events.find({ brandId: b.id }, { sort: "at", desc: true, limit: 15 });
+    for (const ev of recent.reverse()) send({ type: "activity", event: activityOf(ev) });
+    if (b.paused) send({ type: "activity", event: { id: newId("evt"), agent: "Watcher", kind: "idle", action: "Paused", note: "Nothing is watched, made or posted until you resume.", at: now() } });
+
+    const off = onActivity((ev) => {
+      if (ev.brandId === b.id) send({ type: "activity", event: activityOf(ev) });
+    });
+    // Trend and pack changes are read from the store, so every process that writes them shows up here.
+    const poll = setInterval(async () => {
+      try {
+        const cut = since;
+        since = now();
+        for (const t of await store().trends.find({ brandId: b.id }, { sort: "updatedAt", desc: true, limit: 40 })) {
+          if (t.updatedAt > cut && typeof t.score === "number") send({ type: "trend", trend: await trendOf(t) });
+        }
+        for (const p of await store().proposals.find({ brandId: b.id }, { sort: "updatedAt", desc: true, limit: 20 })) {
+          if (p.updatedAt > cut) send({ type: "proposal", proposal: await proposalOf(p, b) });
+        }
+      } catch {
+        /* the next tick retries */
+      }
+    }, 4000);
+    const ping = setInterval(() => res.write(": ping\n\n"), 15_000);
+    req.on("close", () => {
+      off();
+      clearInterval(poll);
+      clearInterval(ping);
+    });
+  });
+
+  return r;
+}
+

@@ -4,25 +4,55 @@ import { config } from "../config";
 import { fetchPages } from "../integrations/keenable";
 import { callStructured } from "../integrations/llm";
 import { store } from "../store";
-import type { Brand, ContentPackage, Evidence, MediaJob, Proposal, Signal, Trend } from "../types";
+import { higgsfieldConfigured } from "../integrations/higgsfield";
+import type { Brand, ContentPackage, Drop, Evidence, MediaJob, Proposal, Signal, Trend } from "../types";
 import { newId, now, truncate } from "../util";
 import { startRender } from "./media";
 import { CREATE_SYSTEM, createSchema } from "./prompts";
 
 export type Moment =
   | { type: "trend"; trend: Trend; signals: Signal[]; angle?: string }
-  | { type: "competitor_post"; post: Signal; mechanism?: string }
+  | { type: "competitor_post"; post: Signal; mechanism?: string; trend?: Trend }
   | { type: "manual"; title: string; url?: string; text?: string };
 
-function brief(brand: Brand): string {
-  return [
+const DROP_USE: Record<Drop["kind"], string> = {
+  own_post: "One of the startup's own past posts: match its length and voice",
+  demo: "The startup's demo: the second half of every short video, after the hook",
+  brand: "The brand kit: colours and fonts for stills and cards",
+  document: "A document with facts the drafts may state",
+  liked_link: "A post the startup likes: borrow its format and hook only, never its footage, music or words",
+  date: "A date that matters to the startup",
+  note: "A rule from the startup",
+};
+
+/** The company layer plus everything the startup taught the agency: card, never list, decisions, drops. */
+async function brief(brand: Brand): Promise<{ text: string; learnedFrom: string }> {
+  const [learnings, drops] = await Promise.all([
+    store().learnings.find({ brandId: brand.id }, { sort: "at", desc: true, limit: 8 }),
+    store().drops.find({ brandId: brand.id }, { sort: "at", desc: true, limit: 10 }),
+  ]);
+  const lines = [
     `Brand: ${brand.name} (${brand.website})`,
     `What it does: ${brand.oneLiner}`,
     `Audience: ${brand.audience}`,
     `Voice: ${brand.voice}`,
+    brand.team ? `Team: ${brand.team}` : "",
     `Keywords: ${brand.keywords.join(", ")}`,
     `Channels to write for: ${brand.channels.join(", ")}`,
-  ].join("\n");
+    brand.guardrails?.length ? `NEVER (hard rules, obey every one):\n${brand.guardrails.map((g) => `- ${g}`).join("\n")}` : "",
+    learnings.length ? `What this startup taught us (newest first; follow it):\n${learnings.map((l) => `- ${l.text}`).join("\n")}` : "",
+    drops.length ? `Material the startup gave us:\n${drops.map((d) => `- ${DROP_USE[d.kind]}: ${d.name}${d.detail ? ` (${truncate(d.detail, 300)})` : ""}`).join("\n")}` : "",
+  ].filter(Boolean);
+  const lesson = learnings.find((l) => l.from !== "seed") ?? learnings[0];
+  return { text: lines.join("\n"), learnedFrom: lesson?.text ?? `Tone from your company card: ${brand.voice}.` };
+}
+
+const VIDEO_CHANNELS = ["instagram", "tiktok", "youtube"];
+
+/** What a yes costs for this brand right now: the post, plus the video when one will be rendered. */
+export function packPrice(brand: Brand): number {
+  const video = brand.channels.some((c) => VIDEO_CHANNELS.includes(c)) && higgsfieldConfigured();
+  return config.pricing.postCredits + (video ? config.pricing.videoCredits : 0);
 }
 
 function evidenceOf(signals: Signal[]): Evidence[] {
@@ -80,7 +110,7 @@ async function momentText(m: Moment): Promise<{ title: string; text: string; evi
         m.post.publishedAt ?? "recently"
       }).\n${m.mechanism ? `Why it works: ${m.mechanism}\n` : ""}Make the brand's own version: same mechanism, the brand's own story and words.\n---\n${truncate(body, 4000)}`,
       evidence: evidenceOf([m.post]),
-      origin: { type: "competitor_post", refId: m.post.id, url: m.post.url, title: m.post.title },
+      origin: { type: "competitor_post", refId: m.trend?.id ?? m.post.id, url: m.post.url, title: m.post.title },
     };
   }
   let text = m.text ?? "";
@@ -98,10 +128,15 @@ async function momentText(m: Moment): Promise<{ title: string; text: string; evi
 
 export async function createProposal(brand: Brand, moment: Moment): Promise<Proposal> {
   const m = await momentText(moment);
+  const b = await brief(brand);
+  const trend = moment.type === "manual" ? undefined : moment.trend;
+  const say = (agent: "Writer" | "Video" | "Publisher", kind: "make" | "think" | "ready", action: string, note: string) =>
+    emit(`pack.${agent.toLowerCase()}`, note, { brandId: brand.id, agent, kind, action, trendId: trend?.id });
+  await say("Writer", "make", "Writing the pack", `Angle: ${truncate(moment.type === "trend" ? moment.angle ?? m.title : moment.type === "competitor_post" ? moment.mechanism ?? m.title : m.title, 160)}`);
   const res = await callStructured<ContentPackage>({
     tier: "heavy",
     system: CREATE_SYSTEM,
-    user: `${brief(brand)}\n\n${m.text}\n\nWrite the content package for ${brand.channels.join(", ")}.`,
+    user: `${b.text}\n\n${m.text}\n\nWrite the content package for ${brand.channels.join(", ")}.`,
     toolName: "submit_content",
     toolDescription: "Submit the ready-to-post content package",
     schema: createSchema(brand.channels),
@@ -121,17 +156,33 @@ export async function createProposal(brand: Brand, moment: Moment): Promise<Prop
     evidence: m.evidence,
     media,
     status: "ready",
+    score: trend?.score,
+    priceCredits: packPrice(brand),
+    learnedFrom: b.learnedFrom,
     publications: [],
     createdAt: now(),
     updatedAt: now(),
   };
+  await say("Writer", "think", "Checking your never list", brand.guardrails?.length ? `Kept: ${brand.guardrails.join(" · ")}.` : "No never list yet.");
+  const videoFirst = brand.videoTiming === "first" || config.video.renderOn === "proposal";
+  await say(
+    "Video",
+    "make",
+    "Planning the short video",
+    videoFirst ? "Making it now, before you see the pack. No real faces or voices." : "Storyboard and a still only. The clip is made after your yes.",
+  );
   await store().proposals.insert(proposal);
-  await emit("proposal.ready", `New ${m.origin.type === "trend" ? "trend" : m.origin.type === "competitor_post" ? "competitor remix" : ""} proposal: "${truncate(content.hook, 90)}"`, {
+  await emit("proposal.ready", `Pack ready: "${truncate(content.hook, 90)}". Nothing is posted or charged until you accept.`, {
     brandId: brand.id,
+    agent: "Publisher",
+    kind: "ready",
+    action: "Waiting for your yes",
+    trendId: trend?.id,
+    score: trend?.score,
     data: { proposalId: proposal.id, model: `${res.provider}/${res.model}`, ms: res.ms },
   });
-  // The cover image is cheap, so every draft gets one; the video waits for payment unless configured otherwise.
+  // The cover image is cheap, so every draft gets one; the video waits for payment unless the startup chose "first" (D-011).
   void startRender(proposal.id, "image").catch((e) => console.warn("[create] image", (e as Error).message));
-  if (config.video.renderOn === "proposal") void startRender(proposal.id, "video").catch((e) => console.warn("[create] video", (e as Error).message));
+  if (videoFirst) void startRender(proposal.id, "video").catch((e) => console.warn("[create] video", (e as Error).message));
   return proposal;
 }
