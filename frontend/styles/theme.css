@@ -149,6 +149,12 @@
   --primary-shadow: 0 8px 20px rgba(91, 71, 214, .30);
   --glass-edge: rgba(91, 71, 214, .28);
   --switch-on: #5b47d6;
+  /* The logo (team asset): the bolt's gradient and the wordmark's ink */
+  --bolt-1: #22b6e8;
+  --bolt-2: #1a86ec;
+  --bolt-3: #2f5fe8;
+  --bolt-4: #4b52dd;
+  --brand-ink: #0c1f2e;
   --switch-knob-on: #ffffff;
   --ribbon: rgba(91, 71, 214, .95);
   --ribbon-2: rgba(91, 71, 214, .42);

@@ -879,6 +879,14 @@ export function Canvas() {
       </div>
 
       <div className={s.brand} data-ui>
+        <svg className={s.bolt} viewBox="16 18 88 84" aria-hidden>
+          <defs>
+            <linearGradient id="kairosBolt" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="var(--bolt-1)" /><stop offset="45%" stopColor="var(--bolt-2)" /><stop offset="78%" stopColor="var(--bolt-3)" /><stop offset="100%" stopColor="var(--bolt-4)" />
+            </linearGradient>
+          </defs>
+          <path d="M 80 26 L 24 60 L 51 60 L 43 94 L 96 60 L 69 60 Z" fill="url(#kairosBolt)" stroke="url(#kairosBolt)" strokeWidth={10} strokeLinejoin="round" strokeLinecap="round" />
+        </svg>
         <span className={s.word2}>Kairos</span>
       </div>
 
