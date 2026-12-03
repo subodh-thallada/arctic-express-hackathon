@@ -3,7 +3,7 @@ import type { ActivityEvent, Company, Knowledge, Mode, Proposal, Trend, Watch } 
 import { applyCommand, notchState, type NotchInput } from "./notch";
 
 const company: Company = { url: "https://www.creem.io", name: "CREEM", sells: "", audience: "", tone: "", team: "", competitors: [] };
-const mode: Mode = { mode: "approve", dailyBudget: 2, channels: ["linkedin", "x"], paused: false };
+const mode: Mode = { mode: "approve", dailyBudget: 2, channels: ["linkedin", "instagram"], paused: false };
 const at = "2026-12-03T12:41:00Z";
 const ev = (kind: ActivityEvent["kind"], extra: Partial<ActivityEvent> = {}): ActivityEvent => ({ id: Math.random().toString(36), agent: "Keenable", kind, action: "", note: "", at, ...extra });
 const base: NotchInput = { company, watches: [], trends: [], proposals: [], activity: [], knowledge: [], mode };
@@ -53,7 +53,7 @@ describe("notchState", () => {
     const s = notchState({ ...base, mode: { ...mode, channels: [], cadence: { linkedin: 3 } }, activity: [ev("ask_opened", { agent: "Writer", note: "channels" })] }, 0);
     expect(s.phase).toBe("ask_channels");
     expect(s.headline).toBe("Where should videos go?");
-    expect(s.channels.map((c) => [c.id, c.picked, c.perWeek])).toEqual([["linkedin", false, 3], ["x", false, 1], ["instagram", false, 1], ["youtube", false, 1]]);
+    expect(s.channels.map((c) => [c.id, c.picked, c.perWeek])).toEqual([["linkedin", false, 3], ["instagram", false, 1]]);
   });
   it("is generating, then ready, with the video", () => {
     expect(notchState({ ...base, trends: [trend], proposals: [draft("rendering")] }, 0).phase).toBe("generating");
@@ -68,7 +68,7 @@ describe("notchState", () => {
     expect(s.phase).toBe("posted");
     expect(s.headline).toBe(`Posted: ${trend.title}`);
     expect(s.subline).toBe("Live on LinkedIn · score 87");
-    expect(s.channels.slice(0, 2).map((c) => [c.id, c.state, c.usedThisWeek])).toEqual([["linkedin", "posted", 1], ["x", "waiting", 0]]);
+    expect(s.channels.slice(0, 2).map((c) => [c.id, c.state, c.usedThisWeek])).toEqual([["linkedin", "posted", 1], ["instagram", "waiting", 0]]);
     expect(notchState(input, 0, Date.parse(at) + 60_000).phase).toBe("watching");
   });
   it("is ask_context while Kairos waits for a file", () => {

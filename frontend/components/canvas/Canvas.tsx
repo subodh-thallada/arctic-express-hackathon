@@ -93,7 +93,8 @@ function InsightMark({ k }: { k: Knowledge }) {
   if (k.mark === "globe") return <I n="globe" />;
   return KN_ICON[k.kind];
 }
-const PLAN_CHANNELS: Channel[] = ["linkedin", "x", "instagram", "youtube"];
+// The two channels Kairos posts to (team, 2026-12-03: LinkedIn and Instagram only).
+const PLAN_CHANNELS: Channel[] = ["linkedin", "instagram"];
 const chLabel = (c: Channel) => CHANNELS.find((x) => x.id === c)?.label.replace(/ Reels?$/, "") ?? c;
 // Is this question still open? ("channels" or "context": the last ask_opened without its ask_resolved)
 const askOpen = (activity: ActivityEvent[], note: string) => [...activity].reverse().find((e) => (e.kind === "ask_opened" || e.kind === "ask_resolved") && e.note === note)?.kind === "ask_opened";
@@ -167,7 +168,7 @@ function monitorLine(w: Watch, events: ActivityEvent[]): { line: string; fired: 
 const EMPTY: CanvasData = {
   company: { url: "", name: "", sells: "", audience: "", tone: "", team: "", competitors: [] },
   watches: [], trends: [], proposals: [], learnings: [], drops: [], activity: [], wallet: null, knowledge: [],
-  mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "x", "instagram", "youtube"], paused: false, focus: "", videoTiming: "first", rhythm: { count: 1, per: "day" }, follow: [] },
+  mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "instagram"], paused: false, focus: "", videoTiming: "first", rhythm: { count: 1, per: "day" }, follow: [] },
 };
 const GHOSTS: Partial<Record<StackId, number>> = { intelligence: 4, monitor: 3 };
 
@@ -243,7 +244,6 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
   }
   void ghostCh;
   if (empty) return out;
-  row({ id: "+distribution", stack: "distribution", title: "add", icon: <I n="plus" />, ghost: "distribution" });
   out.push({ id: "past", stack: "distribution", kind: "past", w: 132, h: 20 + 8 + 84, title: "Past", icon: null });
   return out;
 }
@@ -531,8 +531,8 @@ export function Canvas() {
       if (stack === "intelligence") await api.addKnowledge(t);
       if (stack === "monitor") await api.addWatch(t);
       if (stack === "distribution") {
-        const c = CHANNELS.find((x) => x.id === t.toLowerCase() || x.label.toLowerCase().startsWith(t.toLowerCase()));
-        if (!c || !data.mode) return say("Try LinkedIn, X, Instagram, YouTube or TikTok");
+        const c = CHANNELS.filter((x) => PLAN_CHANNELS.includes(x.id)).find((x) => x.id === t.toLowerCase() || x.label.toLowerCase().startsWith(t.toLowerCase()));
+        if (!c || !data.mode) return say("Try LinkedIn or Instagram");
         await api.setMode({ ...data.mode, channels: [...new Set([...data.mode.channels, c.id])] });
       }
       setTyping(null);

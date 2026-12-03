@@ -123,7 +123,7 @@ function freshWs(_w: SampleWorkspace): WsState {
       credits: 3,
       items: [{ id: "l-start", kind: "topup", title: "Starter credits (SAMPLE)", credits: 3, at: new Date().toISOString() }],
     },
-    mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "x", "instagram", "youtube"], paused: false, focus: "", videoTiming: "first", rhythm: { count: 1, per: "day" }, follow: ["linkedin", "x"], cadence: { linkedin: 3, x: 5, instagram: 1, youtube: 1 } },
+    mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "instagram"], paused: false, focus: "", videoTiming: "first", rhythm: { count: 1, per: "day" }, follow: ["linkedin", "instagram"], cadence: { linkedin: 3, instagram: 1 } },
     watches: [], // Keenable starts the Monitors itself, from what it finds (the replay's research steps)
     learnings: [],
     replayDone: false,
@@ -899,7 +899,7 @@ export function getStepMode() {
 // "Where to post?" answered: only these channels get the posts, nothing about channels is asked later.
 export function pickChannels(picked: { channel: Channel; perWeek: number }[]) {
   const s = load();
-  const ok = picked.filter((x) => ["linkedin", "x", "instagram", "youtube", "tiktok"].includes(x.channel));
+  const ok = picked.filter((x) => ["linkedin", "instagram"].includes(x.channel));
   if (!ok.length) return Promise.reject(new Error("Pick at least one channel."));
   const cadence = { ...s.mode.cadence, ...Object.fromEntries(ok.map((x) => [x.channel, Math.max(1, Math.min(7, Math.round(x.perWeek) || 1))])) };
   const handle = `@${host(s.company?.url ?? "").replace(/\./g, "_")}`;

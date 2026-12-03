@@ -47,7 +47,7 @@ const hm = (iso: string) => new Date(iso).toTimeString().slice(0, 5);
 const generating = (p: Proposal) => Object.values(p.drafts).some((d) => d?.video?.state === "rendering");
 const POSTED: Proposal["status"][] = ["accepted", "published"];
 
-const PICKABLE: Channel[] = ["linkedin", "x", "instagram", "youtube"];
+const PICKABLE: Channel[] = ["linkedin", "instagram"]; // LinkedIn and Instagram only (team, 2026-12-03)
 const label = (c: Channel) => (CHANNELS.find((x) => x.id === c)?.label ?? c).replace(/ Reels?$/, "");
 const POSTED_FOR_MS = 15000; // "posted" is the notch's news for a while, then it is calm again
 

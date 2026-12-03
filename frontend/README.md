@@ -195,7 +195,7 @@ own controls would. CORS is open for `localhost` / `127.0.0.1` origins.
 |---|---|---|
 | `GET /api/notch/state` | | `{phase, headline, subline, company{name,domain,logoUrl}, sources[{name,logoUrl}], counter, reason{eventId,event,score,threshold,angle,reasons[{text,ok}],awaiting}, video{id,thumbUrl,durationSec}, channels[{id,name,picked,perWeek,usedThisWeek,state}], mode, seq, canvasOpen}`; `phase` is `idle`, `ask_channels`, `research`, `ask_context`, `monitors`, `watching`, `decision`, `generating`, `ready` or `posted`; channel `state` is `off`, `waiting`, `next_week` or `posted`; `seq` moves only when what the notch shows changed; logo URLs are absolute, `null` when no mark is bundled |
 | `POST /api/notch/start` | `{url}` | starts the canvas as if the URL was typed into the Company row |
-| `POST /api/notch/channels` | `{picked:[{name, perWeek}]}` | answers "Where, and how often?" (`name` is `linkedin`, `x`, `instagram` or `youtube`) |
+| `POST /api/notch/channels` | `{picked:[{name, perWeek}]}` | answers "Where, and how often?" (`name` is `linkedin` or `instagram`: Kairos posts to those two only) |
 | `POST /api/notch/context` | `{name, text}` or multipart `file` | adds the file as a Company row, with one insight from its first line, and answers "Add a file?" |
 | `POST /api/notch/continue` | | answers "Add a file?" without a file (Skip) |
 | `POST /api/notch/make` | `{eventId?}` | Make a video, on the decision waiting |
