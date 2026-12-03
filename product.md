@@ -106,11 +106,27 @@ The intelligence layer keeps a memory per company and uses it on every new propo
 | How accepted posts performed | Formats and hooks that worked are used again. LATER: it needs the channels connected so results can be read |
 | Trends it caught and trends it missed | The thresholds of the score are tuned on evidence instead of starting values |
 
+### The drop: teach it by hand
+
+Besides learning by itself, Kairos has one place where you drop things in manually, any time. Whatever you drop makes the next proposals better.
+
+| You drop | Kairos uses it for |
+|---|---|
+| Your own past posts and videos | Your voice, your formats, what you already said |
+| Your demo clip and product screenshots | The product part of every video ("hook, then your demo") |
+| Your brand kit: logo, colours, fonts | The look of every piece |
+| Documents: pitch deck, changelog, pricing page, customer quotes you may use | Facts it can state without guessing |
+| A link to a post you like, with "more like this" | The format and the hook only. Someone else's footage, music and text are never reused |
+| Dates that matter: a launch, an event, a funding announcement | Proposals timed to your own calendar, not only to the market |
+| A plain note: "we never joke about security" | A new guardrail |
+
+Each dropped item appears in "What Kairos has learned about you" with what it changed, and can be removed again.
+
 On the dashboard this is visible: a proposal says what it learned from, for example "like the post you accepted on Tuesday; shorter, because you cut the last two".
 
 This is also the answer to "what stops a competitor copying it": the memory of what works for this company grows with every decision and stays with Kairos.
 
-Today: accept, reject and edit signals. Reading how posts performed is LATER.
+Today: accept, reject and edit signals, and the drop. Reading how posts performed is LATER.
 
 ## How we charge
 
