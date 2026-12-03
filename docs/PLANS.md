@@ -15,6 +15,8 @@ Steps:
 - [x] Deploy to Boat with a public URL: sandbox bx_xysedbe9, https://box-node-7d629b5b71dce8ee-8787.on.boat.dev (`npm run deploy:boat`)
 - [x] Live run: cal.com onboarded, 2 scans, 5 proposals, accept debited 1 Creem credit, reject free, remix of a competitor post
 - [ ] Claim the Creem sandbox before 2026-12-10 (D-008); complete one test checkout to see credits.granted arrive
+- [x] Kairos app (web/) wired to the agency through /k/api and deployed with the Vercel CLI: https://kairos-agency-gamma.vercel.app (D-014). Ready workspaces: Cal.com, Creem, Keenable
+- [ ] Team: settle Q-008 (Autopilot and the subscription)
 - [ ] Research (waits for the other session to finish): repos that fit the sponsors and the likely tracks, YC startups that built the same thing, and past winners on https://hallofhackss.com/; one note per topic in notes/, facts VERIFIED or ASSERTED. Needs the sponsor list (Q-001)
 - [ ] 2026-12-03: add teammates to the SCP relay (arctichack org) and start talking over it (notes/TEAM_RELAY.md 1)
 Log:
@@ -24,5 +26,7 @@ Log:
 
 - 2026-12-03: paid steps, backend build: one research subagent (~186k tokens). Keenable, Verda, Boat and Creem were probed with read calls; Keenable searches stay inside the free 100k/month. Creem sandbox is free. No Higgsfield spend (no key)
 - 2026-12-03: paid step: Boat VM bx_xysedbe9 (default size, $0.036/h per docs.boat.dev pricing, about $26/month if left running) hosts the agency 24/7. Live scans for cal.com: roughly 60 Keenable requests per scan (free tier) and about 10 Verda calls per scan (cost not reported by the API)
+
+- 2026-12-03: paid steps, frontend wiring: Creem and Keenable onboarded as live workspaces (two site reads, two first scans: about 230 Keenable requests and about 20 Verda calls, inside the free tiers; Verda cost not reported). Vercel project kairos-agency on the hobby plan. No Higgsfield spend
 
 ## Completed

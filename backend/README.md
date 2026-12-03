@@ -53,7 +53,27 @@ Prices are env overrides too (Q-005): `CREDITS_PER_POST`, `CREDITS_PER_VIDEO`, `
 `TREND_MIN_SOURCES`, `TREND_WINDOW_HOURS`, `VIRAL_THRESHOLD`, `MAX_PROPOSALS_PER_SCAN`, `VIDEO_RENDER_ON`
 (`accept` or `proposal`, D-011), `AUTOPILOT_REQUIRES_PLAN`.
 
-## API
+## The Kairos app (web/) and where it runs
+
+```
+browser ──▶ https://kairos-agency-gamma.vercel.app  (web/, Next.js on Vercel)
+              /api/*  ── rewrite (next.config.ts) ──▶  Boat VM  /k/api/*  (this server, contract.ts)
+```
+
+`/k/api` serves the screen contract written in `web/README.md` (types in `web/lib/api.ts`) from the agency's own
+records (D-014): company card, scored trends with their four parts, packs with drafts per channel, wallet and ledger,
+mode (Review or Autopilot, daily budget, pause, focus, video timing), the watch list, learnings, the drop, what you
+missed, workspaces, and `/live` (Server-Sent Events: the current trends and packs on connect, then every agent step).
+The active workspace is an HttpOnly cookie per visitor; ready workspaces are brands with `showcase: true`.
+
+Deploying the app: `cd web && vercel deploy --prod`. The project `kairos-agency` holds two variables for production
+and preview: `NEXT_PUBLIC_API_BASE=same-origin` and `KAIROS_BACKEND_URL=<the Boat URL>`.
+
+The score is product.md's (D-013, `src/agency/score.ts`): independent sources 40, recency 30, movement between our
+readings 20, fit 10. Under 50 declined with the reason, 50+ proposed once the fit is judged, 80+ "act now" and the only
+packs Autopilot takes, inside the daily budget.
+
+## Admin API
 
 Send `Authorization: Bearer $ADMIN_TOKEN` (or `?token=` on the event stream).
 
