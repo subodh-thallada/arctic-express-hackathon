@@ -80,6 +80,8 @@ Our own code, built from what Keenable returns and what we store: independent so
 
 ## How we charge
 
+**Cheap is the point.** The plan is that Kairos costs a small fraction of what an agency or a monthly content tool costs, because nearly all the work is automatic. Our own cost at listed prices, with assumed call counts and nothing measured: about $0.02 to prepare a text proposal, about $0.14 with a short video on the cheapest model. The prices we charge are OPEN.
+
 - A subscription plan that grants credits each month, plus top-ups. Plan sizes and prices: OPEN.
 - Watching and proposing are free. A yes spends credits. A no spends nothing.
 - In Autopilot, the yes is the standing rule the owner wrote, and the daily budget is the most a day can cost.
@@ -123,6 +125,15 @@ Video is generated with Higgsfield.
 - Every claim on a card links its source.
 
 Reason: the event rule ("Never use data without consent") and CREEM's prohibited list.
+
+## The pitch: the sponsors as the customer
+
+For the pitch, the companies Kairos works for are the sponsors themselves: CREEM and Keenable. Kairos reads their public websites, builds their company layer, watches their markets (payments for software sellers; web search for agents), and makes the posts from their side. The judges from those companies see the value as a customer would, on their own company.
+
+Rules for doing this well:
+- Only their public pages are read. Nothing is posted under their name; every piece stays a labelled draft unless they say yes themselves.
+- No logos or faces in generated media. Claims about their products link to their own pages.
+- Letting a judge press Accept or Reject on a post for their own company is the strongest moment available.
 
 ## Honest limits
 
