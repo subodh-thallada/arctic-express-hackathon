@@ -17,6 +17,8 @@ export interface Repo<T extends Doc> {
   insert(doc: T): Promise<T>;
   upsert(doc: T): Promise<T>;
   get(id: string): Promise<T | null>;
+  /** Several by id in one round trip, in the order asked; missing ones are left out. */
+  getMany(ids: string[]): Promise<T[]>;
   update(id: string, patch: Partial<T>): Promise<T | null>;
   find(filter?: Partial<T>, opts?: FindOptions<T>): Promise<T[]>;
   findOne(filter: Partial<T>): Promise<T | null>;
@@ -37,6 +39,9 @@ class MemoryRepo<T extends Doc> implements Repo<T> {
   async get(id: string) {
     const r = this.rows.get(id);
     return r ? structuredClone(r) : null;
+  }
+  async getMany(ids: string[]) {
+    return ids.map((id) => this.rows.get(id)).filter((r): r is T => Boolean(r)).map((r) => structuredClone(r));
   }
   async update(id: string, patch: Partial<T>) {
     const r = this.rows.get(id);
@@ -90,6 +95,12 @@ class MongoRepo<T extends Doc> implements Repo<T> {
   }
   async get(id: string) {
     return this.out(await this.col.findOne({ _id: id } as never));
+  }
+  async getMany(ids: string[]) {
+    if (!ids.length) return [];
+    const rows = (await this.col.find({ _id: { $in: ids } } as never).toArray()).map((d) => this.out(d)!) as T[];
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return ids.map((id) => byId.get(id)).filter((r): r is T => Boolean(r));
   }
   async update(id: string, patch: Partial<T>) {
     const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));

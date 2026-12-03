@@ -145,7 +145,8 @@ function sourceOf(s: { url: string; title: string; host: string; publishedAt?: s
 }
 
 async function signalsOf(ids: string[]): Promise<Signal[]> {
-  return (await Promise.all(ids.slice(0, 10).map((id) => store().signals.get(id)))).filter(Boolean) as Signal[];
+  // One query per trend: Boat to Atlas is a long round trip.
+  return store().signals.getMany(ids.slice(0, 10));
 }
 
 /** A post or video page on a network, as opposed to a profile, search or topic page. */
@@ -389,6 +390,7 @@ export function contractRouter(): Router {
     if (!b) return void res.json([]);
     const list = (await store().trends.find({ brandId: b.id }, { sort: "updatedAt", desc: true, limit: 120 })).filter((t) => typeof t.score === "number");
     const keep = list.filter((t) => t.status === "proposed" || Date.now() - Date.parse(t.updatedAt) < 7 * 86_400_000).slice(0, 60);
+    // Mapped in parallel; each mapping is one batched read.
     res.json((await Promise.all(keep.map(trendOf))).sort((a, z) => z.score - a.score));
   });
 
@@ -650,8 +652,13 @@ export function contractRouter(): Router {
     }
     let since = now();
     const trends = (await store().trends.find({ brandId: b.id }, { sort: "updatedAt", desc: true, limit: 80 })).filter((t) => typeof t.score === "number");
-    for (const t of trends.reverse()) send({ type: "trend", trend: await trendOf(t) });
-    for (const p of await store().proposals.find({ brandId: b.id }, { sort: "createdAt", desc: true, limit: 40 })) send({ type: "proposal", proposal: await proposalOf(p, b) });
+    // Read in parallel, sent in order: a fresh page is complete as soon as possible.
+    const [kTrends, kProps] = await Promise.all([
+      Promise.all(trends.reverse().map(trendOf)),
+      store().proposals.find({ brandId: b.id }, { sort: "createdAt", desc: true, limit: 40 }).then((ps) => Promise.all(ps.map((p) => proposalOf(p, b)))),
+    ]);
+    for (const trend of kTrends) send({ type: "trend", trend });
+    for (const proposal of kProps) send({ type: "proposal", proposal });
     let closed = false;
     if (replaying) {
       // The last day of real agent steps, oldest first, at a pace a person can follow.
