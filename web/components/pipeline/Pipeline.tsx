@@ -259,6 +259,7 @@ export function Pipeline() {
   const path = usePathname();
   const q = useSearchParams();
   const openId = q.get("p");
+  const find = (q.get("q") ?? "").toLowerCase();
   const [lanes, setLanes] = useState<Partial<Record<AgentName, ActivityEvent>>>({});
   const [latest, setLatest] = useState<ActivityEvent | null>(null);
   const [trends, setTrends] = useState<Trend[]>([]);
@@ -322,7 +323,9 @@ export function Pipeline() {
       .sort((a, b) => order[a.st] - order[b.st] || b.t.score - a.t.score);
   }, [trends, props]);
   const count = (st: Stage) => rows.filter((r) => r.st === st).length;
-  const shown = tab === "all" ? rows : rows.filter((r) => r.st === tab);
+  const staged = tab === "all" ? rows : rows.filter((r) => r.st === tab);
+  // The rail's search lands here as ?q=: match the title and the source sites.
+  const shown = find ? staged.filter((r) => r.t.title.toLowerCase().includes(find) || r.t.sources.some((x) => x.site.includes(find))) : staged;
   const waiting = count("waiting");
 
   return (
@@ -347,6 +350,11 @@ export function Pipeline() {
               {dropOpen ? "Close the drop" : "Drop something in"}
             </button>
           </div>
+          {find && (
+            <p className={s.meta}>
+              Showing trends matching “{q.get("q")}”. <a href={path}>Show all</a>
+            </p>
+          )}
           {dropOpen && (
             <div className={s.drop}>
               <DropZone />

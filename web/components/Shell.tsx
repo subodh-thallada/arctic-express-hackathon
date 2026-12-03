@@ -1,10 +1,12 @@
 "use client";
+// The app shell is adapted from the team's own earlier project many-minions (its left product rail,
+// foot utilities and status card, the rounded main surface); see web/README.md, Credits.
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import { api, isSample, type Company, type Mode, type Workspace } from "@/lib/api";
-import { CompanySetup } from "./company/CompanySetup";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, isSample, type Company, type Mode, type Watch, type Workspace } from "@/lib/api";
 import { PlanView } from "./plan/PlanView";
+import { StartComposer } from "./start/StartComposer";
 import s from "./Shell.module.css";
 
 // Screens call this after anything that moves credits, the mode or the inbox, so the rail follows.
@@ -12,30 +14,68 @@ export function notifyWallet() {
   window.dispatchEvent(new Event("wallet-changed"));
 }
 
-const PLACE: Record<string, string> = { "/start": "Start", "/": "Agents", "/intelligence": "Knowledge graph", "/plan": "Plan and mode" };
-
-type Item = { href: string; label: string; icon: React.ReactNode; count?: "inbox" };
 const ic = (d: string) => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <path d={d} />
   </svg>
 );
-const ITEMS: Item[] = [
-  { href: "/start", label: "Start", icon: ic("M3 8h10M9 4l4 4-4 4") },
-  { href: "/", label: "Agents", icon: ic("M2.5 3.5h11M2.5 8h11M2.5 12.5h11"), count: "inbox" },
-  { href: "/intelligence", label: "Knowledge graph", icon: ic("M4 4.5a1.5 1.5 0 1 0 0-.01M12 4.5a1.5 1.5 0 1 0 0-.01M8 12a1.5 1.5 0 1 0 0-.01M5.3 5.3l1.9 5.2M10.7 5.3l-1.9 5.2M5.5 4h5") },
+const ICON = {
+  start: ic("M3 8h10M9 4l4 4-4 4"),
+  agents: ic("M3 4h.01M3 8h.01M3 12h.01M6 4h7M6 8h7M6 12h7"),
+  graph: ic("M4 4.5a1.5 1.5 0 1 0 0-.01M12 4.5a1.5 1.5 0 1 0 0-.01M8 12a1.5 1.5 0 1 0 0-.01M5.3 5.3l1.9 5.2M10.7 5.3l-1.9 5.2M5.5 4h5"),
+  plan: ic("M2.5 4.5h11v8h-11zM2.5 7h11M5 10h2"),
+  theme: ic("M12.5 9.5A5 5 0 0 1 6.5 3.5a5 5 0 1 0 6 6z"),
+  settings: ic("M3 5h6M11 5h2M3 11h2M7 11h6M9 3.5v3M5 9.5v3"),
+  search: ic("M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM14 14l-3.5-3.5"),
+  collapse: ic("M2.5 3h11v10h-11zM6 3v10"),
+};
+const TABS = [
+  { href: "/start", label: "Start", icon: ICON.start },
+  { href: "/", label: "Agents", icon: ICON.agents, count: true },
+  { href: "/intelligence", label: "Knowledge graph", icon: ICON.graph },
 ];
+const PLACE: Record<string, { label: string; icon: React.ReactNode }> = {
+  "/start": { label: "Start", icon: ICON.start },
+  "/": { label: "Agents", icon: ICON.agents },
+  "/intelligence": { label: "Knowledge graph", icon: ICON.graph },
+  "/plan": { label: "Plan and mode", icon: ICON.plan },
+};
 
-function Rail({ open, onToggle, onPlan }: { open: boolean; onToggle: () => void; onPlan: () => void }) {
+function useTheme() {
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  useEffect(() => {
+    const t = localStorage.getItem("kairos-theme") === "light" ? "light" : "dark";
+    setTheme(t);
+    document.documentElement.dataset.theme = t;
+  }, []);
+  const toggle = () => {
+    const t = theme === "dark" ? "light" : "dark";
+    setTheme(t);
+    localStorage.setItem("kairos-theme", t);
+    document.documentElement.dataset.theme = t;
+  };
+  return { theme, toggle };
+}
+
+function Rail({ open, onToggle, onPlan, ready }: { open: boolean; onToggle: () => void; onPlan: () => void; ready: boolean }) {
   const path = usePathname();
+  const router = useRouter();
+  const { theme, toggle } = useTheme();
   const [credits, setCredits] = useState<number | null>(null);
   const [waiting, setWaiting] = useState(0);
+  const [watches, setWatches] = useState<Watch[]>([]);
+  const [mode, setMode] = useState<Mode | null>(null);
   const [ws, setWs] = useState<{ active: string; list: Workspace[] } | null>(null);
+  const [q, setQ] = useState("");
+  const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (!ready) return;
     const load = () => {
       api.getWallet().then((w) => setCredits(w.credits)).catch(() => setCredits(null));
       api.getWorkspaces().then(setWs).catch(() => setWs(null));
+      api.getWatches().then(setWatches).catch(() => setWatches([]));
+      api.getMode().then(setMode).catch(() => setMode(null));
       api.getTrends()
         .then((ts) => Promise.all(ts.filter((t) => t.proposalId).map((t) => api.getProposal(t.proposalId!).catch(() => null))))
         .then((ps) => setWaiting(ps.filter((p) => p?.status === "draft").length))
@@ -43,13 +83,23 @@ function Rail({ open, onToggle, onPlan }: { open: boolean; onToggle: () => void;
     };
     load();
     const t = setInterval(load, 4000); // the replay adds packs in the background
-    window.addEventListener("wallet-changed", load);
-    window.addEventListener("workspace-changed", load);
+    const evs = ["wallet-changed", "workspace-changed", "watches-changed"];
+    evs.forEach((e) => window.addEventListener(e, load));
     return () => {
       clearInterval(t);
-      window.removeEventListener("wallet-changed", load);
-      window.removeEventListener("workspace-changed", load);
+      evs.forEach((e) => window.removeEventListener(e, load));
     };
+  }, [ready]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        search.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   const pickWs = (id: string) =>
@@ -57,49 +107,85 @@ function Rail({ open, onToggle, onPlan }: { open: boolean; onToggle: () => void;
       setWs(w);
       window.dispatchEvent(new Event("workspace-changed"));
     });
+  const flipMode = () => {
+    if (!mode) return;
+    const m: Mode = { ...mode, mode: mode.mode === "autopilot" ? "approve" : "autopilot" };
+    setMode(m);
+    api.setMode(m).then(() => notifyWallet());
+  };
+  const on = watches.filter((w) => w.on).length;
 
   return (
-    <nav className={`${s.rail} ${open ? s.open : ""}`} aria-label="Kairos">
+    <nav className={s.rail} aria-label="Kairos">
       <div className={s.railHead}>
         <Link href="/" className={s.word}>{open ? "Kairos" : "K"}</Link>
-        <button className={s.collapse} onClick={onToggle} aria-label={open ? "Collapse the menu" : "Open the menu"} title={open ? "Collapse" : "Open"}>
-          {ic(open ? "M10 4l-4 4 4 4" : "M6 4l4 4-4 4")}
+        <button className={s.iconBtn} onClick={onToggle} aria-label={open ? "Collapse the menu" : "Open the menu"} title={open ? "Collapse" : "Open"}>
+          {ICON.collapse}
         </button>
       </div>
+      {open && (
+        <form className={s.search} role="search" onSubmit={(e) => { e.preventDefault(); router.push(q.trim() ? `/?q=${encodeURIComponent(q.trim())}` : "/"); }}>
+          {ICON.search}
+          <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search trends" aria-label="Search trends" aria-keyshortcuts="Meta+K Control+K" />
+          <span className={s.keys}><kbd>⌘</kbd><kbd>K</kbd></span>
+        </form>
+      )}
       <ul className={s.items}>
-        {ITEMS.map((it) => {
-          const on = it.href === "/" ? path === "/" : path.startsWith(it.href);
+        {TABS.map((it) => {
+          const cur = !ready ? it.href === "/start" : it.href === "/" ? path === "/" : path.startsWith(it.href);
           return (
             <li key={it.href}>
-              <Link href={it.href} className={`${s.item} ${on ? s.on : ""}`} title={open ? undefined : it.label} aria-current={on ? "page" : undefined}>
+              <Link href={it.href} className={`${s.item} ${cur ? s.on : ""}`} title={open ? undefined : it.label} aria-current={cur ? "page" : undefined}>
                 <span className={s.icon}>{it.icon}</span>
                 {open && <span className={s.label}>{it.label}</span>}
-                {it.count === "inbox" && waiting > 0 && <span className={s.count}>{waiting}</span>}
+                {it.count && waiting > 0 && <span className={s.count} title="Waiting for your yes">{waiting}</span>}
               </Link>
             </li>
           );
         })}
       </ul>
       <div className={s.railFoot}>
-        {ws && ws.list.length > 1 && open && (
-        <label className={s.ws}>
-          <span className="faint">Workspace</span>
-          <select value={ws.active} onChange={(e) => pickWs(e.target.value)} aria-label="Workspace">
-            {ws.list.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </select>
-        </label>
-      )}
-        <button className={`${s.item} ${s.creditBtn}`} onClick={onPlan} title="Plan and mode">
-          <span className={`${s.icon} mono`}>{credits ?? "–"}</span>
-          {open && <span className={s.label}>{credits === 1 ? "credit" : "credits"} · plan and mode</span>}
+        <button className={s.item} onClick={onPlan} title="Plan and mode">
+          <span className={s.icon}>{ICON.plan}</span>
+          {open && <span className={s.label}>Plan{credits !== null && <> · <span className="mono">{credits}</span> {credits === 1 ? "credit" : "credits"}</>}</span>}
         </button>
+        <button className={s.item} onClick={toggle} title="Switch the theme">
+          <span className={s.icon}>{ICON.theme}</span>
+          {open && <span className={s.label}>Theme / {theme === "dark" ? "Dark" : "Light"}</span>}
+        </button>
+        <Link href="/start?step=3" className={s.item} title="How Kairos posts">
+          <span className={s.icon}>{ICON.settings}</span>
+          {open && <span className={s.label}>Settings</span>}
+        </Link>
+        {open && ready && (
+          <div className={s.card}>
+            <Link href="/start?step=2" className={s.cardRow}>
+              <span>Sources</span>
+              <span className={s.cardVal}><span className="dot is-done" /> {on} watched</span>
+            </Link>
+            {mode && (
+              <button className={s.cardRow} onClick={flipMode} title="Switch between reviewing each pack and Autopilot">
+                <span>Mode</span>
+                <span className={s.cardVal}>{mode.mode === "autopilot" ? `Autopilot · ≤ ${mode.dailyBudget}/day` : "Review each one"}</span>
+              </button>
+            )}
+            {ws && ws.list.length > 1 && (
+              <label className={s.cardRow}>
+                <span>Workspace</span>
+                <select value={ws.active} onChange={(e) => pickWs(e.target.value)} aria-label="Workspace">
+                  {ws.list.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
       </div>
     </nav>
   );
 }
 
-// Pause and Autopilot stay one click away on every view.
-function Controls() {
+// The one action in the top bar: pause everything (watching, drafts, posts).
+function PauseAction() {
   const [mode, setMode] = useState<Mode | null>(null);
   useEffect(() => {
     const load = () => api.getMode().then(setMode).catch(() => setMode(null));
@@ -112,25 +198,15 @@ function Controls() {
     };
   }, []);
   if (!mode) return null;
-  const save = (m: Mode) => {
+  const flip = () => {
+    const m = { ...mode, paused: !mode.paused };
     setMode(m);
-    api.setMode(m).then(() => notifyWallet()).catch(() => api.getMode().then(setMode));
+    api.setMode(m).then(() => notifyWallet());
   };
   return (
-    <div className={s.controls}>
-      {isSample && (
-        <button className={s.sample} title="Everything here is sample data. Click to start the sample over." onClick={() => { api.resetSample(); window.location.href = "/"; }}>
-          Sample data · reset
-        </button>
-      )}
-      <button className={`btn btn-small ${mode.paused ? "btn-primary" : "btn-quiet"}`} aria-pressed={!!mode.paused} onClick={() => save({ ...mode, paused: !mode.paused })} title="Pause everything: no watching, no drafts, no posts">
-        {mode.paused ? "Paused · resume" : "Pause all"}
-      </button>
-      <div className={s.seg} role="radiogroup" aria-label="How Kairos posts">
-        <button role="radio" aria-checked={mode.mode === "approve"} className={mode.mode === "approve" ? s.segOn : ""} onClick={() => save({ ...mode, mode: "approve" })}>Review</button>
-        <button role="radio" aria-checked={mode.mode === "autopilot"} className={mode.mode === "autopilot" ? s.segOn : ""} onClick={() => save({ ...mode, mode: "autopilot" })} title={`Posts without asking at the proposing score, at most ${mode.dailyBudget} credits a day`}>Autopilot</button>
-      </div>
-    </div>
+    <button className={`btn btn-small ${mode.paused ? "btn-primary" : "btn-quiet"}`} aria-pressed={!!mode.paused} onClick={flip} title="Pause everything: no watching, no drafts, no posts">
+      {mode.paused ? "Paused · resume" : "Pause all"}
+    </button>
   );
 }
 
@@ -145,7 +221,7 @@ function PlanDrawer({ onClose }: { onClose: () => void }) {
     <div className={s.drawerRoot} role="dialog" aria-modal="true" aria-label="Plan and mode">
       <div className={s.scrim} onClick={onClose} />
       <section className={s.drawer}>
-        <button className={`btn btn-small btn-quiet ${s.drawerClose}`} onClick={onClose} aria-label="Close plan and mode">Close ×</button>
+        <button className={`btn btn-small btn-quiet ${s.drawerClose}`} onClick={onClose} aria-label="Close plan and mode">Close <kbd>Esc</kbd></button>
         <PlanView />
       </section>
     </div>
@@ -157,9 +233,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [down, setDown] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
   const [plan, setPlan] = useState(false);
-  const router = useRouter();
   const [ws, setWs] = useState(0);
   const path = usePathname();
+  const router = useRouter();
 
   const check = useCallback(
     () =>
@@ -176,36 +252,42 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("workspace-changed", onWs);
   }, [check]);
 
+  const place = PLACE[path] ?? { label: "Kairos", icon: null };
+  const firstRun = company === null;
+
+  let body: React.ReactNode;
   if (down)
-    return (
-      <div className="page">
-        <div className={s.down} role="alert">
-          <span className={s.word}>Kairos</span>
-          <h1>The backend is not answering.</h1>
-          <p className="error">{down}</p>
-          <p className="muted">Start it, or run the frontend without NEXT_PUBLIC_API_BASE to use the built-in sample data.</p>
-          <div><button className="btn btn-primary" onClick={() => { setDown(null); check(); }}>Try again</button></div>
-        </div>
+    body = (
+      <div className={s.down} role="alert">
+        <h1>The backend is not answering.</h1>
+        <p className="error">{down}</p>
+        <p className="muted">Start it, or run the frontend without NEXT_PUBLIC_API_BASE to use the built-in sample data.</p>
+        <div><button className="btn btn-primary" onClick={() => { setDown(null); check(); }}>Try again</button></div>
       </div>
     );
-  if (company === undefined) return <div className="state"><span className="spinner" /></div>;
-  // First run: the setup wizard is the whole screen until a company is saved.
-  if (company === null)
-    return (
-      <>
-        <header className={s.firstRun}><span className={s.word}>Kairos</span></header>
-        <CompanySetup firstRun onDone={() => { router.push("/"); check(); }} />
-      </>
-    );
+  else if (company === undefined) body = <div className="state"><span className="spinner" /></div>;
+  // First run: Start is the only thing to do until a company is saved; then Agents takes over.
+  else if (firstRun) body = <StartComposer onStarted={() => { router.push("/"); check(); }} />;
+  else body = <main key={ws}>{children}</main>;
+
   return (
     <div className={`${s.frame} ${open ? "" : s.compact}`}>
-      <Rail open={open} onToggle={() => setOpen((o) => !o)} onPlan={() => setPlan(true)} />
+      <Rail open={open} onToggle={() => setOpen((o) => !o)} onPlan={() => setPlan(true)} ready={!!company} />
       <div className={s.main}>
         <header className={s.top}>
-          <span className={s.where}>{PLACE[path] ?? "Kairos"} <span className={s.company}>· {company.name}</span></span>
-          <Controls />
+          <span className={s.where}>
+            <span className={s.icon}>{firstRun ? ICON.start : place.icon}</span>
+            {firstRun ? "Start" : place.label}
+            {company && <span className={s.company}>· {company.name}</span>}
+            {isSample && (
+              <button className={s.sample} title="Everything here is sample data. Click to start the sample over." onClick={() => { api.resetSample(); window.location.href = "/"; }}>
+                Sample data · reset
+              </button>
+            )}
+          </span>
+          {company && <PauseAction />}
         </header>
-        <main key={ws}>{children}</main>
+        {body}
       </div>
       {plan && <PlanDrawer onClose={() => setPlan(false)} />}
     </div>

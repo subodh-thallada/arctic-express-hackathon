@@ -1,6 +1,7 @@
-/* Kairos look, from the frontend verdict: the reference's flat warm-grey shell and sans type, one
-   accent of our own used only for the Kairos line (the proposing score) and a score that crosses it,
-   the serif for the wordmark alone. Opaque white cards with a hairline. Every screen reads these. */
+/* Kairos look: the reference agent app's dark shell (near-black rail, a slightly lighter rounded main
+   surface, small calm type, opaque cards with a hairline) with one accent of our own, used only for the
+   Kairos line at the proposing score. A light theme is one toggle away (data-theme="light").
+   The serif is for the wordmark alone. Every screen reads these tokens only. */
 @import "@fontsource/instrument-serif/400.css";
 @import "@fontsource/inter-tight/400.css";
 @import "@fontsource/inter-tight/500.css";
@@ -8,16 +9,29 @@
 @import "@fontsource/ibm-plex-mono/500.css";
 
 :root {
-  --bg: #f7f7f5;
-  --bg-muted: #efeeeb;
-  --surface: #ffffff;
-  --ink: #1f1e1b;
-  --ink-2: #57564f;
-  --hairline: #e3e2e0;
-  --accent: #c2350f;
-  --working: #2f5d8a;
-  --done: #2e6b4a;
-  --declined: #8a8983;
+  --bg: #111111;
+  --main: #171717;
+  --bg-muted: #252525;
+  --surface: #1e1e1e;
+  --raised: #252525;
+  --ink: #ededec;
+  --ink-2: #a8a7a3;
+  --hairline: #2f2f2f;
+  --accent: #e5582c;
+  --working: #7aa7dc;
+  --done: #63b58a;
+  --declined: #77766f;
+  --faint: #77766f;
+  --hover: rgba(255, 255, 255, 0.05);
+  --selected: rgba(255, 255, 255, 0.08);
+  --on-accent: #111111;
+  --danger: #f0736a;
+  --backdrop: rgba(0, 0, 0, 0.55);
+  --shadow-float: 0 24px 60px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --glow: radial-gradient(50% 60% at 50% 100%, rgba(229, 140, 70, 0.16), transparent 70%);
+  --field-subtle: #1a1a1a;
+  color-scheme: dark;
+
   --r-control: 8px;
   --r-row: 10px;
   --r-card: 12px;
@@ -37,26 +51,18 @@
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
 
   /* names the screens already use, mapped onto the block above */
-  --field: var(--bg);
-  --field-subtle: #fbfbfa;
+  --field: var(--main);
   --muted: var(--ink-2);
-  --faint: #8a8983;
   --border: var(--hairline);
   --surface-strong: var(--surface);
   --sunken: var(--bg-muted);
-  --hover: rgba(31, 30, 27, 0.05);
-  --selected: rgba(31, 30, 27, 0.08);
-  --accent-soft: color-mix(in srgb, var(--accent) 9%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --accent-fill: var(--ink);
-  --on-accent: #ffffff;
   --accent-ink: var(--on-accent);
-  --danger: #b0362a;
   --success: var(--done);
-  --backdrop: rgba(31, 30, 27, 0.12);
   --mesh: none;
   --frame-fill: var(--bg-muted);
   --shadow: none;
-  --shadow-float: 0 24px 60px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.05);
   --shadow-accent: none;
   --glass-fill: var(--surface);
   --glass-rim: linear-gradient(var(--hairline), var(--hairline));
@@ -69,11 +75,37 @@
   --pad: 32px;
 }
 
+/* The verdict's light values, kept as the second theme. */
+:root[data-theme="light"] {
+  --bg: #efeeeb;
+  --main: #f7f7f5;
+  --bg-muted: #efeeeb;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --ink: #1f1e1b;
+  --ink-2: #57564f;
+  --hairline: #e3e2e0;
+  --accent: #c2350f;
+  --working: #2f5d8a;
+  --done: #2e6b4a;
+  --declined: #8a8983;
+  --faint: #8a8983;
+  --hover: rgba(31, 30, 27, 0.05);
+  --selected: rgba(31, 30, 27, 0.08);
+  --on-accent: #ffffff;
+  --danger: #b0362a;
+  --backdrop: rgba(31, 30, 27, 0.12);
+  --shadow-float: 0 24px 60px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.05);
+  --glow: radial-gradient(50% 60% at 50% 100%, rgba(194, 53, 15, 0.08), transparent 70%);
+  --field-subtle: #fbfbfa;
+  color-scheme: light;
+}
+
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
   min-height: 100vh;
-  background: var(--mesh) fixed, var(--field);
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--font);
   font-weight: 400;
@@ -95,7 +127,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .muted { color: var(--muted); }
 .faint { color: var(--faint); }
 
-/* ---- Card (opaque white, hairline) ---- */
+/* ---- Card (opaque, hairline) ---- */
 .glass {
   position: relative; isolation: isolate; border-radius: var(--r);
   background: var(--glass-fill); box-shadow: var(--glass-shadow);
@@ -121,7 +153,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 .btn-primary { background: var(--ink); color: var(--on-accent); box-shadow: none; }
-.btn-primary:hover { background: #000; }
+.btn-primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--bg)); }
 .btn-quiet { background: transparent; box-shadow: none; }
 .btn-quiet:hover { background: var(--hover); }
 .btn-big { min-height: 40px; padding: 0 18px; font-size: var(--t-row); }
