@@ -653,9 +653,14 @@ export function Canvas() {
   const patX = monStack.x + monStack.w / 2;
   // The trend that crossed the line is what the found card is about: a wire runs from its row to the card.
   const hotAt = data.watches.filter((w) => w.on && w.heat !== undefined).sort((a, b) => b.heat! - a.heat!).slice(0, 3).findIndex((w) => w.heat! >= THRESHOLD.propose);
+  // The reference node stands over the Generation tile; once Keenable finds one, the hot trend runs into it
+  // and it runs down into the tile (163).
+  const refFound = [...data.activity].reverse().find((e) => e.kind === "reference_found" && (!opened || e.trendId === opened.trendId));
+  const refAt = tile ? { x: tile.b.x, y: tile.b.y - 52 - REF_H, w: tile.b.w } : null;
+  if (refAt && tile) wires.push({ id: "ref>tile", d: `M${refAt.x + refAt.w / 2},${refAt.y + REF_H} V${tile.b.y}`, a: [refAt.x + refAt.w / 2, refAt.y + REF_H], b: [refAt.x + refAt.w / 2, tile.b.y], on: !!refFound, ghost: !refFound, draw: refFound?.trendId });
   if (badge && hotAt >= 0) {
     const from: [number, number] = [monStack.x + monStack.w, -PAT_ROOM + PAT_ROW.top + hotAt * PAT_ROW.h + PAT_ROW.h / 2];
-    const to: [number, number] = tile ? [tile.b.x + tile.b.w / 2, tile.b.y] : [badge.x + 32, badge.y];
+    const to: [number, number] = refFound && refAt ? [refAt.x, refAt.y + REF_H / 2] : tile ? [tile.b.x + tile.b.w / 2, tile.b.y] : [badge.x + 32, badge.y];
     wires.push({ id: "pat>badge", d: `M${from[0]},${from[1]} C${to[0]},${from[1]} ${to[0]},${from[1]} ${to[0]},${to[1]}`, a: from, b: to, on: true, draw: opened?.trendId });
   }
   wires.push({ id: "mon>pat", d: `M${patX},${TOP - 30} V${-PAT_ROOM + PAT_H}`, a: [patX, TOP - 30], b: [patX, -PAT_ROOM + PAT_H], on: false, ghost: !data.watches.some((w) => w.heat !== undefined) });
@@ -884,6 +889,7 @@ export function Canvas() {
           )}
 
           <Feed key={`${data.company.url}|${data.activity[0]?.id ?? ""}`} events={data.activity} at={feedAt} watches={data.watches} working={working} company={data.company} />
+          {refAt && !!data.company.url && <RefNode at={refAt} found={refFound} />}
           <Patterns at={{ x: intel.x, y: -PAT_ROOM, w: monStack.x + monStack.w - intel.x }} watches={data.watches} />
 
           {pop && popAt && (
@@ -1376,6 +1382,26 @@ function SimMenu({ step, onStep, onRestart }: { step: boolean; onStep: (on: bool
           {item("Restart", "R", onRestart)}
           {item(step ? "Step mode: on" : "Step mode: off", "", () => onStep(!step))}
         </div>
+      )}
+    </div>
+  );
+}
+
+// REFERENCE, over the Generation tile: the video Keenable found to make the new one from. Its platform's
+// mark, handle and link only: the clip is never downloaded or shown as a still (163).
+const REF_H = 92;
+function RefNode({ at, found }: { at: { x: number; y: number; w: number }; found?: ActivityEvent }) {
+  const link = found?.sourceUrl?.replace(/^https?:\/\/(www\.)?/, "");
+  return (
+    <div className={glass.glass} data-ui data-empty={found ? undefined : ""} style={{ position: "absolute", left: at.x, top: at.y, width: at.w, height: REF_H, padding: "10px 12px", display: "flex", flexDirection: "column", gap: 6, opacity: found ? 1 : 0.5, transition: "opacity 200ms" }}>
+      <div className={eyebrow.eyebrow}>Reference</div>
+      {found && link ? (
+        <a href={found.sourceUrl} target="_blank" rel="noreferrer" title={found.sourceUrl} style={{ display: "flex", flexDirection: "column", gap: 3, color: "inherit", textDecoration: "none", minWidth: 0 }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 500 }}><img src="/brand/tiktok.svg" width={14} height={14} alt="TikTok" />{found.action}</span>
+          <span style={{ fontFamily: "var(--font-mono, ui-monospace, monospace)", fontSize: 10, lineHeight: 1.35, opacity: 0.7, wordBreak: "break-all" }}>{link}</span>
+        </a>
+      ) : (
+        <span style={{ fontSize: 11, opacity: 0.6 }}>Found when a trend passes 80</span>
       )}
     </div>
   );

@@ -873,7 +873,10 @@ function judge(f: Flow, w: SampleWorkspace, d: SampleDecision, st?: SampleTrend)
       f.busy = false;
       return;
     }
-    later(f, 600, () => {
+    // Before it generates, Keenable finds the reference video the new one is made from (163).
+    const ref = storyFor(w).fires?.reference;
+    if (ref) emit(ev("Keenable", "reference_found", `${ref.handle} · ${ref.name}`, ref.url, { trendId: id, sourceUrl: ref.url }));
+    later(f, ref ? 2000 : 600, () => {
       ready(load(), st);
       later(f, VIDEO_MS, () => videoDone(f, load(), st));
     });

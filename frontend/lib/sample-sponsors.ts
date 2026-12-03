@@ -256,6 +256,8 @@ export const KEENABLE_WS: SampleWorkspace = {
       sourceUrl: "https://developers.google.com/custom-search/v1/overview",
       score: 87, reasons: [{ text: "on your topic", ok: true }, { text: "4 sources agree", ok: true }, { text: "your audience asks", ok: true }],
       angle: "Your search box needs a new API. Switch before January 1.", trend: "k-google-cse-shutdown",
+      // The team's reference for the run video (163): linked, never downloaded or shown as a still.
+      reference: { platform: "tiktok", handle: "@pagolink", name: "PagoLink.co", url: "https://www.tiktok.com/@pagolink/video/7708429114167938325" },
     },
   },
   facts: [

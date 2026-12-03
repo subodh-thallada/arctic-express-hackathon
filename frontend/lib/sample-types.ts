@@ -39,7 +39,9 @@ export type SampleDecision = {
   angle?: string;
 };
 // First an event that is not worth a video, then one that is: its trend makes the one video.
-export type SampleStory = { rejected?: SampleDecision; fires?: SampleDecision & { trend: string | SampleTrend } };
+// The video Keenable finds to make the new one from: shown as its platform mark, handle and link only (163).
+export type SampleReference = { platform: "tiktok"; handle: string; name: string; url: string };
+export type SampleStory = { rejected?: SampleDecision; fires?: SampleDecision & { trend: string | SampleTrend; reference?: SampleReference } };
 // Keenable's first read of a company: one Search over the site, one Fetch of a page, the findings it
 // makes, and the Monitors it starts from them.
 export type SampleInsight = { id: string; text: string; mark?: Knowledge["mark"]; fresh?: string };
