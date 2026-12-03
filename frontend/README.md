@@ -1,12 +1,15 @@
 # frontend/: the Kairos web app (Next.js)
 
 Kairos watches a startup's market, scores what moves, and makes a short video (with posts) that waits for one
-yes. The frontend is two screens:
+yes. The frontend is one screen, at `/` (and the same at `/canvas`):
 
-| Screen | Route | What it does |
-|---|---|---|
-| Website box | `/` | One empty field. Submitting reads the site (`POST /api/company/read`), saves the company and opens the canvas, which then assembles itself. |
-| Canvas | `/canvas` | One workspace in four columns: **Company** (editable; rules as chips; files dropped in; one Learned card), **Watching** (one card per watched source, named by the Keenable product that watches it, lit while an agent reads it), **Trend** (the best trend with its score and the line at 80; the latest declined one, faded), **Video** (the video waiting for a yes, with Approve and Reject on the card; the past videos pile). Drag a card and it snaps to the grid; drag in a Source or a File from the dock; select a card for its details; Backspace removes a selected source or file. Pinch or wheel zooms, two-finger scroll or dragging the background pans, the corner control zooms and fits. |
+- With no company yet it is the dotted canvas with the word Kairos and one website field. Submitting reads the
+  site (`POST /api/company/read`) and saves the company; the field glides to the top of the Company stack and
+  the five stacks build up from it, left to right.
+- The field stays the first Company row and stays editable: enter another site and the canvas rebuilds.
+- Then the canvas: **Company**, **Intelligence**, **Monitor**, **Generation**, **Distribution** (below). Drag a
+  row and the rows around it follow on a spring; select a row for its details; Backspace removes it. Pinch or
+  wheel zooms, two-finger scroll or dragging the background pans, the corner control zooms and fits.
 
 Every old path (`/start`, `/agents`, `/graph`, `/live`, `/intelligence`, `/company`, `/proposal/<id>`) redirects.
 

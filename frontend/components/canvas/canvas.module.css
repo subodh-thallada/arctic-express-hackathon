@@ -146,3 +146,27 @@
   .in, .lateIn, .wiresIn, .toast, .wire[data-draw], .gen, .gen .i { animation: none; }
   .wire[data-draw] { stroke-dashoffset: 0; }
 }
+
+/* The website field: the first Company row, and alone and larger on an empty canvas */
+.site { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 12px; }
+.site input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--ink); }
+.site input::placeholder { color: var(--faint); }
+.siteMark { width: 18px; height: 18px; display: grid; place-items: center; color: var(--ink); flex: none; }
+.siteMark img { width: 16px; height: 16px; border-radius: 3px; }
+.go { width: 32px; height: 32px; flex: none; border: 0; border-radius: 10px; display: grid; place-items: center; color: var(--on-acc); background: var(--approve); box-shadow: var(--approve-shadow); cursor: pointer; transition: transform 140ms var(--ease), opacity 140ms var(--ease); }
+.go:active { transform: scale(0.95); }
+.go:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
+.go .i { width: 16px; height: 16px; }
+.site[data-big] { width: min(520px, 86vw); height: 64px; padding: 0 8px 0 20px; border-radius: 20px; }
+.site[data-big] input { font-size: 20px; font-weight: 400; }
+.site[data-big] .siteMark { width: 22px; height: 22px; }
+.site[data-big] .go { width: 48px; height: 48px; border-radius: 14px; }
+.site[data-big] .go .i { width: 20px; height: 20px; }
+.spin { animation: spin 1s linear infinite; }
+.empty { position: absolute; inset: 0; display: grid; place-items: center; z-index: 5; }
+.emptyIn { display: flex; flex-direction: column; align-items: center; gap: 22px; margin-top: -6vh; }
+.word { font-size: 44px; font-weight: 500; letter-spacing: -0.035em; color: var(--ink); }
+.try { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--mute); }
+.try button { border: 0; background: none; padding: 2px 4px; font: inherit; color: var(--mute); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; cursor: pointer; }
+.try button:hover { color: var(--ink); }
+.err { font-size: 13px; color: var(--mute); max-width: 520px; text-align: center; }

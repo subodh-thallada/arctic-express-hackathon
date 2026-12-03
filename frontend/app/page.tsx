@@ -1,5 +1,10 @@
-import { StartUrl } from "@/components/canvas/StartUrl";
+import { Suspense } from "react";
+import { Canvas } from "@/components/canvas/Canvas";
 
 export default function Page() {
-  return <StartUrl />;
+  return (
+    <Suspense>
+      <Canvas />
+    </Suspense>
+  );
 }

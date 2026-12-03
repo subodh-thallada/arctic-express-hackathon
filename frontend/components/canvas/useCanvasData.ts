@@ -97,5 +97,12 @@ export function useCanvasData() {
     listen();
   }, [reload, listen]);
 
-  return { data, state, error, reload, replay };
+  // A new company: read it again and open the stream for it.
+  const relisten = useCallback(() => {
+    seen.current = null;
+    reload();
+    listen();
+  }, [reload, listen]);
+
+  return { data, state, error, reload, replay, relisten };
 }

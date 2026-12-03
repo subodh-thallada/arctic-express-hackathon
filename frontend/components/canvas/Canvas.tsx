@@ -1,15 +1,15 @@
 "use client";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Ban, Check, Eye, FileText, Hourglass, Lightbulb, MessagesSquare, Pin, Plus, Sparkles, X, Zap } from "lucide-react";
-import { api, CHANNELS, isSample, REJECT_REASONS, THRESHOLD, type Channel, type Knowledge, type Proposal, type Watch } from "@/lib/api";
+import { api, CHANNELS, isSample, REJECT_REASONS, THRESHOLD, type Channel, type Knowledge, type Proposal, type Watch, type Workspace } from "@/lib/api";
 import { DotField, nextSwungId, wakeDrop } from "./motion/DotField.client";
 import { useWebMotion } from "./motion/useWebMotion";
 import { shownAt } from "./motion/webMotion";
 import type { KnowledgeWeb } from "./motion/web";
 import { hostOf, pickScene, sourceKind } from "./scene";
 import { dropAt, lay, STACKS, TOP, type Entry, type Laid, type Move, type StackId } from "./stacks";
+import { SiteField } from "./SiteField";
 import { useCanvasData, type CanvasData } from "./useCanvasData";
 import { useView } from "./useView";
 import s from "./canvas.module.css";
@@ -74,7 +74,8 @@ const labelW = (t: string) => 24 + Math.ceil(tw(t.toUpperCase(), "400 11px 'IBM 
 type Origin = "kairos" | "user" | null;
 type Row = Entry & { title: string; icon: ReactNode; dot?: "live" | "wait"; quiet?: boolean; origin?: Origin; pinned?: boolean; removable?: boolean; pinnable?: boolean; ghost?: StackId };
 
-const rowW = (r: { title: string; dot?: unknown; origin?: Origin; pinned?: boolean }) => 12 + 18 + 10 + tw(r.title) + (r.dot ? 16 : 0) + (r.origin === "kairos" || r.pinned ? 18 : 0) + 14;
+const rowW = (r: { id?: string; title: string; dot?: unknown; origin?: Origin; pinned?: boolean }) =>
+  r.id === "site" ? Math.max(200, 12 + 18 + 10 + tw(r.title) + 44) : 12 + 18 + 10 + tw(r.title) + (r.dot ? 16 : 0) + (r.origin === "kairos" || r.pinned ? 18 : 0) + 14;
 const chipW = (r: { title: string; origin?: Origin; pinned?: boolean }) => 10 + 14 + 8 + tw(r.title, "400 13px Figtree") + (r.origin === "kairos" || r.pinned ? 18 : 0) + 14;
 
 function knowledgeShown(list: Knowledge[]) {
@@ -102,7 +103,7 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
     const kind = r.kind ?? "row";
     out.push({ ...r, kind, w: kind === "chip" ? chipW(r) : rowW(r), h: kind === "chip" ? 32 : r.ghost ? 40 : 48 } as Row);
   };
-  row({ id: "site", stack: "company", title: d.company.name, icon: <I n="building" /> });
+  row({ id: "site", stack: "company", title: hostOf(d.company.url) || d.company.name, icon: <I n="globe" /> });
   for (const f of sc.files) row({ id: `file:${f.id}`, stack: "company", title: short(f.name, 26), icon: <I n="file" />, origin: "user", removable: true });
   row({ id: "+company", stack: "company", title: "Add a file or a note", icon: <Plus className={s.i} />, ghost: "company" });
 
@@ -141,9 +142,9 @@ const curve = (a: [number, number], b: [number, number]) => {
 };
 
 export function Canvas() {
-  const router = useRouter();
-  const building = useSearchParams().get("build") === "1";
-  const { data, state, error, reload, replay } = useCanvasData();
+  const fromStart = useSearchParams().get("build") === "1";
+  const [building, setBuilding] = useState(fromStart);
+  const { data, state, error, reload, replay, relisten } = useCanvasData();
   const box = useRef<HTMLDivElement>(null);
   const { view, setView, fit, zoomCenter, panHandlers } = useView(box);
   const [now, setNow] = useState(() => Date.now());
@@ -161,9 +162,33 @@ export function Canvas() {
     void document.fonts?.ready.then(() => setFontsReady(true));
     return () => clearInterval(t);
   }, []);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  const [examples, setExamples] = useState<Workspace[]>([]);
+  const glideFrom = useRef<DOMRect | null>(null);
   useEffect(() => {
-    if (state === "empty") router.replace("/");
-  }, [state, router]);
+    if (state === "empty") api.getWorkspaces().then((w) => setExamples(w.list)).catch(() => null);
+  }, [state]);
+  // One screen from the first keystroke: the website in, then the stacks build up from it.
+  const start = async (raw: string, pick?: Workspace) => {
+    setStarting(true);
+    setStartError(null);
+    glideFrom.current = box.current?.querySelector<HTMLElement>("[data-field]")?.getBoundingClientRect() ?? null;
+    try {
+      if (pick) await api.selectWorkspace(pick.id);
+      else await api.saveCompany(await api.readSite(raw));
+      fitted.current = false;
+      seen.current = null;
+      setSelected(null);
+      setBuilding(true);
+      relisten();
+    } catch (e) {
+      glideFrom.current = null;
+      setStartError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setStarting(false);
+    }
+  };
   const movesKey = data ? `kairos-canvas-moves:${data.company.url}` : null;
   useEffect(() => {
     if (!movesKey) return;
@@ -253,6 +278,26 @@ export function Canvas() {
     }
   }, [laid, bounds, fit, fontsReady]);
 
+  // The field glides from the middle of the empty canvas to its place at the top of the Company stack.
+  useEffect(() => {
+    if (!glideFrom.current || !laid || !fitted.current) return;
+    const from = glideFrom.current;
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(() => {
+        const el = box.current?.querySelector<HTMLElement>('[data-row="site"] [data-field]');
+        if (!el || !glideFrom.current) return;
+        glideFrom.current = null;
+        const to = el.getBoundingClientRect();
+        const k = to.width / el.offsetWidth || 1;
+        el.animate(
+          [{ transformOrigin: "0 0", translate: `${(from.left - to.left) / k}px ${(from.top - to.top) / k}px`, scale: `${from.width / to.width} ${from.height / to.height}` }, { transformOrigin: "0 0", translate: "0 0", scale: "1" }],
+          { duration: 720, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        );
+      });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [laid, view]);
+
   // New items pop in on their own; on entry from the website box everything does, stack by stack.
   const fresh = useMemo(() => {
     const out = new Set<string>();
@@ -328,6 +373,25 @@ export function Canvas() {
     return () => window.removeEventListener("keydown", onKey);
   }, [selected, remove]);
 
+  if (state === "empty")
+    return (
+      <div className={s.root}>
+        <DotField className={s.ground} camera={{ x: 0, y: 0, scale: 1 }} pitch={24} radius={1} opacity={0.95} host={box} stir={stir} />
+        <div ref={box} className={s.empty}>
+          <div className={s.emptyIn}>
+            <span className={s.word}>Kairos</span>
+            <SiteField big busy={starting} onSubmit={(u) => void start(u)} />
+            {startError && <span className={s.err} role="alert">{startError}</span>}
+            {examples.length > 0 && (
+              <span className={s.try}>
+                Or try
+                {examples.slice(0, 3).map((w) => <button key={w.id} type="button" disabled={starting} onClick={() => void start(w.url, w)}>{hostOf(w.url)}</button>)}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
   if (state === "down")
     return (
       <div className={s.root}>
@@ -457,7 +521,7 @@ export function Canvas() {
 
           {rows.map((r) => {
             const b = r.ghost ? laid.at[r.id] : shown(r.id);
-            const cls = `${s.item} ${building || fresh.has(r.id) ? s.in : ""}`;
+            const cls = `${s.item} ${(building && r.id !== "site") || fresh.has(r.id) ? s.in : ""}`;
             const style = { transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, ...delay(r) } as React.CSSProperties;
             if (r.ghost)
               return (
@@ -470,8 +534,9 @@ export function Canvas() {
               motion.hold(e, r.id);
             };
             return (
-              <div key={r.id} className={cls} style={style} data-card data-held={motion.holding === r.id || undefined} data-selected={selected === r.id || undefined} onPointerDown={hold}>
-                {r.kind === "row" && (
+              <div key={r.id} className={cls} style={style} data-card data-row={r.id} data-held={motion.holding === r.id || undefined} data-selected={selected === r.id || undefined} onPointerDown={hold}>
+                {r.id === "site" && <SiteField url={data.company.url} busy={starting} onSubmit={(u) => void start(u)} />}
+                {r.kind === "row" && r.id !== "site" && (
                   <div className={`${s.g} ${s.n}`} style={{ width: b.w }}>
                     {r.icon}
                     <span className={r.quiet ? s.quiet : undefined}>{r.title}</span>
@@ -526,7 +591,7 @@ export function Canvas() {
         </div>
       </div>
 
-      <Link href="/" className={`${s.g} ${s.pill} ${s.nav}`} data-ui title="Start over with another website">Kairos</Link>
+      <span className={`${s.g} ${s.pill} ${s.nav}`} data-ui>Kairos</span>
 
       <nav className={`${s.g} ${s.pill} ${s.dock}`} aria-label="Tools" data-ui>
         <button type="button" className={s.ib} title="Watch a site or topic (or drag onto the canvas)" aria-label="Watch a site or topic" draggable onDragStart={(e) => e.dataTransfer.setData("application/x-kairos-block", "source")} onClick={() => setTyping("monitor")}><I n="globe" /></button>

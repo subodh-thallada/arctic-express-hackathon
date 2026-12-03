@@ -1,0 +1,47 @@
+"use client";
+import { useEffect, useState } from "react";
+import { ArrowRight, Globe, LoaderCircle } from "lucide-react";
+import { hostOf } from "./scene";
+import s from "./canvas.module.css";
+
+// The one input of the product: a website. Large and alone on an empty canvas, then the first row of
+// the Company stack, where it stays editable (change it and the canvas rebuilds).
+export function SiteField({ url, big, busy, onSubmit }: { url?: string; big?: boolean; busy?: boolean; onSubmit: (url: string) => void }) {
+  const [v, setV] = useState(url ? hostOf(url) : "");
+  const [broken, setBroken] = useState(false);
+  useEffect(() => {
+    setV(url ? hostOf(url) : "");
+    setBroken(false);
+  }, [url]);
+  const host = hostOf(v);
+  const changed = v.trim() !== "" && (!url || host !== hostOf(url));
+  // A favicon only for a real host the field already holds; the sample's .example hosts have none.
+  const mark = url && !changed && !broken && !host.endsWith(".example") ? <img src={`https://${host}/favicon.ico`} alt="" onError={() => setBroken(true)} /> : <Globe className={s.i} />;
+  return (
+    <form
+      className={`${s.g} ${s.site}`}
+      data-big={big || undefined}
+      data-field
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (changed && !busy) onSubmit(v.trim());
+      }}
+    >
+      <span className={s.siteMark}>{mark}</span>
+      <input
+        aria-label="Company website"
+        value={v}
+        placeholder="yourcompany.com"
+        spellCheck={false}
+        autoFocus={big}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setV(url ? hostOf(url) : "")}
+      />
+      {(big || changed) && (
+        <button type="submit" className={s.go} disabled={!changed || busy} aria-label="Start" title="Kairos reads the site and builds the canvas">
+          {busy ? <LoaderCircle className={`${s.i} ${s.spin}`} /> : <ArrowRight className={s.i} />}
+        </button>
+      )}
+    </form>
+  );
+}
