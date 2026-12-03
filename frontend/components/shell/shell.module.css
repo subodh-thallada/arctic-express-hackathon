@@ -50,7 +50,40 @@
 .stage { position: relative; flex: 1; min-height: 0; }
 
 /* A place beside the canvas: it covers the canvas, which keeps running underneath. */
-.page { position: absolute; inset: 0; z-index: 40; overflow: auto; background: var(--window); color: var(--brand-ink); user-select: text; }
+.page { position: absolute; inset: 0; z-index: 40; overflow: auto; padding: 32px 40px 48px; background: var(--window); color: var(--brand-ink); user-select: text; }
+/* One system for every page: the title row, then blocks 10 px apart, as wide as the window lets them. */
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.stack > .pageHead { margin-bottom: 10px; }
+.count { margin-left: 10px; padding: 3px 9px; border-radius: 999px; background: var(--shell-fill); font-size: 12.5px; line-height: 16px; font-weight: 500; letter-spacing: 0; color: var(--shell-mute); vertical-align: 3px; }
+.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--shell-fill); }
+.tabs button { height: 28px; padding: 0 14px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--shell-mute); cursor: pointer; transition: transform 140ms var(--ease); }
+.tabs button[aria-selected="true"] { background: var(--paper); color: var(--brand-ink); box-shadow: var(--node-shadow); }
+.tabs button:active { transform: scale(0.97); }
+/* A block arrives once, each a beat after the one above it. */
+.mon, .block, .clip { animation: arrive 200ms var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
+@keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .mon, .block, .clip { animation: none; } }
+
+/* Monitors: one card a Monitor. */
+.mons { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.mon { display: flex; align-items: center; gap: 16px; padding: 16px 20px; border: 1px solid var(--node-line); border-radius: 14px; background: var(--paper); box-shadow: var(--node-shadow); }
+.monLogo { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--node-line); border-radius: 10px; background: var(--shell-fill); }
+.monMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.monMain b { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monLink { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-size: 12px; line-height: 16px; color: var(--shell-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monFrom { flex: 0 1 auto; max-width: 300px; padding: 4px 10px; border-radius: 8px; background: var(--shell-fill); font-size: 12px; line-height: 16px; color: var(--shell-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The trend's heat against the line a video is made over. */
+.heat { flex: none; position: relative; width: 80px; height: 4px; border-radius: 2px; background: var(--shell-track); }
+.heat i { position: absolute; inset: 0; border-radius: 2px; background: var(--accent); transform-origin: left; transition: transform 400ms var(--ease); }
+.heat u { position: absolute; top: -4px; width: 1.5px; height: 12px; border-radius: 1px; background: var(--brand-ink); }
+.monState { flex: none; width: 236px; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.monState small { font-size: 12px; line-height: 16px; color: var(--shell-mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.state { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--shell-fill); font-size: 12.5px; font-weight: 500; color: var(--shell-ink-2); font-variant-numeric: tabular-nums; }
+.state i { width: 6px; height: 6px; border-radius: 50%; background: var(--shell-faint); }
+.state[data-fired] { background: var(--accent); color: var(--paper); font-weight: 600; }
+.block { padding: 6px 20px 8px; border: 1px solid var(--node-line); border-radius: 14px; background: var(--paper); box-shadow: var(--node-shadow); }
+.block[data-waiting] > div { opacity: 0.6; }
+@media (max-width: 1100px) { .monFrom { display: none; } }
 /* A page's title, once: top left, with its context on the same line at the right. */
 .pageHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 16px; min-height: 48px; }
 .pageHead h1 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
@@ -59,7 +92,7 @@
 
 /* Subscription: white cards on the window's grey, flat, a hairline each. Class names avoid the ones
    styles/palette.css recolours (card, chip, value, selected, ...). */
-.sub { max-width: 1120px; padding: 16px 32px 48px; }
+.sub { max-width: 1280px; }
 .cur { display: flex; align-items: center; gap: 36px; margin-top: 20px; padding: 22px 26px; border: 1px solid var(--node-line); border-radius: 20px; background: var(--paper); box-shadow: var(--node-shadow); }
 .cur small, .acts h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--shell-faint); }
 .curMain { flex: 1; min-width: 0; }
