@@ -237,6 +237,14 @@
   --glass: var(--glass-fill);
   --solid: rgba(255, 255, 255, 0.82);
   --paper: #ffffff;
+  /* The shell: the white page, the side panel on it and the window's hairline (round6/subscription-4). */
+  --shell-fill: #f1f3f5;
+  --shell-line: #e4e7eb;
+  --shell-line-strong: #d5dae0;
+  --shell-track: #e7eaee;
+  --shell-ink-2: #3a4856;
+  --shell-mute: #6b7785;
+  --shell-faint: #8a95a1;
   --sep: var(--hairline);
   --hover: var(--soft-fill);
   --track: var(--hairline);

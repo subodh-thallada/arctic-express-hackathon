@@ -13,6 +13,10 @@ import { brief } from "@/lib/brief";
 import { hostOf, pickScene, sourceKind } from "./scene";
 import { dropAt, lay, STACKS, TOP, type Entry, type Laid, type Move, type StackId } from "./stacks";
 import { SiteField } from "./SiteField";
+import { Sidebar, SIDE, VIEWS, type ViewId } from "@/components/shell/Sidebar";
+import { SUBSCRIPTION } from "@/lib/plans";
+import shell from "@/components/shell/shell.module.css";
+import { Pages } from "@/components/shell/Pages";
 import { useNotch } from "./useNotch";
 import { useCanvasData, type CanvasData } from "./useCanvasData";
 import { useView } from "./useView";
@@ -281,6 +285,11 @@ export function Canvas() {
   const fromStart = params.get("build") === "1";
   const [step, setStep] = useState(params.get("step") === "1");
   const [replanning, setReplanning] = useState(false);
+  // The rail beside the canvas: which place is open, and whether the rail is. The canvas stays mounted under
+  // the other places, so a run keeps going.
+  const [place, setPlace] = useState<ViewId>("canvas");
+  const [sideOpen, setSideOpen] = useState(true);
+  const side = { "--side": `${sideOpen ? SIDE.open : SIDE.shut}px` } as CSSProperties;
   useEffect(() => {
     if (step) void api.setStepMode(true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -489,6 +498,15 @@ export function Canvas() {
       fitted.current = true;
     }
   }, [laid ? boundsKey : null, fontsReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The rail opening or shutting changes the room the canvas has: fit again, gliding.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !fitted.current || touched.current) return;
+    el.dataset.glide = "";
+    window.clearTimeout(glide.current);
+    glide.current = window.setTimeout(() => delete el.dataset.glide, 560);
+    fit(bounds, FIT_PAD);
+  }, [sideOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onResize = () => !touched.current && fit(bounds, FIT_PAD);
     window.addEventListener("resize", onResize);
@@ -605,7 +623,7 @@ export function Canvas() {
         </div>
       </div>
     );
-  if (!data || !scene || !laid) return <div className={s.root} aria-busy />;
+  if (!data || !scene || !laid) return <div className={s.root} style={side} aria-busy />;
 
   // Wiring, row to row, as in the mock: each row to what it came from; the firing path is drawn in black.
   const mid = (b: { y: number; h: number }) => b.y + b.h / 2;
@@ -727,7 +745,11 @@ export function Canvas() {
   })();
 
   return (
-    <div className={s.root}>
+    <div className={s.root} style={side}>
+      <Sidebar view={place} onView={setPlace} open={sideOpen} onToggle={() => setSideOpen((o) => !o)} workspace={data.company.name ? { name: data.company.name, domain: hostOf(data.company.url) } : undefined} />
+      <div className={shell.win}>
+      <header className={shell.winHead}><b>{VIEWS.find((v) => v.id === place)?.label}</b>{place === "subscription" && <span>{SUBSCRIPTION.billing}</span>}</header>
+      <div className={shell.stage}>
       <div
         ref={box}
         className={s.board}
@@ -905,17 +927,7 @@ export function Canvas() {
         </div>
       </div>
 
-      <div className={s.brand} data-ui>
-        <svg className={s.bolt} viewBox="16 18 88 84" aria-hidden>
-          <defs>
-            <linearGradient id="kairosBolt" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="var(--bolt-1)" /><stop offset="45%" stopColor="var(--bolt-2)" /><stop offset="78%" stopColor="var(--bolt-3)" /><stop offset="100%" stopColor="var(--bolt-4)" />
-            </linearGradient>
-          </defs>
-          <path d="M 80 26 L 24 60 L 51 60 L 43 94 L 96 60 L 69 60 Z" fill="url(#kairosBolt)" stroke="url(#kairosBolt)" strokeWidth={10} strokeLinejoin="round" strokeLinecap="round" />
-        </svg>
-        <span className={s.word2}>Kairos</span>
-      </div>
+      <Pages view={place} data={data} past={past} go={setPlace} />
 
       <nav className={`${glass.glass} ${s.bar} ${s.dock}`} aria-label="Tools" data-ui>
         <DockFace key="idle" asking={false} video={undefined} onDone={() => { setReplanning(false); reload(); }}>
@@ -963,6 +975,8 @@ export function Canvas() {
 
       {toast && <div className={`${s.g} ${s.pill} ${s.toast}`} role="status"><Check className={s.i} />{toast}</div>}
       <span hidden>{String(setView === null)}</span>
+      </div>
+      </div>
     </div>
   );
 }

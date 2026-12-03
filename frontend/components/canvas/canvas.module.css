@@ -6,7 +6,8 @@
   overflow: hidden;
   font-family: Figtree, -apple-system, "Helvetica Neue", sans-serif;
   color: var(--ink);
-  background: var(--field-grain), var(--field-bg);
+  /* The page is white; the field is the window's (components/shell). */
+  background: var(--paper);
   user-select: none;
 }
 .board { position: absolute; inset: 0; touch-action: none; cursor: default; }
@@ -24,13 +25,13 @@
 
 /* corners */
 .nav { position: absolute; left: 32px; top: 32px; height: 48px; padding: 0 24px; display: flex; align-items: center; font-size: 20px; font-weight: 500; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; z-index: 20; }
-.dock { left: 50%; transform: translateX(-50%); bottom: 32px; }
-.zoom { right: 40px; bottom: 32px; }
+.dock { left: 50%; transform: translateX(-50%); bottom: 24px; }
+.zoom { right: 24px; bottom: 24px; }
 /* "How often should Kairos post?": a small glass card that pops up above the dock right after the website
    is entered. One row per channel: mark, full name, a stepper for posts per week, and a switch. Off dims
    the row and takes its stepper away. It grows from the dock's side, so its origin is its bottom edge. */
 .root .askCard { position: absolute; }
-.askCard { --glass-fill: var(--bar-fill); --glass-rim: var(--bar-rim); --glass-shadow: var(--bar-shadow); --glass-blur: var(--bar-blur); left: 50%; bottom: 92px; width: 348px; margin-left: -174px; padding: 16px 16px 14px; border-radius: 20px; display: flex; flex-direction: column; gap: 4px; z-index: 30; color: var(--ink); transform-origin: 50% 100%; transition: opacity 180ms var(--ease), scale 180ms var(--ease); }
+.askCard { --glass-fill: var(--bar-fill); --glass-rim: var(--bar-rim); --glass-shadow: var(--bar-shadow); --glass-blur: var(--bar-blur); left: 50%; bottom: 84px; width: 348px; margin-left: -174px; padding: 16px 16px 14px; border-radius: 20px; display: flex; flex-direction: column; gap: 4px; z-index: 30; color: var(--ink); transform-origin: 50% 100%; transition: opacity 180ms var(--ease), scale 180ms var(--ease); }
 .askTitle { padding-bottom: 8px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .askRow { display: flex; align-items: center; gap: 10px; height: 44px; }
 .askRow > img, .askRow > svg { width: 20px; height: 20px; flex: none; transition: opacity 160ms var(--ease); }
@@ -330,10 +331,7 @@
 .tm { font-family: var(--font-mono); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 .pb { flex: 1; justify-content: center; padding: 0; }
 /* Pinned inside the window, clear of its edge at any size or zoom */
-.brand { position: fixed; left: max(28px, env(safe-area-inset-left)); top: max(24px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 8px; z-index: 20; }
 /* The logo: the team's bolt mark and the name in Figtree Bold beside it */
-.bolt { flex: none; width: 21px; height: 20px; overflow: visible; }
-.word2 { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.01em; color: var(--brand-ink); white-space: nowrap; }
 .div { width: 1px; height: 18px; background: var(--line-strong); }
 .now { font-size: 14px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .pulse::after, .shim::after { animation: none; } }
@@ -440,7 +438,8 @@
 .chip2[data-on] { opacity: 1; }
 .cad { border: 0; background: none; font: inherit; font-size: 11px; cursor: pointer; padding: 0 4px; }
 .cover { position: absolute; inset: 0; border: 0; background: transparent; cursor: pointer; z-index: 2; }
-.sim { position: fixed; right: 24px; top: 24px; z-index: 30; opacity: 0.35; }
+/* In the window's head row, above the stage. */
+.sim { position: absolute; right: 14px; top: -39px; z-index: 30; opacity: 0.35; }
 .sim:hover, .sim:focus-within { opacity: 1; }
 .simMenu { position: absolute; right: 0; top: 40px; min-width: 200px; }
 .connected { width: 12px; height: 12px; flex: none; }

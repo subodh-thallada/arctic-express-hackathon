@@ -1,0 +1,58 @@
+/* The side panel and the places in the window, after the team's mock (round6/subscription-4): a white page,
+   a panel with no surface of its own, and one inset window. Flat: hairlines, no shadows. Every colour is a
+   token in styles/theme.css. The panel snaps open and shut; what glides is the canvas in the window. */
+.side { position: absolute; left: 0; top: 0; bottom: 0; width: 244px; z-index: 50; display: flex; flex-direction: column; padding: 28px 14px 14px 16px; color: var(--brand-ink); font-family: Figtree, -apple-system, "Helvetica Neue", sans-serif; }
+.side[data-shut] { width: 64px; padding: 20px 10px 14px; }
+
+.head { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 2px 0 8px; }
+.side[data-shut] .head { justify-content: center; padding: 0; height: 44px; }
+.bolt { flex: none; width: 24px; height: 23px; overflow: visible; }
+.word { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.01em; color: var(--brand-ink); white-space: nowrap; }
+.toggle { margin-left: auto; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 9px; background: none; color: var(--shell-mute); cursor: pointer; transition: transform 140ms var(--ease), background 140ms var(--ease); }
+.side[data-shut] .toggle { margin: 0; width: 44px; height: 44px; }
+.toggle > svg:not(.bolt) { width: 17px; height: 17px; stroke-width: 1.8; }
+.toggle:active { transform: scale(0.97); }
+
+.items { display: flex; flex-direction: column; gap: 2px; margin: 14px 0 0; padding: 0; list-style: none; }
+.item { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--shell-ink-2); font: inherit; font-size: 14.5px; font-weight: 500; text-align: left; cursor: pointer; transition: transform 140ms var(--ease), background 140ms var(--ease), color 140ms var(--ease); }
+.side[data-shut] .item { justify-content: center; padding: 0; }
+.item svg { flex: none; width: 17px; height: 17px; stroke-width: 1.8; }
+.item[aria-current] { background: var(--shell-fill); color: var(--brand-ink); font-weight: 600; }
+.item:active { transform: scale(0.97); }
+.foot { margin-top: auto; gap: 0; }
+.item[data-inert] { height: 31px; color: var(--shell-mute); font-size: 13.5px; font-weight: 400; cursor: default; }
+.item[data-inert]:active { transform: none; }
+
+.plan { display: block; margin-top: 10px; padding: 14px; border: 1px solid var(--shell-line); border-radius: 14px; background: var(--shell-fill); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: transform 160ms var(--ease), border-color 160ms var(--ease); }
+.plan:active { transform: scale(0.98); }
+.plan small { display: block; font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--shell-faint); }
+.plan b { display: block; margin: 4px 0 10px; font-size: 16px; font-weight: 700; }
+.meter { display: block; height: 5px; border-radius: 9px; overflow: hidden; background: var(--shell-track); }
+.meter i { display: block; height: 100%; border-radius: 9px; background: var(--brand-ink); transform-origin: 0 50%; }
+.planUse { display: block; margin-top: 7px; font-size: 12px; color: var(--shell-mute); }
+
+.acct { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 12px 8px 0; border-top: 1px solid var(--shell-line); }
+.side[data-shut] .acct { justify-content: center; padding: 12px 0 0; }
+.avatar { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--brand-ink); color: var(--paper); font-size: 13px; font-weight: 700; }
+.who { flex: 1; display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.who b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who small { font-size: 12px; color: var(--shell-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.more { flex: none; width: 17px; height: 17px; color: var(--shell-faint); }
+
+@media (hover: hover) and (pointer: fine) {
+  .item:not([aria-current]):not([data-inert]):hover, .toggle:hover { background: var(--shell-fill); }
+  .item[data-inert]:hover { color: var(--shell-ink-2); }
+  .plan:hover { border-color: var(--shell-line-strong); }
+}
+
+/* The one window: everything a place shows is inside it, the canvas with its dock and zoom too. Not named
+   "frame": styles/palette.css gives any class of that name white ink. */
+.win { position: absolute; inset: 12px 12px 12px var(--side, 0px); display: flex; flex-direction: column; border: 1px solid var(--shell-line); border-radius: 20px; overflow: hidden; background: var(--field-grain), var(--field-bg); }
+.winHead { flex: none; display: flex; align-items: center; justify-content: space-between; height: 46px; padding: 0 26px; color: var(--brand-ink); font-size: 16px; font-weight: 600; }
+.winHead span { font-size: 13px; font-weight: 500; color: var(--shell-mute); }
+.stage { position: relative; flex: 1; min-height: 0; }
+
+/* A place beside the canvas: it covers the canvas, which keeps running underneath. */
+.page { position: absolute; inset: 0; z-index: 40; overflow: auto; padding: 14px 44px 44px; background: var(--shell-fill); color: var(--brand-ink); user-select: text; }
+.pageHead h1 { margin: 0; font-size: 30px; line-height: 36px; font-weight: 700; letter-spacing: -0.01em; }
+.pageHead p { margin: 6px 0 0; font-size: 15px; color: var(--shell-mute); }
