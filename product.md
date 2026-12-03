@@ -118,6 +118,7 @@ Today: accept, reject and edit signals. Reading how posts performed is LATER.
 
 - A subscription plan that grants credits each month, plus top-ups. Plan sizes and prices: OPEN.
 - Watching and proposing are free. A yes spends credits. A no spends nothing.
+- **When the video is made** is a switch, because either way is fine: by default the proposal shows the post and a still preview and the video is rendered on Accept (cheapest); "make the video first" renders it before you decide (the fuller card, and we carry the cost of a reject).
 - In Autopilot, the yes is the standing rule the owner wrote, and the daily budget is the most a day can cost.
 
 ## How Keenable and CREEM carry it
@@ -195,6 +196,5 @@ Against the five criteria (20 each), an honest guess is the low 60s out of 100: 
 ## Open questions
 
 1. **Plan sizes and prices**, the price of a yes for a post and for a video, and whether unused credits carry over.
-2. **Is the video made before Accept** (better card, we pay for rejects) **or after** (cheaper, a short wait).
-3. **Which channels post for real today** (recommendation: LinkedIn and X from the team's own accounts).
-4. **Which CREEM extras are tried** beyond the core (recommendation: licence key first, then affiliates).
+2. **Which channels post for real today** (recommendation: LinkedIn and X from the team's own accounts).
+3. **Which CREEM extras are tried** beyond the core (recommendation: licence key first, then affiliates).
