@@ -6,7 +6,7 @@ import { useState, type CSSProperties } from "react";
 import s from "@/components/canvas/canvas.module.css";
 import { monitorLine, SourceMark, TrendRows } from "@/components/canvas/Canvas";
 import type { CanvasData } from "@/components/canvas/useCanvasData";
-import { monitorStatus } from "@/components/shell/monitorCard";
+import { fromLabel, monitorStatus } from "@/components/shell/monitorCard";
 import shell from "@/components/shell/shell.module.css";
 import { THRESHOLD } from "@/lib/api";
 import { plainTarget, previewWatches, READY, sourceRow } from "./monitors";
@@ -42,7 +42,7 @@ export function MonitorsPage({ data }: { data: CanvasData | null }) {
                   <b>{w.label}</b>
                   <span className={shell.monLink}>{plainTarget(w)}</span>
                 </div>
-                {from && <span className={shell.monFrom} title={`Started from what Kairos learned: ${from}`}>from: {from}</span>}
+                {from && <span className={shell.monFrom} title={`Started from what Kairos learned: ${from}`}>from: {fromLabel(from)}</span>}
                 {w.heat !== undefined && (
                   <span className={shell.heat} title={`Heat ${Math.round(w.heat)} of 100; a video is made over ${THRESHOLD.propose}`}>
                     <i style={{ transform: `scaleX(${Math.min(100, Math.max(0, w.heat)) / 100})` }} />

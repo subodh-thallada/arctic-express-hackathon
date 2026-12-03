@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { monitorStatus } from "./monitorCard";
+import { fromLabel, monitorStatus } from "./monitorCard";
 
 describe("a Monitor card's status", () => {
   it("says ready before a run, with nothing checked yet", () => {
@@ -14,4 +14,11 @@ describe("a Monitor card's status", () => {
   it("says starting before the first check", () => {
     expect(monitorStatus({ line: "starting", fired: false }, false)).toEqual({ pill: "Starting", fired: false, under: "every 15 min" });
   });
+});
+
+describe("where a Monitor came from", () => {
+  it("names the Intelligence row by its label alone", () => {
+    expect(fromLabel("Talked about now: Google search API shutdown")).toBe("Talked about now");
+  });
+  it("keeps a row that has no label as it is", () => expect(fromLabel("Developers with site search")).toBe("Developers with site search"));
 });

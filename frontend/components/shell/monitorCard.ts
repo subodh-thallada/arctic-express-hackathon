@@ -11,3 +11,6 @@ export function monitorStatus({ line, fired }: { line: string; fired: boolean },
   if (head.startsWith("last check")) return { pill: "Watching", fired: false, under: `${EVERY} · ${head}` };
   return { pill: "Starting", fired: false, under: EVERY };
 }
+
+/** The Intelligence row a Monitor was started from, by its label: "Talked about now: …" is "Talked about now". */
+export const fromLabel = (row: string) => row.split(": ")[0];
