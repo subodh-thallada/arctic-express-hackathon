@@ -49,7 +49,7 @@ Written 2026-12-03, about 14:25 EET. This is the current agreement for the front
 
 ## Points grilled, with the recommendation for each
 
-These are recommendations until the team confirms them.
+The team confirmed these recommendations on 2026-12-03.
 
 1. **Monitoring LinkedIn is not possible.** Keenable cannot read LinkedIn, or in-app Instagram and TikTok trend counts. Source cards show what it really reads: competitor changelogs and blogs, news, Reddit, Hacker News, YouTube and public trend pages. LinkedIn, X and Reels appear only as places to post.
 2. **"Post it straight" against "pay only for a yes".** One switch on the canvas: Review or Autopilot. The demo runs in Review, so the Approve moment and the credit move are seen, then flips to Autopilot once.
@@ -57,6 +57,11 @@ These are recommendations until the team confirms them.
 4. **What "posted" looks like.** A preview card on the canvas with the channel and a link. It is real only if one channel works in the backend; otherwise it is marked as sample.
 5. **How much company intelligence is shown.** The card shows the name and three chips. Small dots appear inside the card for each page read. Clicking the card shows the full detail.
 6. **What a dropped file changes.** The file becomes a small card connected to the company, and one new chip appears on the company card. It is marked "considered next run".
+
+## Video generation and the notch
+
+- While a video is being made, the canvas shows only that generation is going on. When it is ready, the video pops into the canvas on its card.
+- The notch is a notification only, in the style of many-minions: it says a video is ready and lets the user approve or open it. The canvas stays the place where the work is seen. The notch comes after the canvas works.
 
 ## Earlier points, same status
 
