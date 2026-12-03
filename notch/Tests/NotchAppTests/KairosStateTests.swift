@@ -3,61 +3,74 @@ import XCTest
 @testable import NotchApp
 
 final class KairosStateTests: XCTestCase {
-    func testDecodesEveryPhase() {
-        for phase in KairosPhase.allCases {
-            let body = #"{"phase":"\#(phase.rawValue)"}"#
-            XCTAssertEqual(KairosState.decode(Data(body.utf8))?.phase, phase)
-        }
-    }
-
-    func testOlderStateFieldStillReads() {
-        for legacy in ["watching", "generating", "ready", "posted"] {
-            XCTAssertEqual(KairosState.decode(Data(#"{"state":"\#(legacy)"}"#.utf8))?.phase.rawValue, legacy)
-        }
-        let both = #"{"state":"watching","phase":"decision"}"#
-        XCTAssertEqual(KairosState.decode(Data(both.utf8))?.phase, .decision, "phase wins over state")
-    }
-
-    func testReadsEveryField() {
+    func testReadsTheContract() {
         let body = #"""
-            {"phase":"ready","sentence":" Polar shipped. ","detail":"angle","title":"T","videoId":"v9",
-             "channels":["LinkedIn","","TikTok"],"source":"creem.io/pricing","monitors":3,
-             "reason":{"event":"Polar shipped usage billing","score":86,"angle":"For solo founders"},
-             "progress":{"done":2,"total":3},"thumbnailUrl":"http://localhost:3100/t.jpg"}
+            {"phase":"posted","headline":" Live on LinkedIn ","subline":"YouTube uploading",
+             "company":{"name":"Creem","domain":"creem.io","logoUrl":"http://localhost:3100/l/creem.png"},
+             "sources":[{"name":"polar.sh","logoUrl":"http://localhost:3100/l/polar.png"},{"name":"","logoUrl":null}],
+             "counter":"12 pages · 3 findings",
+             "reason":{"event":"Polar shipped usage billing","score":86,"threshold":80,"angle":"For solo founders"},
+             "video":{"id":"v9","thumbUrl":"http://localhost:3100/t.jpg","durationSec":18},
+             "channels":[{"name":"LinkedIn","state":"posted"},{"name":"YouTube","state":"pending"}],
+             "mode":"autopilot","seq":123}
             """#
-        XCTAssertEqual(
-            KairosState.decode(Data(body.utf8)),
-            KairosState(
-                phase: .ready,
-                sentence: "Polar shipped.",
-                detail: "angle",
-                title: "T",
-                videoId: "v9",
-                channels: ["LinkedIn", "TikTok"],
-                source: "creem.io/pricing",
-                monitors: 3,
-                reason: KairosReason(event: "Polar shipped usage billing", score: 86, angle: "For solo founders"),
-                progress: KairosProgress(done: 2, total: 3),
-                thumbnailURL: URL(string: "http://localhost:3100/t.jpg")
-            )
-        )
+        let state = KairosState.decode(Data(body.utf8))
+        XCTAssertEqual(state?.phase, .posted)
+        XCTAssertEqual(state?.headline, "Live on LinkedIn")
+        XCTAssertEqual(state?.stepLine, "YouTube uploading")
+        XCTAssertEqual(state?.company, "creem.io")
+        XCTAssertEqual(state?.logoURL(for: "creem.io"), URL(string: "http://localhost:3100/l/creem.png"))
+        XCTAssertEqual(state?.logoURL(for: "Creem"), URL(string: "http://localhost:3100/l/creem.png"))
+        XCTAssertEqual(state?.jobs.map(\.name), ["polar.sh"])
+        XCTAssertEqual(state?.counterText, "12 pages · 3 findings")
+        XCTAssertEqual(state?.reason, KairosReason(event: "Polar shipped usage billing", score: 86, angle: "For solo founders", passes: true, needs: 80))
+        XCTAssertEqual(state?.videoId, "v9")
+        XCTAssertEqual(state?.thumbnailURL, URL(string: "http://localhost:3100/t.jpg"))
+        XCTAssertEqual(state?.duration, 18)
+        XCTAssertEqual(state?.channels, ["LinkedIn", "YouTube"])
+        XCTAssertEqual(state?.postedTo, ["LinkedIn"])
+        XCTAssertEqual(state?.mode, .autopilot)
+        XCTAssertEqual(state?.seq, 123)
     }
 
-    func testOneChannelFieldIsAListOfOne() {
-        let body = #"{"phase":"posted","channel":"LinkedIn"}"#
-        XCTAssertEqual(KairosState.decode(Data(body.utf8))?.channels, ["LinkedIn"])
+    func testAnEventUnderTheThresholdIsNotShown() {
+        let body = #"{"phase":"decision","mode":"review","reason":{"event":"Paddle changed its docs","score":31,"threshold":80}}"#
+        let state = KairosState.decode(Data(body.utf8))
+        XCTAssertEqual(state?.reason?.passes, false)
+        let shown = state?.shown(dismissed: nil)
+        XCTAssertEqual(shown?.phase, .watching, "below the bar the notch stays in calm watching")
+        XCTAssertEqual(shown?.headline, "All quiet")
+        XCTAssertNil(shown?.reason)
+    }
+
+    func testIdleAndAskContextSpeak() {
+        XCTAssertEqual(KairosState.decode(Data(#"{"phase":"idle"}"#.utf8))?.headline, "Paste your website")
+        XCTAssertEqual(KairosState.decode(Data(#"{"phase":"ask_context"}"#.utf8))?.headline, "Any file to add?")
+        XCTAssertEqual(TimelineStop.allCases.map(KairosState(phase: .idle).status(of:)), Array(repeating: .upcoming, count: 6))
     }
 
     func testEmptyAndMissingFieldsAreNil() {
-        let body = #"{"phase":"watching","title":"","channel":null,"monitors":0,"reason":{"score":3},"progress":{"done":0,"total":0}}"#
+        let body = #"{"phase":"watching","headline":"","company":{"name":""},"video":{"durationSec":0},"reason":{"score":3}}"#
         XCTAssertEqual(KairosState.decode(Data(body.utf8)), .watching)
+    }
+
+    func testDecodesEveryPhase() {
+        for phase in KairosPhase.allCases {
+            XCTAssertEqual(KairosState.decode(Data(#"{"phase":"\#(phase.rawValue)"}"#.utf8))?.phase, phase)
+        }
+    }
+
+    func testDroppedTextFileIsSentAsText() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "kairos-note-\(UUID().uuidString).txt")
+        try Data("Our pricing is per seat.".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertEqual(KairosFeed.text(of: file), "Our pricing is per seat.")
     }
 
     func testUnknownPhaseOrOtherShapeIsNoAnswer() {
         XCTAssertNil(KairosState.decode(Data(#"{"phase":"exploding"}"#.utf8)))
-        XCTAssertNil(KairosState.decode(Data(#"{"state":"research"}"#.utf8)), "state keeps its older four values")
+        XCTAssertNil(KairosState.decode(Data(#"{"state":"watching"}"#.utf8)), "phase is required")
         XCTAssertNil(KairosState.decode(Data("<html>404</html>".utf8)))
-        XCTAssertNil(KairosState.decode(Data(#"{"title":"no phase"}"#.utf8)))
     }
 
     func testHeadlinesSpeakInNews() {
@@ -69,11 +82,9 @@ final class KairosStateTests: XCTestCase {
         )
         XCTAssertEqual(KairosState(phase: .monitors, competitors: ["Polar", "Paddle", "Stripe"], topics: 3).headline, "Now watching Polar, Paddle and 3 topics")
         XCTAssertEqual(KairosState(phase: .watching, monitors: 5).headline, "All quiet")
-        let passing = KairosState(phase: .decision, reason: KairosReason(event: "Polar shipped usage billing", score: 86, signals: 4))
-        XCTAssertEqual(passing.headline, "Polar shipped usage billing. It is getting traction.")
-        XCTAssertEqual(passing.stepLine, "4 sources picking it up · starting a video")
-        let below = KairosState(phase: .decision, reason: KairosReason(event: "Paddle changed its docs.", score: 31, passes: false))
-        XCTAssertEqual(below.headline, "Paddle changed its docs. Not worth a video.")
+        let passing = KairosState(phase: .decision, reason: KairosReason(event: "Polar shipped usage billing", score: 87, needs: 80))
+        XCTAssertEqual(passing.headline, "Polar shipped usage billing. This might blow up.")
+        XCTAssertEqual(passing.stepLine, "Confidence 87% · needs 80")
         let trend = KairosState(phase: .generating, reason: KairosReason(event: "AI pricing in credits", kind: .trend))
         XCTAssertEqual(trend.headline, "“AI pricing in credits” is going off")
         XCTAssertEqual(trend.stepLine, "Generating with Higgsfield")
@@ -83,17 +94,6 @@ final class KairosStateTests: XCTestCase {
         XCTAssertEqual(posting.headline, "Live on LinkedIn and X")
         XCTAssertEqual(posting.stepLine, "YouTube uploading")
         XCTAssertEqual(posting.caption, "2 of 3")
-    }
-
-    func testEveryDemoHeadlineIsAtMostEightWords() {
-        var loop = DemoLoop(now: 0)
-        var now: TimeInterval = 0
-        for _ in 0..<(2 * DemoLoop.frames.count) {
-            let words = loop.state.headline.split(separator: " ").count
-            XCTAssertLessThanOrEqual(words, 8, loop.state.headline)
-            now += loop.frame.seconds
-            loop.tick(now: now)
-        }
     }
 
     func testWorkerAndTileMarks() {
@@ -147,65 +147,196 @@ final class KairosStateTests: XCTestCase {
         XCTAssertEqual(KairosGlyph.channel("Mastodon"), "paperplane.fill")
     }
 
-    func testDemoLoopPlaysTheWholeFlowInAboutThirtySeconds() {
-        XCTAssertEqual(DemoLoop.roundSeconds, 32, accuracy: 3)
-        var loop = DemoLoop(now: 0)
-        var now: TimeInterval = 0
-        var seen: [KairosPhase] = [loop.state.phase]
-        XCTAssertEqual(loop.state.stepLine, "Reading creem.io/pricing")
-        while loop.round == 0 {
-            now += loop.frame.seconds
-            loop.tick(now: now)
-            if loop.round == 0, seen.last != loop.state.phase { seen.append(loop.state.phase) }
+    // MARK: The built-in demo, presenter in control
+
+    /// Ticks the loop on by `seconds`, in small steps, and returns the new time.
+    private func run(_ loop: inout DemoLoop, from now: TimeInterval, for seconds: TimeInterval) -> TimeInterval {
+        var t = now
+        while t < now + seconds {
+            t += 0.1
+            loop.tick(now: t)
         }
-        XCTAssertEqual(
-            seen,
-            [.research, .monitors, .watching, .decision, .watching, .decision, .generating, .ready, .posted],
-            "an event below the bar first, then one that makes it"
-        )
-        XCTAssertEqual(loop.state.phase, .research, "and round again")
+        return t
     }
 
-    func testDemoDecisionCarriesItsReason() {
+    func testDemoWaitsAtEveryPresenterStop() {
         var loop = DemoLoop(now: 0)
-        var now: TimeInterval = 0
-        while loop.state.phase != .decision {
-            now += loop.frame.seconds
-            loop.tick(now: now)
-        }
-        XCTAssertEqual(loop.state.headline, "Paddle changed its docs. Not worth a video.")
-        repeat {
-            now += loop.frame.seconds
-            loop.tick(now: now)
-        } while loop.state.phase != .decision
-        XCTAssertEqual(loop.state.headline, "Polar shipped usage billing. It is getting traction.")
-        XCTAssertEqual(loop.state.reason?.score, 86)
+        var now = run(&loop, from: 0, for: 100)
+        XCTAssertEqual(loop.state.phase, .idle, "idle waits for a website")
+        XCTAssertEqual(loop.state.headline, "Paste your website")
+        loop.start(now: now)
+        XCTAssertEqual(loop.state.phase, .askChannels, "where to post is asked right after the website")
+        XCTAssertEqual(loop.state.headline, "Where, and how often?")
+        now = run(&loop, from: now, for: 100)
+        XCTAssertEqual(loop.state.phase, .askChannels, "it waits for Done")
+        loop.pick([(name: "LinkedIn", perWeek: 3), (name: "X", perWeek: 5)], now: now)
+        XCTAssertEqual(loop.state.phase, .research)
+        XCTAssertEqual(loop.state.source, "x.com/polar_sh", "research ran meanwhile and goes on from where it is")
+        loop.restart(now: now)
+        loop.start(now: now)
+        loop.pick([(name: "LinkedIn", perWeek: 3), (name: "X", perWeek: 5)], now: now)
+        XCTAssertEqual(loop.state.source, "creem.io/pricing")
+        now = run(&loop, from: now, for: 11.9)
+        XCTAssertEqual(loop.state.phase, .research, "research runs longest, about twelve seconds")
+        now = run(&loop, from: now, for: 0.5)
+        XCTAssertEqual(loop.state.phase, .askContext)
+        now = run(&loop, from: now, for: 100)
+        XCTAssertEqual(loop.state.phase, .askContext, "the question waits for a drop or Skip")
+        loop.proceed(now: now)
+        XCTAssertEqual(loop.state.phase, .monitors)
+        now = run(&loop, from: now, for: 3.2)
+        XCTAssertEqual(loop.state.phase, .watching)
+        now = run(&loop, from: now, for: 1000)
+        XCTAssertEqual(loop.state.phase, .watching, "watching stays calm until something happens")
+        XCTAssertEqual(loop.state.headline, "All quiet")
+        XCTAssertTrue(loop.state.stepLine.hasPrefix("Last check "))
+        loop.event(now: now)
+        XCTAssertEqual(loop.state.phase, .decision)
+        XCTAssertEqual(loop.state.headline, "Polar shipped usage billing. This might blow up.")
+        XCTAssertEqual(loop.state.stepLine, "Confidence 87% · needs 80")
+        XCTAssertEqual(loop.state.reason?.why.count, 3)
+        now = run(&loop, from: now, for: 100)
+        XCTAssertEqual(loop.state.phase, .decision, "nothing is made until Make a video is clicked")
+        loop.make(now: now)
+        XCTAssertEqual(loop.state.phase, .generating)
+        now = run(&loop, from: now, for: 5)
+        XCTAssertEqual(loop.state.phase, .ready)
+        now = run(&loop, from: now, for: 100)
+        XCTAssertEqual(loop.state.phase, .ready, "a ready video waits for Approve or Reject")
+        loop.approve(now: now)
+        XCTAssertEqual(loop.state.phase, .posted)
+        XCTAssertEqual(loop.state.channels, ["LinkedIn", "X"], "posting goes to the picked channels")
+        now = run(&loop, from: now, for: 6.2)
+        XCTAssertEqual(loop.state.phase, .watching, "posted goes back to watching")
+        XCTAssertEqual(loop.round, 1)
+        XCTAssertTrue(loop.state.demo)
     }
 
-    func testDemoApproveAndRejectActOnlyOnAReadyVideo() {
+    func testCadenceLeavesOutAChannelThatUsedItsWeek() {
+        var loop = DemoLoop(now: 0)
+        loop.start(now: 0)
+        loop.pick([(name: "LinkedIn", perWeek: 3), (name: "Instagram", perWeek: 1)], now: 0)
+        while loop.state.phase != .watching { loop.next(now: 0) }
+        loop.event(now: 0)
+        XCTAssertEqual(loop.state.goesTo, ["LinkedIn", "Instagram"])
+        while loop.state.phase != .watching { loop.next(now: 0) }
+        XCTAssertEqual(loop.state.usedThisWeek, ["LinkedIn": 1, "Instagram": 1])
+        loop.event(now: 0)
+        XCTAssertEqual(loop.state.goesTo, ["LinkedIn"], "Instagram's one post this week is used")
+        XCTAssertEqual(loop.state.nextWeek, ["Instagram"])
+        XCTAssertEqual(loop.state.caption, "Instagram next week")
+        while loop.state.phase != .posted { loop.next(now: 0) }
+        XCTAssertEqual(loop.state.channels, ["LinkedIn"], "and it is left out of that post")
+    }
+
+    func testReadsCadenceFromTheContract() {
+        let body = #"{"phase":"decision","reason":{"event":"E","score":87,"threshold":80},"channels":[{"name":"LinkedIn","picked":true,"perWeek":3,"usedThisWeek":1},{"name":"Instagram","picked":true,"perWeek":1,"usedThisWeek":1},{"name":"X","picked":false}]}"#
+        let state = KairosState.decode(Data(body.utf8))
+        XCTAssertEqual(state?.picked, ["LinkedIn", "Instagram"])
+        XCTAssertEqual(state?.goesTo, ["LinkedIn"])
+        XCTAssertEqual(state?.nextWeek, ["Instagram"])
+    }
+
+    func testNextWalksEveryStopAndRestartGoesBackToIdle() {
+        var loop = DemoLoop(now: 0)
+        var seen: [KairosPhase] = []
+        for _ in 0..<30 {
+            if seen.last != loop.state.phase { seen.append(loop.state.phase) }
+            if loop.state.phase == .posted, seen.count > 8 { break }
+            loop.next(now: 0)
+        }
+        XCTAssertEqual(seen, [.idle, .askChannels, .research, .askContext, .monitors, .watching, .decision, .generating, .ready, .posted])
+        loop.restart(now: 0)
+        XCTAssertEqual(loop.state.phase, .idle)
+    }
+
+    func testSkipOnADecisionGoesBackToWatching() {
+        var loop = DemoLoop(now: 0)
+        while loop.state.phase != .watching { loop.next(now: 0) }
+        loop.event(now: 0)
+        XCTAssertNotNil(loop.state.reason?.id)
+        loop.skipEvent(now: 0)
+        XCTAssertEqual(loop.state.phase, .watching)
+        loop.make(now: 0)
+        XCTAssertEqual(loop.state.phase, .watching, "Make a video acts only on a decision")
+    }
+
+    func testDemoRejectGoesBackToWatching() {
         var loop = DemoLoop(now: 0)
         loop.reject(now: 0)
         loop.approve(now: 0)
-        XCTAssertEqual(loop.index, 0)
-        var now: TimeInterval = 0
-        while loop.state.phase != .ready {
-            now += loop.frame.seconds
-            loop.tick(now: now)
-        }
-        var approved = loop
-        approved.approve(now: now)
-        XCTAssertEqual(approved.state.phase, .posted)
-        loop.reject(now: now)
+        XCTAssertEqual(loop.state.phase, .idle, "approve and reject act only on a ready video")
+        while loop.state.phase != .ready { loop.next(now: 0) }
+        loop.reject(now: 0)
         XCTAssertEqual(loop.state.phase, .watching, "one video at a time: a rejected one goes back to watching")
-        XCTAssertEqual(loop.round, 1)
     }
 
-    func testContextUploadIsMultipartWithAFileField() {
-        let body = ContextUpload.body(fileName: "brief.pdf", mimeType: "application/pdf", data: Data("PDF".utf8), boundary: "B")
-        let text = String(decoding: body, as: UTF8.self)
-        XCTAssertEqual(
-            text,
-            "--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"brief.pdf\"\r\nContent-Type: application/pdf\r\n\r\nPDF\r\n--B--\r\n"
-        )
+    func testEveryDemoHeadlineIsAtMostEightWords() {
+        for script in [DemoScript.creem, .keenable] {
+            var loop = DemoLoop(now: 0, script: script)
+            for _ in 0..<loop.frames.count {
+                XCTAssertLessThanOrEqual(loop.state.headline.split(separator: " ").count, 8, loop.state.headline)
+                if loop.state.phase != .idle { XCTAssertEqual(loop.state.company, script.company) }
+                loop.next(now: 0)
+            }
+        }
+    }
+
+    func testDemoCompanyComesFromTheLaunch() {
+        XCTAssertEqual(DemoScript.named(nil).company, "creem.io")
+        XCTAssertEqual(DemoScript.named("KEENABLE").company, "keenable.ai")
+        XCTAssertEqual(DemoScript.named("other").company, "creem.io")
+    }
+
+    func testReadsTheDemoFlagAndReasons() {
+        let body = #"{"phase":"decision","demo":true,"reason":{"id":"e7","event":"E","score":87,"threshold":80,"reasons":["a","","b","c"]}}"#
+        let state = KairosState.decode(Data(body.utf8))
+        XCTAssertEqual(state?.demo, true)
+        XCTAssertEqual(state?.reason?.id, "e7")
+        XCTAssertEqual(state?.reason?.why, ["a", "b", "c"])
+    }
+
+    func testYoloAsksNothingAndSpeaksUpOnlyWhenPosted() {
+        var loop = DemoLoop(now: 0)
+        loop.setMode(.autopilot)
+        while loop.state.phase != .watching { loop.next(now: 0) }
+        XCTAssertTrue(loop.state.quiet)
+        loop.event(now: 0)
+        XCTAssertTrue(loop.state.quiet, "found something is not shown in Yolo")
+        var now = run(&loop, from: 0, for: 2.2)
+        XCTAssertEqual(loop.state.phase, .generating, "Yolo makes the video without a click")
+        now = run(&loop, from: now, for: 5)
+        XCTAssertEqual(loop.state.phase, .ready)
+        now = run(&loop, from: now, for: 2.2)
+        XCTAssertEqual(loop.state.phase, .posted, "and posts it without a click")
+        XCTAssertFalse(loop.state.quiet)
+        XCTAssertEqual(loop.state.headline, "Posted: Polar shipped usage billing")
+        now = run(&loop, from: now, for: 1.6)
+        XCTAssertEqual(loop.state.stepLine, "Live on LinkedIn, X, Instagram and YouTube · 0:18 · score 87")
+        loop.takeDown(now: now)
+        XCTAssertEqual(loop.state.phase, .watching)
+    }
+
+    func testReviewNeverMovesPastAButton() {
+        var loop = DemoLoop(now: 0)
+        var now: TimeInterval = 0
+        for _ in 0..<40 {
+            if [.idle, .askChannels, .askContext, .watching, .ready].contains(loop.state.phase)
+                || (loop.state.phase == .decision && loop.state.reason?.passes == true) {
+                let phase = loop.state.phase
+                now = run(&loop, from: now, for: 60)
+                XCTAssertEqual(loop.state.phase, phase, "\(phase) waits for its button")
+            }
+            loop.next(now: now)
+        }
+    }
+
+    func testReadsPickedChannelsAndYolo() {
+        let body = #"{"phase":"ask_channels","mode":"autopilot","channels":[{"name":"LinkedIn","picked":true},{"name":"X","picked":false}]}"#
+        let state = KairosState.decode(Data(body.utf8))
+        XCTAssertEqual(state?.phase, .askChannels)
+        XCTAssertEqual(state?.picked, ["LinkedIn"])
+        XCTAssertEqual(state?.yolo, true)
+        XCTAssertEqual(state?.quiet, false)
     }
 }

@@ -52,9 +52,9 @@ public enum NotchApp {
         configuration.onFileDrop = { urls in feed.dropContext(urls) }
         configuration.onReady = { coordinator in
             NotchAppearance.pin(coordinator.appState)
-            // The panel opens with the first state and stays open, so what Kairos does can be
-            // watched; watching slims it to one line.
-            feed.onOpenChanged = { [weak coordinator] open in
+            // Every new moment opens the panel, so what Kairos does can be watched; watching slims
+            // it to one line. Yolo keeps it folded until something is posted.
+            feed.onPresence = { [weak coordinator] open in
                 if open { coordinator?.showNook() } else { coordinator?.hideNook() }
             }
             feed.start()

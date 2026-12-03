@@ -3,7 +3,13 @@ import Foundation
 /// Where Kairos is in its one loop, the same flow the canvas shows: research first and longest,
 /// then monitors, a calm watch, a decision with its reason, one video at a time, approval, posted.
 enum KairosPhase: String, CaseIterable, Equatable, Sendable {
+    /// Nothing started: the panel asks for the website.
+    case idle
+    /// Right after the website, while research already runs: where should the videos go?
+    case askChannels = "ask_channels"
     case research
+    /// The insights are in: one question, any file to add, then Kairos goes on by itself.
+    case askContext = "ask_context"
     case monitors
     case watching
     case decision
@@ -12,21 +18,10 @@ enum KairosPhase: String, CaseIterable, Equatable, Sendable {
     case ready
     case posted
 
-    /// The older `state` values a server may still send in place of `phase`.
-    init?(legacy: String) {
-        switch legacy {
-            case "watching": self = .watching
-            case "generating": self = .generating
-            case "ready": self = .ready
-            case "posted": self = .posted
-            default: return nil
-        }
-    }
-
     /// The stop on the dot timeline: generating and ready are both the video's stop.
     var stop: TimelineStop {
         switch self {
-            case .research: .research
+            case .idle, .askChannels, .research, .askContext: .research
             case .monitors: .monitors
             case .watching: .watching
             case .decision: .decision
@@ -41,7 +36,10 @@ enum KairosPhase: String, CaseIterable, Equatable, Sendable {
     /// The small icon before the muted step line, an SF Symbol.
     var symbol: String {
         switch self {
+            case .idle: "globe"
+            case .askChannels: "paperplane.circle"
             case .research: "magnifyingglass"
+            case .askContext: "doc.badge.plus"
             case .monitors: "dot.radiowaves.left.and.right"
             case .watching: "eye"
             case .decision: "sparkles"
@@ -102,6 +100,18 @@ struct KairosReason: Equatable, Sendable {
     var signals: Int?
     /// The score a video needs, shown under the score ring.
     var needs: Int?
+    /// Why it might blow up, in three short lines.
+    var why: [String] = []
+    /// The event's id, for Make a video and Skip.
+    var id: String? = nil
+}
+
+/// Review or Yolo (the canvas calls it Autopilot), switched on the notch or the canvas and kept in
+/// step through `POST /api/notch/mode`. Review waits for the click at every button; Yolo asks
+/// nothing and speaks up only once something is posted (team, 2026-12-03).
+enum KairosMode: String, Equatable, Sendable {
+    case review
+    case autopilot
 }
 
 /// One of the things Kairos works on side by side: a source read, a monitor set, a channel posted.
@@ -125,6 +135,11 @@ struct KairosState: Equatable, Sendable {
     var title: String?
     var videoId: String?
     var channels: [String]
+    /// The channels picked at the start; posting goes to these, and nothing is asked later.
+    var picked: [String]
+    /// Posts a week each picked channel takes, and how many it has had this week: a real limit.
+    var perWeek: [String: Int]
+    var usedThisWeek: [String: Int]
     /// The source being read right now, such as `creem.io/pricing`.
     var source: String?
     /// The person's company, such as `creem.io`: the tile's mark when nothing else is in the news.
@@ -147,6 +162,16 @@ struct KairosState: Equatable, Sendable {
     var postedTo: [String]
     /// The video's length in seconds.
     var duration: Int?
+    /// Review waits at every button; Yolo shows none before posting.
+    var mode: KairosMode
+    /// The server's change counter: a new value is a new moment to animate.
+    var seq: Int?
+    /// The server's live counter, such as "12 pages · 3 findings".
+    var counterText: String?
+    /// Logos the server links, by the name or domain they belong to, for marks not bundled here.
+    var logos: [String: URL]
+    /// A demo run: the presenter's Simulate control shows.
+    var demo: Bool
 
     static let watching = KairosState(phase: .watching)
 
@@ -157,6 +182,9 @@ struct KairosState: Equatable, Sendable {
         title: String? = nil,
         videoId: String? = nil,
         channels: [String] = [],
+        picked: [String] = [],
+        perWeek: [String: Int] = [:],
+        usedThisWeek: [String: Int] = [:],
         source: String? = nil,
         company: String? = nil,
         competitors: [String] = [],
@@ -171,7 +199,12 @@ struct KairosState: Equatable, Sendable {
         thumbnailURL: URL? = nil,
         jobs: [KairosJob] = [],
         postedTo: [String]? = nil,
-        duration: Int? = nil
+        duration: Int? = nil,
+        mode: KairosMode = .review,
+        seq: Int? = nil,
+        counterText: String? = nil,
+        logos: [String: URL] = [:],
+        demo: Bool = false
     ) {
         self.phase = phase
         self.sentence = sentence
@@ -179,6 +212,9 @@ struct KairosState: Equatable, Sendable {
         self.title = title
         self.videoId = videoId
         self.channels = channels
+        self.picked = picked
+        self.perWeek = perWeek
+        self.usedThisWeek = usedThisWeek
         self.source = source
         self.company = company
         self.competitors = competitors
@@ -194,9 +230,20 @@ struct KairosState: Equatable, Sendable {
         self.jobs = jobs
         self.postedTo = postedTo ?? (phase == .posted ? channels : [])
         self.duration = duration
+        self.mode = mode
+        self.seq = seq
+        self.counterText = counterText
+        self.logos = logos
+        self.demo = demo
+    }
+
+    /// The logo the server linked for `name`, when no mark is bundled for it.
+    func logoURL(for name: String) -> URL? {
+        logos[name] ?? logos[name.lowercased()]
     }
 
     func status(of stop: TimelineStop) -> StopStatus {
+        if phase == .idle { return .upcoming }
         let all = TimelineStop.allCases
         let mine = all.firstIndex(of: stop)!
         let current = all.firstIndex(of: phase.stop)!
@@ -208,6 +255,12 @@ struct KairosState: Equatable, Sendable {
     var headline: String {
         if let sentence { return sentence }
         switch phase {
+            case .idle:
+                return "Paste your website"
+            case .askChannels:
+                return "Where, and how often?"
+            case .askContext:
+                return "Any file to add?"
             case .research:
                 return competitors.isEmpty ? "Learning your market" : "Found your competitors: \(Self.list(Array(competitors.prefix(3)), and: ","))"
             case .monitors:
@@ -221,20 +274,40 @@ struct KairosState: Equatable, Sendable {
                 guard let reason else { return phase == .decision ? "Something moved" : "Making your video" }
                 if reason.kind == .trend { return "“\(reason.event)” is going off" }
                 let event = Self.stripped(reason.event)
-                if !reason.passes { return "\(event). Not worth a video." }
-                return "\(event). It is getting traction."
+                return "\(event). This might blow up."
             case .ready:
                 return subject.map { "Your video on \($0) is ready" } ?? "Your video is ready"
             case .posted:
+                if yolo, let what = reason?.event ?? title { return "Posted: \(Self.stripped(what))" }
                 let live = postedTo.isEmpty ? channels : postedTo
                 return live.isEmpty ? "Your video is live" : "Live on \(Self.list(live))"
         }
     }
 
+    var yolo: Bool { mode == .autopilot }
+
+    /// The picked channels a found event's video goes to: those with a post left this week.
+    var goesTo: [String] { picked.filter { (usedThisWeek[$0] ?? 0) < (perWeek[$0] ?? 1) } }
+
+    /// The picked channels that used this week's posts: "next week".
+    var nextWeek: [String] { picked.filter { !goesTo.contains($0) } }
+
+    /// Yolo, between watching and posting: nothing to say, the panel stays folded.
+    var quiet: Bool { yolo && [.watching, .decision, .generating, .ready].contains(phase) }
+
+    /// The video's length as "0:18".
+    var length: String? { duration.map { "\($0 / 60):\(String(format: "%02d", $0 % 60))" } }
+
     /// The sub-line: the server's, else what Kairos is doing about it.
     var stepLine: String {
         if let detail { return detail }
         switch phase {
+            case .idle:
+                return "Kairos reads it, then watches your market"
+            case .askChannels:
+                return "Pick channels and posts a week · research has started"
+            case .askContext:
+                return "Drop it on the notch, or skip"
             case .research:
                 return source.map { "Reading \($0)" } ?? "Reading how they talk"
             case .monitors:
@@ -242,17 +315,24 @@ struct KairosState: Equatable, Sendable {
             case .watching:
                 return monitors.map { "Watching \($0) monitors" } ?? "Watching"
             case .decision:
-                if reason?.passes == false { return "Below the bar · still watching" }
-                if let angle = reason?.angle { return angle }
-                let signals = reason?.signals.map { "\($0) sources picking it up · " } ?? ""
-                return "\(signals)starting a video"
+                if let score = reason?.score {
+                    return "Confidence \(score)%" + (reason?.needs.map { " · needs \($0)" } ?? "")
+                }
+                return reason?.angle ?? "Starting a video"
             case .generating:
                 let by = (agent ?? "Higgsfield")
                 return progress.map { "Generating with \(by) · \($0.done) of \($0.total)" } ?? "Generating with \(by)"
             case .ready:
                 let by = "Made with \(agent ?? "Higgsfield")"
-                return duration.map { "\(by) · \($0 / 60):\(String(format: "%02d", $0 % 60))" } ?? by
+                return length.map { "\(by) · \($0)" } ?? by
             case .posted:
+                if yolo {
+                    let live = postedTo.isEmpty ? channels : postedTo
+                    var parts = [live.isEmpty ? "Live" : "Live on \(Self.list(live))"]
+                    if let length { parts.append(length) }
+                    if let score = reason?.score { parts.append("score \(score)") }
+                    return parts.joined(separator: " · ")
+                }
                 let waiting = channels.filter { !postedTo.contains($0) }
                 return waiting.isEmpty ? "Back to watching" : "\(Self.list(waiting)) uploading"
         }
@@ -261,6 +341,7 @@ struct KairosState: Equatable, Sendable {
     /// The live counter after the sub-line while researching: "12 pages · 3 findings".
     var counter: String? {
         guard phase == .research else { return nil }
+        if let counterText { return counterText }
         var parts: [String] = []
         if let pages { parts.append("\(pages) page\(pages == 1 ? "" : "s")") }
         if let findings { parts.append("\(findings) finding\(findings == 1 ? "" : "s")") }
@@ -271,6 +352,7 @@ struct KairosState: Equatable, Sendable {
     /// Keenable for web research and Higgsfield for the video.
     var worker: String? {
         switch phase {
+            case .idle, .askChannels, .askContext: return nil
             case .research, .monitors, .watching: return agent ?? "Keenable"
             case .generating, .ready: return agent ?? "Higgsfield"
             case .decision: return subject
@@ -288,7 +370,12 @@ struct KairosState: Equatable, Sendable {
                 guard !jobs.isEmpty else { return nil }
                 return "\(jobs.filter { $0.state == .done }.count) of \(jobs.count) set"
             case .watching: return "all quiet"
-            case .decision: return reason?.needs.map { "needs \($0)" }
+            case .decision:
+                if reason?.passes != false, !nextWeek.isEmpty {
+                    return nextWeek.count == 1 ? "\(nextWeek[0]) next week" : "\(nextWeek.count) next week"
+                }
+                return reason?.needs.map { "needs \($0)" }
+            case .askContext: return counter
             case .posted:
                 return channels.isEmpty ? nil : "\(postedTo.count) of \(channels.count)"
             default: return nil
@@ -305,62 +392,88 @@ struct KairosState: Equatable, Sendable {
         }
     }
 
-    /// Reads a response body. Nil when it is not that shape, so the caller treats the endpoint as
-    /// not answering rather than showing a state nobody sent.
+    /// Reads a response body in the contract's shape (README "Endpoints"). Nil when it is not that
+    /// shape, so the caller treats the endpoint as not answering rather than showing a state nobody
+    /// sent.
     static func decode(_ data: Data) -> KairosState? {
-        guard let wire = try? JSONDecoder().decode(Wire.self, from: data) else { return nil }
-        let phase = wire.phase.flatMap(KairosPhase.init(rawValue:)) ?? wire.state.flatMap(KairosPhase.init(legacy:))
-        guard let phase else { return nil }
-        let progress = wire.progress.flatMap { $0.total > 0 ? KairosProgress(done: $0.done, total: $0.total) : nil }
-        var channels = (wire.channels ?? []).compactMap(nonEmpty)
-        if channels.isEmpty, let one = wire.channel.flatMap(nonEmpty) { channels = [one] }
+        guard let wire = try? JSONDecoder().decode(Wire.self, from: data),
+            let phase = KairosPhase(rawValue: wire.phase)
+        else { return nil }
+        var logos: [String: URL] = [:]
+        func logo(_ name: String?, _ url: String?) {
+            guard let name = name.flatMap(nonEmpty), let url = url.flatMap(nonEmpty).flatMap(URL.init(string:)) else { return }
+            logos[name] = url
+            logos[name.lowercased()] = url
+        }
+        let company = wire.company.flatMap { $0.domain.flatMap(nonEmpty) ?? $0.name.flatMap(nonEmpty) }
+        logo(company, wire.company?.logoUrl)
+        logo(wire.company?.name, wire.company?.logoUrl)
+        let sources = (wire.sources ?? []).compactMap { source -> String? in
+            logo(source.name, source.logoUrl)
+            return source.name.flatMap(nonEmpty)
+        }
+        let channels = (wire.channels ?? []).compactMap { channel in
+            channel.name.flatMap(nonEmpty).map { ($0, channel.state == "posted") }
+        }
+        let pickedWire = (wire.channels ?? []).filter { $0.picked == true }
+        let picked = pickedWire.compactMap { $0.name.flatMap(nonEmpty) }
+        var perWeek: [String: Int] = [:]
+        var usedThisWeek: [String: Int] = [:]
+        for channel in pickedWire {
+            guard let name = channel.name.flatMap(nonEmpty) else { continue }
+            if let count = channel.perWeek.flatMap(positive) { perWeek[name] = count }
+            if let used = channel.usedThisWeek, used >= 0 { usedThisWeek[name] = used }
+        }
         let reason = wire.reason.flatMap { reason in
-            reason.event.flatMap(nonEmpty).map {
+            reason.event.flatMap(nonEmpty).map { event in
                 KairosReason(
-                    event: $0,
+                    event: event,
                     score: reason.score,
                     angle: reason.angle.flatMap(nonEmpty),
-                    kind: reason.kind.flatMap(KairosReason.Kind.init(rawValue:)) ?? .event,
-                    passes: reason.passes ?? true,
-                    signals: reason.signals.flatMap(positive),
-                    needs: reason.needs.flatMap(positive)
+                    passes: zip2(reason.score, reason.threshold).map { $0 >= $1 } ?? true,
+                    needs: reason.threshold.flatMap(positive),
+                    why: (reason.reasons ?? []).compactMap(nonEmpty),
+                    id: reason.id.flatMap(nonEmpty)
                 )
             }
         }
+        // The marks top right: the sources the server lists, the newest one still being read.
+        let jobs = sources.enumerated().map { index, name in
+            KairosJob(name: name, state: index == sources.count - 1 && phase == .research ? .active : .done)
+        }
         return KairosState(
             phase: phase,
-            sentence: wire.sentence.flatMap(nonEmpty),
-            detail: wire.detail.flatMap(nonEmpty),
-            title: wire.title.flatMap(nonEmpty),
-            videoId: wire.videoId.flatMap(nonEmpty),
-            channels: channels,
-            source: wire.source.flatMap(nonEmpty),
-            company: wire.company.flatMap(nonEmpty),
-            competitors: (wire.competitors ?? []).compactMap(nonEmpty),
-            subject: wire.subject.flatMap(nonEmpty),
-            agent: wire.agent.flatMap(nonEmpty),
-            monitors: wire.monitors.flatMap(positive),
-            topics: wire.topics.flatMap(positive),
-            pages: wire.pages.flatMap(positive),
-            findings: wire.findings.flatMap { $0 >= 0 ? $0 : nil },
+            sentence: wire.headline.flatMap(nonEmpty),
+            detail: wire.subline.flatMap(nonEmpty),
+            videoId: wire.video?.id.flatMap(nonEmpty),
+            channels: channels.map(\.0),
+            picked: picked,
+            perWeek: perWeek,
+            usedThisWeek: usedThisWeek,
+            source: sources.last,
+            company: company,
+            subject: reason == nil ? nil : sources.last,
             reason: reason,
-            progress: progress,
-            thumbnailURL: wire.thumbnailUrl.flatMap(nonEmpty).flatMap(URL.init(string:)),
-            jobs: (wire.jobs ?? []).compactMap { job in
-                job.name.flatMap(nonEmpty).map { KairosJob(name: $0, state: job.state.flatMap(KairosJob.State.init(rawValue:)) ?? .active) }
-            },
-            postedTo: wire.postedTo.map { $0.compactMap(nonEmpty) },
-            duration: wire.duration.flatMap(positive)
+            thumbnailURL: wire.video?.thumbUrl.flatMap(nonEmpty).flatMap(URL.init(string:)),
+            jobs: jobs,
+            postedTo: channels.filter(\.1).map(\.0),
+            duration: wire.video?.durationSec.flatMap(positive),
+            mode: wire.mode.flatMap(KairosMode.init(rawValue:)) ?? .review,
+            seq: wire.seq,
+            counterText: wire.counter.flatMap(nonEmpty),
+            logos: logos,
+            demo: wire.demo ?? false
         )
     }
 
     /// What the notch shows after a choice made here: a rejected video stays quiet until another
     /// is ready, and an approval the server did not take still reads as approved on this Mac.
     func shown(dismissed: String?, approved: String? = nil) -> KairosState {
+        // Only what is worth a video is shown: below the bar the notch stays in calm watching
+        // (team, 2026-12-03).
+        if phase == .decision, reason?.passes == false { return calm }
         guard phase == .ready, let videoId else { return self }
-        if videoId == dismissed {
-            return KairosState(phase: .watching, company: company, monitors: monitors)
-        }
+        if videoId == dismissed { return calm }
         if videoId == approved {
             var local = self
             local.phase = .posted
@@ -371,50 +484,68 @@ struct KairosState: Equatable, Sendable {
         return self
     }
 
+    /// This state as calm watching: the event, its video and the server's words gone.
+    var calm: KairosState {
+        var watching = self
+        watching.phase = .watching
+        watching.sentence = nil
+        watching.detail = nil
+        watching.reason = nil
+        watching.videoId = nil
+        watching.title = nil
+        watching.subject = nil
+        watching.progress = nil
+        watching.jobs = []
+        return watching
+    }
+
     private struct Wire: Decodable {
-        struct Progress: Decodable {
-            var done: Int
-            var total: Int
+        struct Company: Decodable {
+            var name: String?
+            var domain: String?
+            var logoUrl: String?
+        }
+
+        struct Source: Decodable {
+            var name: String?
+            var logoUrl: String?
         }
 
         struct Reason: Decodable {
             var event: String?
             var score: Int?
+            var threshold: Int?
             var angle: String?
-            var kind: String?
-            var passes: Bool?
-            var signals: Int?
-            var needs: Int?
+            var reasons: [String]?
+            var id: String?
         }
 
-        struct Job: Decodable {
+        struct Video: Decodable {
+            var id: String?
+            var thumbUrl: String?
+            var durationSec: Int?
+        }
+
+        struct Channel: Decodable {
             var name: String?
             var state: String?
+            var picked: Bool?
+            var perWeek: Int?
+            var usedThisWeek: Int?
         }
 
-        var phase: String?
-        var state: String?
-        var sentence: String?
-        var detail: String?
-        var title: String?
-        var videoId: String?
-        var channel: String?
-        var channels: [String]?
-        var source: String?
-        var company: String?
-        var competitors: [String]?
-        var subject: String?
-        var agent: String?
-        var monitors: Int?
-        var topics: Int?
-        var pages: Int?
-        var findings: Int?
+        var phase: String
+        var headline: String?
+        var subline: String?
+        var company: Company?
+        var sources: [Source]?
+        var counter: String?
         var reason: Reason?
-        var progress: Progress?
-        var thumbnailUrl: String?
-        var jobs: [Job]?
-        var postedTo: [String]?
-        var duration: Int?
+        var video: Video?
+        var channels: [Channel]?
+        var mode: String?
+        var seq: Int?
+        var demo: Bool?
     }
 
     private static func nonEmpty(_ text: String) -> String? {
@@ -423,6 +554,11 @@ struct KairosState: Equatable, Sendable {
     }
 
     private static func positive(_ number: Int) -> Int? { number > 0 ? number : nil }
+
+    private static func zip2(_ a: Int?, _ b: Int?) -> (Int, Int)? {
+        guard let a, let b else { return nil }
+        return (a, b)
+    }
 
     /// An event without its closing full stop, so the template can add its own sentence.
     private static func stripped(_ text: String) -> String {
@@ -481,10 +617,13 @@ enum KairosGlyph {
     }
 }
 
-/// The built-in loop the notch plays when no Kairos server answers, so it can be shown alone. One
-/// round walks the whole flow in about half a minute, an event that does not make the bar
-/// included; Approve or Reject on the ready video moves it on sooner. Rounds alternate between a
-/// company's news and a trend. Plainly demo copy, not data from any source.
+/// The built-in demo the notch plays when the frontend does not answer, so it can be shown end to
+/// end alone. The same stops as the canvas, with the presenter in control (team, 2026-12-03):
+/// idle waits for a website; research runs by itself and longest; the context question waits for
+/// a drop or Skip; monitors run by themselves; watching stays calm until the presenter makes
+/// something happen; then
+/// the decision, the video, the ready video waiting for Approve or Reject, and posting. Next moves
+/// any stop on at once.
 struct DemoLoop: Equatable, Sendable {
     struct Frame: Equatable, Sendable {
         var phase: KairosPhase
@@ -493,84 +632,93 @@ struct DemoLoop: Equatable, Sendable {
         var pages: Int? = nil
         var findings: Int? = nil
         var namesCompetitors = false
-        /// Shows the event that does not make the bar, in place of the round's news.
-        var belowBar = false
         var progress: KairosProgress? = nil
         /// The sources read or monitors set side by side, the marks top right.
         var jobs: [KairosJob] = []
         /// How many of the channels are live, once posted.
         var live = 0
-        var seconds: TimeInterval
+        /// Seconds the stop lasts by itself; nil waits for the presenter.
+        var seconds: TimeInterval?
+        /// The stop after this one; nil is the next in the list.
+        var then: Int? = nil
     }
 
-    static let company = "creem.io"
-    static let competitors = ["Polar", "Paddle", "Stripe"]
     static let monitors = 5
     static let topics = 3
     static let channels = ["LinkedIn", "X", "YouTube"]
-    static let belowBar = KairosReason(event: "Paddle changed its docs", score: 31, passes: false, needs: 80)
+    /// What the start offers to post to, and the posts a week the stepper cycles through.
+    static let offered = ["LinkedIn", "X", "Instagram", "YouTube"]
+    static let cadences = [1, 2, 3, 5]
+    /// The team's sample cadence, what Next picks.
+    static let sampleCadence: [(String, Int)] = [("LinkedIn", 3), ("X", 5), ("Instagram", 1), ("YouTube", 1)]
     static let duration = 18
 
-    private static func jobs(_ done: [String], _ active: [String]) -> [KairosJob] {
+    static func jobs(_ done: [String], _ active: [String]) -> [KairosJob] {
         done.map { KairosJob(name: $0, state: .done) } + active.map { KairosJob(name: $0, state: .active) }
     }
 
-    /// The news of round `round`: Polar's launch, then a trend, in turn.
-    static func news(round: Int) -> (reason: KairosReason, subject: String, title: String) {
-        round.isMultiple(of: 2)
-            ? (KairosReason(event: "Polar shipped usage billing", score: 86, signals: 4, needs: 80), "Polar", "Usage billing, in 30 seconds")
-            : (KairosReason(event: "AI pricing in credits", score: 81, kind: .trend, signals: 6, needs: 80), "credit pricing", "Credits are the new seats")
-    }
+    let script: DemoScript
+    let frames: [Frame]
+    /// Where the stops the presenter jumps to sit in `frames`.
+    let watchingIndex: Int
+    let eventIndex: Int
 
-    static let frames: [Frame] = [
-        Frame(phase: .research, source: "creem.io/pricing", pages: 4, findings: 0, jobs: jobs([], ["creem.io", "notion.so"]), seconds: 1.5),
-        Frame(phase: .research, source: "polar.sh/changelog", pages: 9, findings: 1, jobs: jobs(["creem.io"], ["notion.so", "polar.sh"]), seconds: 1.5),
-        Frame(phase: .research, source: "paddle.com/pricing", pages: 13, findings: 3, namesCompetitors: true, jobs: jobs(["notion.so"], ["polar.sh", "paddle.com"]), seconds: 1.5),
-        Frame(phase: .research, source: "reddit.com/r/SaaS", detail: "Reading how they talk on Reddit", pages: 18, findings: 4, namesCompetitors: true, jobs: jobs(["paddle.com"], ["stripe.com", "reddit.com"]), seconds: 1.5),
-        Frame(phase: .research, source: "x.com/polar_sh", detail: "Reading how they talk on X", pages: 22, findings: 5, namesCompetitors: true, jobs: jobs(["stripe.com"], ["reddit.com", "x.com"]), seconds: 1.5),
-        Frame(phase: .monitors, jobs: jobs(["polar.sh", "paddle.com"], ["reddit.com"]), seconds: 2.5),
-        Frame(phase: .watching, seconds: 2.5),
-        Frame(phase: .decision, belowBar: true, seconds: 3),
-        Frame(phase: .watching, seconds: 1.5),
-        Frame(phase: .decision, seconds: 3.5),
-        Frame(phase: .generating, progress: .init(done: 1, total: 3), seconds: 1.8),
-        Frame(phase: .generating, progress: .init(done: 2, total: 3), seconds: 1.8),
-        Frame(phase: .generating, progress: .init(done: 3, total: 3), seconds: 1.8),
-        Frame(phase: .ready, seconds: 4),
-        Frame(phase: .posted, live: 2, seconds: 1.5),
-        Frame(phase: .posted, live: 3, seconds: 1.5),
-    ]
-
-    static var roundSeconds: TimeInterval { frames.reduce(0) { $0 + $1.seconds } }
+    /// The news of round `round`: the script's stories, in turn.
+    func news(round: Int) -> DemoScript.Story { script.stories[round % script.stories.count] }
 
     private(set) var index = 0
     private(set) var since: TimeInterval
     private(set) var round = 0
+    /// When watching began, for its "last check" line.
+    private(set) var lastCheck: Date?
+    private(set) var mode: KairosMode = .review
+    private(set) var picked: [String] = []
+    private(set) var perWeek: [String: Int] = [:]
+    private(set) var used: [String: Int] = [:]
 
-    init(now: TimeInterval) {
+    /// Yolo makes the video and posts it without asking, this long at each would-be button.
+    static let yoloBeat: TimeInterval = 2
+
+    init(now: TimeInterval, script: DemoScript = .creem) {
         since = now
+        self.script = script
+        let frames = script.frames
+        self.frames = frames
+        watchingIndex = frames.firstIndex { $0.phase == .watching }!
+        eventIndex = frames.firstIndex { $0.phase == .decision }!
     }
 
-    var frame: Frame { Self.frames[index] }
+    var frame: Frame { frames[index] }
+
+    /// One round's seconds when every stop that waits is moved on at once.
+    var runningSeconds: TimeInterval { frames.reduce(0) { $0 + ($1.seconds ?? 0) } }
 
     var state: KairosState {
         let phase = frame.phase
         let order = KairosPhase.allCases
         let past = { (later: KairosPhase) in order.firstIndex(of: phase)! >= order.firstIndex(of: later)! }
-        let news = Self.news(round: round)
+        let news = news(round: round)
         let named = frame.namesCompetitors || past(.monitors)
         let carriesVideo = past(.generating)
-        let reason: KairosReason? = frame.belowBar ? Self.belowBar : (past(.decision) ? news.reason : nil)
+        var reason: KairosReason? = past(.decision) ? news.reason : nil
+        reason?.id = "demo-event-\(round)"
+        var detail = frame.detail
+        if phase == .watching, let lastCheck {
+            detail = "Last check \(Self.clock.string(from: lastCheck))"
+        }
         return KairosState(
             phase: phase,
-            detail: frame.detail,
+            detail: detail,
             title: carriesVideo ? news.title : nil,
             videoId: carriesVideo ? "demo-\(round)" : nil,
-            channels: phase == .posted ? Self.channels : [],
+            channels: phase == .posted ? posting : [],
+            picked: picked,
+            perWeek: perWeek,
+            usedThisWeek: used,
             source: frame.source,
-            company: Self.company,
-            competitors: named ? Self.competitors : [],
-            subject: frame.belowBar ? "Paddle" : (past(.decision) ? news.subject : nil),
+            company: phase == .idle ? nil : script.company,
+            competitors: named ? script.competitors : [],
+            subject: past(.decision) ? news.subject : nil,
             monitors: past(.monitors) ? Self.monitors : nil,
             topics: past(.monitors) ? Self.topics : nil,
             pages: frame.pages,
@@ -578,19 +726,100 @@ struct DemoLoop: Equatable, Sendable {
             reason: reason,
             progress: frame.progress,
             jobs: frame.jobs,
-            postedTo: phase == .posted ? Array(Self.channels.prefix(frame.live)) : [],
-            duration: carriesVideo ? Self.duration : nil
+            postedTo: phase == .posted ? Array(posting.prefix(max(1, posting.count - 3 + frame.live))) : [],
+            duration: carriesVideo ? Self.duration : nil,
+            mode: mode,
+            demo: true
         )
     }
 
+    private static let clock: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
     mutating func tick(now: TimeInterval) {
-        guard now - since >= frame.seconds else { return }
-        advance(now: now)
+        let yoloGoesOn = mode == .autopilot && [.decision, .ready].contains(frame.phase)
+        guard let seconds = frame.seconds ?? (yoloGoesOn ? Self.yoloBeat : nil), now - since >= seconds else { return }
+        go(to: frame.then ?? index + 1, now: now)
+    }
+
+    /// Where this round's video goes: the picked channels with a post left this week.
+    var posting: [String] { picked.filter { (used[$0] ?? 0) < (perWeek[$0] ?? 1) } }
+
+    /// Done on "Where, and how often?": research has run meanwhile and goes on from where it is.
+    mutating func pick(_ channels: [(name: String, perWeek: Int)], now: TimeInterval) {
+        guard frame.phase == .askChannels, !channels.isEmpty else { return }
+        picked = channels.map(\.name)
+        perWeek = Dictionary(channels.map { ($0.name, $0.perWeek) }, uniquingKeysWith: { $1 })
+        let reads = frames.filter { $0.phase == .research }.count
+        let ran = Int((now - since) / (frames[index + 1].seconds ?? 2.4))
+        go(to: index + 1 + min(max(ran, 0), reads - 1), now: now)
+    }
+
+    mutating func setMode(_ mode: KairosMode) {
+        self.mode = mode
+    }
+
+    /// Take down, on a posted video: it comes off, back to watching.
+    mutating func takeDown(now: TimeInterval) {
+        guard frame.phase == .posted else { return }
+        go(to: watchingIndex, now: now)
+    }
+
+    /// The website pasted into the idle panel: research starts.
+    mutating func start(now: TimeInterval) {
+        guard frame.phase == .idle else { return }
+        go(to: index + 1, now: now)
+    }
+
+    /// The presenter's Next: any stop moves on at once; at a decision it is Make a video, at a
+    /// ready video Approve.
+    mutating func next(now: TimeInterval) {
+        switch frame.phase {
+            case .watching: event(now: now)
+            case .askChannels: pick(Self.sampleCadence.map { (name: $0.0, perWeek: $0.1) }, now: now)
+            default: go(to: frame.then ?? index + 1, now: now)
+        }
+    }
+
+    /// Make a video, on the decision that clears the bar.
+    mutating func make(now: TimeInterval) {
+        guard frame.phase == .decision else { return }
+        go(to: index + 1, now: now)
+    }
+
+    /// Skip on that decision: no video, back to watching.
+    mutating func skipEvent(now: TimeInterval) {
+        guard frame.phase == .decision else { return }
+        go(to: watchingIndex, now: now)
+    }
+
+    /// Something happens that clears the bar: from watching, the decision and a video.
+    mutating func event(now: TimeInterval) {
+        guard frame.phase == .watching else { return }
+        go(to: eventIndex, now: now)
+    }
+
+    mutating func restart(now: TimeInterval) {
+        round = 0
+        picked = []
+        perWeek = [:]
+        used = [:]
+        lastCheck = nil
+        go(to: 0, now: now)
     }
 
     mutating func approve(now: TimeInterval) {
         guard frame.phase == .ready else { return }
-        advance(now: now)
+        go(to: index + 1, now: now)
+    }
+
+    /// Skip on the context question, or a file dropped there: the flow goes on.
+    mutating func proceed(now: TimeInterval) {
+        guard frame.phase == .askContext else { return }
+        go(to: index + 1, now: now)
     }
 
     /// A rejected video goes back to watching: only one video at a time, and the next waits for
@@ -598,31 +827,117 @@ struct DemoLoop: Equatable, Sendable {
     mutating func reject(now: TimeInterval) {
         guard frame.phase == .ready else { return }
         round += 1
-        index = Self.frames.firstIndex { $0.phase == .watching }!
-        since = now
+        go(to: watchingIndex, now: now)
     }
 
-    private mutating func advance(now: TimeInterval) {
-        index += 1
-        if index == Self.frames.count {
-            index = 0
+    private mutating func go(to next: Int, now: TimeInterval) {
+        if frames[index].phase == .posted, frames[next].phase == .watching {
+            for channel in posting { used[channel, default: 0] += 1 }
             round += 1
         }
+        index = next >= frames.count ? watchingIndex : next
         since = now
+        if frames[index].phase == .watching { lastCheck = Date(timeIntervalSinceReferenceDate: now) }
     }
 }
 
-/// The body of `POST /api/notch/context`: multipart/form-data with the dropped file in a `file`
-/// field.
-enum ContextUpload {
-    static func body(fileName: String, mimeType: String, data: Data, boundary: String) -> Data {
-        let safeName = fileName.replacingOccurrences(of: "\"", with: "'")
-        var body = Data()
-        body.append(Data("--\(boundary)\r\n".utf8))
-        body.append(Data("Content-Disposition: form-data; name=\"file\"; filename=\"\(safeName)\"\r\n".utf8))
-        body.append(Data("Content-Type: \(mimeType)\r\n\r\n".utf8))
-        body.append(data)
-        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-        return body
+/// What the fallback loop plays, by company: `KAIROS_DEMO=creem|keenable`, creem by default. Plainly
+/// demo copy for a run without the frontend, not data from any source; the live notch takes every
+/// name, logo and headline from `/api/notch/state`.
+struct DemoScript: Equatable, Sendable {
+    struct Read: Equatable, Sendable {
+        var source: String
+        var detail: String? = nil
+        var jobs: [KairosJob]
+        var namesCompetitors = false
     }
+
+    struct Story: Equatable, Sendable {
+        var reason: KairosReason
+        var subject: String
+        var title: String
+    }
+
+    var company: String
+    var competitors: [String]
+    var reads: [Read]
+    var monitorJobs: [KairosJob]
+    var stories: [Story]
+
+    static func named(_ name: String?) -> DemoScript {
+        name?.lowercased() == "keenable" ? .keenable : .creem
+    }
+
+    static var fromEnvironment: DemoScript { named(ProcessInfo.processInfo.environment["KAIROS_DEMO"]) }
+
+    var frames: [DemoLoop.Frame] {
+        typealias Frame = DemoLoop.Frame
+        var frames = [Frame(phase: .idle, seconds: nil), Frame(phase: .askChannels, seconds: nil)]
+        // Research runs by itself and longest: about twelve seconds.
+        frames += reads.enumerated().map { index, read in
+            Frame(
+                phase: .research, source: read.source, detail: read.detail,
+                pages: 4 + 5 * index, findings: min(index + index / 2, 5),
+                namesCompetitors: read.namesCompetitors, jobs: read.jobs, seconds: 2.4
+            )
+        }
+        frames += [
+            Frame(phase: .askContext, namesCompetitors: true, seconds: nil),
+            Frame(phase: .monitors, jobs: monitorJobs, seconds: 3),
+        ]
+        let watching = frames.count
+        frames += [
+            Frame(phase: .watching, seconds: nil),
+            // Review waits here for Make a video or Skip: nothing is made unasked.
+            Frame(phase: .decision, seconds: nil),
+            Frame(phase: .generating, progress: .init(done: 1, total: 3), seconds: 1.6),
+            Frame(phase: .generating, progress: .init(done: 2, total: 3), seconds: 1.6),
+            Frame(phase: .generating, progress: .init(done: 3, total: 3), seconds: 1.6),
+            Frame(phase: .ready, seconds: nil),
+            Frame(phase: .posted, live: 2, seconds: 1.5),
+            // About six seconds posted in all: Yolo's one notification lasts this long.
+            Frame(phase: .posted, live: 3, seconds: 4.5, then: watching),
+        ]
+        return frames
+    }
+
+    static let creem: DemoScript = {
+        let jobs = DemoLoop.jobs
+        return DemoScript(
+            company: "creem.io",
+            competitors: ["Polar", "Paddle", "Stripe"],
+            reads: [
+                Read(source: "creem.io/pricing", jobs: jobs([], ["creem.io", "notion.so"])),
+                Read(source: "polar.sh/changelog", jobs: jobs(["creem.io"], ["notion.so", "polar.sh"])),
+                Read(source: "paddle.com/pricing", jobs: jobs(["notion.so"], ["polar.sh", "paddle.com"]), namesCompetitors: true),
+                Read(source: "reddit.com/r/SaaS", detail: "Reading how they talk on Reddit", jobs: jobs(["paddle.com"], ["stripe.com", "reddit.com"]), namesCompetitors: true),
+                Read(source: "x.com/polar_sh", detail: "Reading how they talk on X", jobs: jobs(["stripe.com"], ["reddit.com", "x.com"]), namesCompetitors: true),
+            ],
+            monitorJobs: jobs(["polar.sh", "paddle.com"], ["reddit.com"]),
+            stories: [
+                Story(reason: KairosReason(event: "Polar shipped usage billing", score: 87, signals: 4, needs: 80, why: ["4 sources picked it up in an hour", "Your buyers ask about usage billing", "Creem can answer it today"]), subject: "Polar", title: "Usage billing, in 30 seconds"),
+                Story(reason: KairosReason(event: "AI pricing in credits", score: 81, kind: .trend, signals: 6, needs: 80, why: ["6 sources in two days", "Founders argue about it on X", "Creem prices this way already"]), subject: "credit pricing", title: "Credits are the new seats"),
+            ]
+        )
+    }()
+
+    static let keenable: DemoScript = {
+        let jobs = DemoLoop.jobs
+        return DemoScript(
+            company: "keenable.ai",
+            competitors: ["Exa", "Tavily", "Brave Search"],
+            reads: [
+                Read(source: "keenable.ai", jobs: jobs([], ["keenable.ai", "notion.so"])),
+                Read(source: "exa.ai/pricing", jobs: jobs(["keenable.ai"], ["notion.so", "exa.ai"])),
+                Read(source: "tavily.com", jobs: jobs(["notion.so"], ["exa.ai", "tavily.com"]), namesCompetitors: true),
+                Read(source: "news.ycombinator.com", detail: "Reading how they talk on Hacker News", jobs: jobs(["exa.ai"], ["tavily.com", "news.ycombinator.com"]), namesCompetitors: true),
+                Read(source: "reddit.com/r/LocalLLaMA", detail: "Reading how they talk on Reddit", jobs: jobs(["tavily.com"], ["news.ycombinator.com", "reddit.com"]), namesCompetitors: true),
+            ],
+            monitorJobs: jobs(["exa.ai", "tavily.com"], ["news.ycombinator.com"]),
+            stories: [
+                Story(reason: KairosReason(event: "Search APIs for agents", score: 84, kind: .trend, signals: 5, needs: 80, why: ["5 sources in a day", "Agent builders ask which to use", "Keenable is built for this"]), subject: "search for agents", title: "Your agent needs its own search"),
+                Story(reason: KairosReason(event: "Web search inside every agent", score: 82, kind: .trend, signals: 4, needs: 80, why: ["4 sources this week", "Rising on Hacker News", "Keenable answers it directly"]), subject: "agent search", title: "Search is the agent's eyes"),
+            ]
+        )
+    }()
 }

@@ -1,8 +1,9 @@
 # Kairos notch
 
 A native macOS notch app: a live view of what Kairos is doing, mostly icons, few words. It stays
-dark, and everything it draws sits inside the notch's black outline. The only thing it asks of you
-is a drop: drag a file onto the notch to give Kairos more context.
+dark, and everything it draws sits inside the notch's black outline. It asks only for what you
+alone can give: the website, where and how often to post, a file for context, and in Review the
+clicks on Make a video and Approve.
 
 ## Run
 
@@ -18,61 +19,89 @@ terminal. Tests: `swift test`.
 
 The look is the many-minions expanded notch in the team's reference and the design sheet
 (`notch-states.html`, slimmed by a quarter): a black panel that merges with the hardware notch and
-melts into a violet-to-indigo glow along its foot. It opens with the first state and stays open.
+melts into a violet-to-indigo glow along its foot. Every button sits inside the panel.
 
-- **Full panel** (508 wide, about 132 tall): the company's logo on a white tile (the source being
-  read while researching, the news's subject from the decision on), one headline in news words
-  ("Polar shipped usage billing. It is getting traction."), a sub-line with the mark of who does
-  the work (Keenable, Higgsfield) and what Kairos does about it, the marks of what is read or
-  watched top right with a small caption (the live counter, "2 of 3 set", "needs 80"), and one
-  row with the six timeline discs (research, monitors, watching, decision, video, posted: done
-  tinted, current ringed in violet with a pulsing halo, the rest dim) and the pills.
-- **Pills inside the panel**, on the timeline's row (the reference floats them under the panel;
-  the standing instruction is every button inside the notch, `KairosPanel.pillsInside`): Drop
-  context and Open while working, the verdict in a decision, Reject and the filled violet Approve
-  on a ready video, Open once posted.
-- **Watching** slims the panel to one line: logo, "All quiet", a tiny violet pulse.
-- Brand marks are bundled in `Sources/NotchApp/Resources/Brands`, byte for byte as their owners
-  serve them; sources in its `SOURCES.md`.
+The flow is a state machine with the presenter in control, the same stops as the canvas (the
+canvas is the source of truth; the notch mirrors `/api/notch/state`):
+
+1. **idle**: "Paste your website", a field (paste, type, or drag a URL onto the notch).
+2. **ask_channels**, right after the website while research already runs: "Where, and how
+   often?", the LinkedIn, X, Instagram and YouTube logos as chips; a picked chip carries its posts a
+   week (1x, 2x, 3x, 5x; a tap cycles), Done once one is picked. Nothing about channels is asked
+   later.
+3. **research**, by itself and longest: the source being read on the tile, the marks of what is
+   read top right, a live counter ("12 pages · 3 findings").
+4. **ask_context**: "Any file to add?", a wide drop zone and Skip. It waits.
+5. **monitors**, by itself, then **watching**: one slim line ("All quiet", "Last check 12:41"),
+   calm for as long as nothing happens.
+6. **decision**, only for what clears the bar: "Polar shipped usage billing. This might blow up.",
+   "Confidence 87% · needs 80" with a ring counting up, three reasons, and the marks of the
+   channels it goes to (one that used this week's posts sits out, "Instagram next week"). An event
+   below the bar is not shown at all: the notch stays in calm watching.
+7. **generating** with Higgsfield, then 8. **ready** with the thumb, then 9. **posted**.
+
+Two modes, the Review | Yolo toggle on the watching line (the canvas calls Yolo "Autopilot"):
+
+- **Review**: every button waits for its click. Skip and Make a video at a decision, Reject and
+  Approve on a ready video. Nothing moves past a visible button by itself.
+- **Yolo** asks nothing and shows no buttons before posting. The panel stays folded (company logo
+  and a tiny pulse) through the decision, the video and its approval, and opens only once something
+  is posted: "Posted: Polar shipped usage billing", "Live on LinkedIn and X · 0:18 · score 87", the
+  thumb, the channel marks with ticks, Open and Take down. It folds again after about 6 s.
+
+In a demo (the server's `demo: true`, or the built-in demo) a quiet bolt pill on the watching line
+is the presenter's Simulate: a click makes something happen; hold or Option-click for Next step
+and Restart. A click on the headline is Next step.
+
+Brand marks are bundled in `Sources/NotchApp/Resources/Brands`, byte for byte as their owners serve
+them; sources in its `SOURCES.md`.
 
 ## Endpoints
 
-The app polls `GET http://localhost:<port>/api/notch/state` once a second, first on port 3100,
-then on 3000. Only `phase` (or the older `state`: watching, generating, ready, posted) is
-required; every other field is optional, and without it the notch says what the phase alone tells
-it:
+The notch polls `GET <base>/api/notch/state` every 700 ms. `<base>` is `KAIROS_FRONTEND_URL`, by
+default `http://localhost:3100`. A new `phase` or `seq` is a new moment to animate. Only `phase`
+is required; every other field is optional.
 
 ```json
 {
-  "phase": "research | monitors | watching | decision | generating | ready | posted",
-  "sentence": "headline, as the server words it",
-  "detail": "sub-line, as the server words it",
-  "company": "creem.io",
-  "competitors": ["Polar", "Paddle", "Stripe"],
-  "source": "polar.sh/changelog",
-  "subject": "Polar",
-  "agent": "Keenable",
-  "monitors": 5, "topics": 3, "pages": 12, "findings": 3,
-  "jobs": [{ "name": "polar.sh", "state": "done | active | queued" }],
-  "reason": { "event": "Polar shipped usage billing", "score": 86, "needs": 80,
-              "kind": "event | trend", "passes": true, "signals": 4, "angle": "..." },
-  "title": "Usage billing, in 30 seconds", "videoId": "v42", "duration": 18,
-  "thumbnailUrl": "http://localhost:3100/thumbs/v42.jpg",
-  "progress": { "done": 2, "total": 3 },
-  "channels": ["LinkedIn", "X", "YouTube"], "postedTo": ["LinkedIn", "X"]
+  "phase": "idle | ask_channels | research | ask_context | monitors | watching | decision | generating | ready | posted",
+  "headline": "the server's headline, used as is",
+  "subline": "the server's sub-line, used as is",
+  "company": { "name": "Creem", "domain": "creem.io", "logoUrl": "https://..." },
+  "sources": [{ "name": "polar.sh", "logoUrl": "https://..." }],
+  "counter": "12 pages · 3 findings",
+  "reason": { "id": "ev-1", "event": "Polar shipped usage billing", "score": 87, "threshold": 80,
+              "angle": "...", "reasons": ["...", "...", "..."] },
+  "video": { "id": "v42", "thumbUrl": "https://...", "durationSec": 18 },
+  "channels": [{ "name": "LinkedIn", "picked": true, "perWeek": 3, "usedThisWeek": 1,
+                 "state": "pending | posted" }],
+  "mode": "review | autopilot",
+  "seq": 123,
+  "demo": true
 }
 ```
 
-`POST /api/notch/approve` and `POST /api/notch/reject`, each with `{"videoId":"..."}`, on the port
-that answered. An approval the server does not take reads as approved on this Mac; a rejected
-video is hidden here at once either way.
+A `reason` passes when `score >= threshold`; a decision that does not pass shows as watching.
 
-`POST /api/notch/context`: one request per dropped file, `multipart/form-data` with the file in a
-field named `file`. Any 2xx counts as taken.
+| Press | Request |
+| --- | --- |
+| Website entered | `POST /api/notch/start {url}` |
+| Done on the channels | `POST /api/notch/channels {picked: [{name, perWeek}]}` |
+| A file dropped | `POST /api/notch/context {name, text}`, one per file (text, or a PDF's text) |
+| Skip, or a file dropped on the context question | `POST /api/notch/continue` |
+| Make a video / Skip at a decision | `POST /api/notch/make {eventId}` / `POST /api/notch/skip {eventId}` |
+| Approve / Reject | `POST /api/notch/approve {videoId}` / `POST /api/notch/reject {videoId}` |
+| Review / Yolo | `POST /api/notch/mode {mode: "review" or "autopilot"}` |
+| Take down, on Yolo's post | `POST /api/notch/takedown {videoId}` |
+| Simulate | `POST /api/notch/simulate {kind: "event" or "next" or "restart"}` |
 
-**Open** opens `http://localhost:<port>/canvas`. If neither port answers with that shape, the notch
-plays a built-in demo loop of about 33 seconds (creem.io, an event below the bar, then Polar's
-launch or a trend, a video, posted), with nothing on the panel saying so.
+An approval the server does not take reads as approved on this Mac; a rejected video is hidden here
+at once either way. **Open** opens `<base>/canvas`.
+
+When the frontend does not answer, the notch plays a built-in demo with the same stops, silently.
+It never runs by itself: it sits at idle until the person acts, waits at every button and in
+watching, and only research, monitors, the video and posting move on their own. The company is
+`KAIROS_DEMO=creem` (default) or `keenable`; a website naming either picks it.
 
 ## Credits
 
