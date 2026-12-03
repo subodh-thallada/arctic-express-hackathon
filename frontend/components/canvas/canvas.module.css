@@ -443,9 +443,15 @@
 .linkRes { margin-left: 8px; font: inherit; color: var(--ink-80); }
 /* Structure only for the files card and the dimmed canvas behind a card (146, 149); the look is the design engineer's. */
 .board[data-dim] .world { opacity: 0.6; transition: opacity 180ms var(--ease); }
-.dropArea { margin: 4px 0; padding: 18px 12px; border: 1px dashed var(--faint); border-radius: 12px; text-align: center; font-size: 13px; color: var(--muted); }
-.dropArea[data-over] { border-color: var(--ink); color: var(--ink); }
-.fileChips { display: flex; flex-wrap: wrap; gap: 6px; }
-.fileChip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 8px; border-radius: 999px; background: var(--faint); }
-.askActs { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
-.askActs .askStart { flex: 1; }
+/* The files card: a dashed place to drop, the words over a quiet link; what was added as light chips; then
+   Skip beside Done at one height. */
+.dropArea { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 84px; margin: 0; border: 1px dashed color-mix(in srgb, var(--ink) 24%, transparent); border-radius: 12px; font-size: 13.5px; color: var(--muted); transition: background 160ms var(--ease), border-color 160ms var(--ease); }
+.dropArea[data-over] { background: color-mix(in srgb, var(--ink) 5%, transparent); border-color: color-mix(in srgb, var(--ink) 48%, transparent); color: var(--ink); }
+.dropArea .quiet { height: auto; padding: 0; border: 0; background: none; font-size: 12.5px; font-weight: 500; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.fileChips { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+.fileChip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 10px 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); font-size: 12.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fileChip svg { width: 13px; height: 13px; flex: none; color: var(--muted); }
+.askActs { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.askActs .askStart { flex: 1; margin-top: 0; }
+.askActs .quiet { height: 38px; padding: 0 18px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: transform 140ms var(--ease); }
+.askActs .quiet:active { transform: scale(0.97); }
