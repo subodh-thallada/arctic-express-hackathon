@@ -1,11 +1,23 @@
-# Product
+# Kairos
 
-> Status: draft for the team to finalise, 2026-12-03. The name is OPEN; "the product" stands in.
+> Status: draft for the team to finalise, 2026-12-03. **Kairos** is a working name, not yet confirmed (see "Name").
 > Longer material: research in [notes/research/](notes/research/), the earlier build-level description in [notes/research/product-build-detail.md](notes/research/product-build-detail.md).
 
 ## One line
 
-The first to spot it, the fastest to post it: an AI marketing agency that watches your market in real time, makes the post or the video the moment a trend appears, and charges only for a yes.
+Kairos is the first to spot it and the fastest to post it: an AI marketing agency that watches your market in real time, makes the post or the video the moment a trend appears, and charges only for a yes.
+
+## Name
+
+Working name: **Kairos**, the Greek word for the right moment: the instant in which acting counts. Chronos is time passing; kairos is the moment you must not miss. That is the product in one word.
+
+Other candidates in the same direction (a Greek word that says what the product is):
+- **Eosphor**: the morning star, "the bringer of dawn", the first light to appear. Fits the team name First Light.
+- **Skopos**: the watcher, the lookout; also "the aim".
+- **Proto**: first.
+- **Tachys**: swift.
+
+Not checked: whether any of these is free as a domain or a trademark. OPEN until someone looks.
 
 ## The problem
 
@@ -46,6 +58,7 @@ The product must be easy, minimal, and understood in seconds. Four screens, noth
 - Right: the trends under watch, each with a score that moves.
 - **The trigger:** when a trend passes the threshold its row lights up, the lanes switch to making the content, and a card slides in: "Ready for you".
 - Weak signals stay visible: "Not confident enough: not proposed".
+- **Declined today**, always on screen: a small ledger such as "9 trends seen. 2 proposed. 7 declined: one source only; needs a real person's face; off brand." Showing what it refused is what makes the agents trustworthy, and no tool we read today does it.
 
 ### 3. Proposal
 
@@ -75,11 +88,37 @@ Our own code, built from what Keenable returns and what we store: independent so
 - Watching and proposing are free. A yes spends credits. A no spends nothing.
 - In Autopilot, the yes is the standing rule the owner wrote, and the daily budget is the most a day can cost.
 
-## How the two sponsor tools carry it
+## How Keenable and CREEM carry it
 
-- **Keenable** is how the product sees: it reads the customer's site, finds competitors, watches pages and topics, and finds the second source behind every trend. Remove it and nothing is spotted.
-- **CREEM** is how the product earns: the subscription, the credits, the charge on a yes, the refund when a post fails, the checkout for top-ups. Remove it and nothing can be accepted.
-- Video is generated with Higgsfield.
+Remove Keenable and nothing is spotted. Remove CREEM and nothing can be accepted. Each feature has one job in the product.
+
+### Keenable: how Kairos sees
+
+| Feature | Its job in Kairos | Today |
+|---|---|---|
+| **Fetch** | Reads the customer's website into the company layer; re-reads a page before a claim goes into a post; takes the date from the page text | Core |
+| **Search** | Finds the competitors; finds the independent second source behind every trend, which is the largest part of the confidence score | Core |
+| **Monitors** | The trigger. One per competitor page, topic or community; a signed notification starts the agents | Core |
+| **SELECT** | The live competitor table in the company layer: name, positioning, price, latest launch, a source per cell. This is "the database is live" | Stretch, untested |
+| **Time Machine** | Proof that the score means something: run the detector as of past dates and show which trends Kairos would have flagged first, and which it would have missed | Only if Keenable enables early access. No numbers until it has really run |
+
+### CREEM: how Kairos earns
+
+| Feature | Its job in Kairos | Today |
+|---|---|---|
+| **Subscription** | The plan: how many things are watched, how many channels, Autopilot on or off. Each payment grants the month's credits | Core |
+| **Credits** | The price of a yes. Accept spends credits exactly once, even on a double click; Reject spends none; a failed post gives the credit back, and the ledger shows both lines | Core |
+| **Checkout** | Subscribing and topping up. The balance rises only after CREEM's signed confirmation | Core |
+| **Moderation** | Every video prompt is checked before anything is generated. CREEM requires this of products that generate video | Core |
+| **Licence keys** | Each accepted piece gets a key: the customer's usage licence for that asset and the ticket for the clean download | Stretch |
+| **Affiliates** | Freelance marketers and small agencies refer startups with a link and earn on their plan: the natural sales channel for an agency product | Stretch |
+| **Storefront** | The plans and credit packs listed on CREEM's storefront serve as the pricing page | Stretch |
+| **Revenue split** | Each payment is split between the founders | Words only today |
+| **CLI and MCP** | Build time only: one command recreates the store, plans and notifications | Build time |
+
+Whether affiliates, storefront and splits work in test mode is unknown until tried in a test store.
+
+Video is generated with Higgsfield.
 
 ## Content rules
 
@@ -89,31 +128,33 @@ Our own code, built from what Keenable returns and what we store: independent so
 
 Reason: the event rule ("Never use data without consent") and CREEM's prohibited list.
 
-## The 90-second demo
-
-| Time | On screen |
-|---|---|
-| 0:00 | "Trends last hours, agencies take weeks." |
-| 0:08 | Paste a startup's website. The company card fills itself. |
-| 0:22 | Live: the agents work, scores move. A trend passes the threshold (a replay of a real event from today, labelled REPLAY). |
-| 0:35 | The proposal: sources, post, video, marked DRAFT, with its price. |
-| 0:55 | A weak one is rejected: the balance does not move. Then Accept: credits go down, DRAFT disappears, Publish. |
-| 1:15 | Plan and mode: the ledger line, a top-up through CREEM (labelled TEST), the Autopilot switch with its budget. |
-| 1:27 | "First to spot. Fastest to execute. You pay for a yes." |
-
-Anything replayed, made earlier or paid in test mode is labelled on screen.
-
 ## Honest limits
 
 - Keenable reads the public web. It does not see hashtag counts inside Instagram or TikTok; we use public trend pages, communities and news. Say "what is trending", not "we read Instagram".
 - A video takes about a minute or more to generate, so the clip on stage is made earlier and labelled.
 - Real posting today: one or two channels; the rest are "copy and open".
-- All payments today are test mode.
+- All payments today are test mode. A subscription renewal cannot be forced in test mode, so the monthly credit grant can only be shown as a labelled replay.
+- LinkedIn cannot be read for the company layer; it comes from the website, pasted text and uploads.
+- The category is crowded. What is ours is the pricing (only a yes costs), the live-web trigger, and showing what was declined.
+
+## How the judges are likely to see it
+
+Guesses from the judge notes in notes/judges/, not measurements. Which judges sit in our room is unknown.
+
+| Judge | Likely view | The question to be ready for |
+|---|---|---|
+| CREEM (Koliyanov, Pitko, Jurkans) | Good. Charging on a yes, the refund on failure and moderation are CREEM used the way its own docs intend | "What happens to the credit if Accept is pressed twice, or the post fails after the charge?" "Which part is stubbed?" |
+| Keenable (Trushevskij, probable) | Likes the approval step. Doubts "real time", which he measured as Keenable's weaker side | "How do you know the confidence score means anything?" |
+| Investors (Chan, Pavlovic) | Sceptical: a crowded field | "Ten tools do this. Why does yours work every time, and what stops a funded competitor copying pay-on-accept?" |
+| Verda (Julin, Fedchin) | Neutral to good: Autopilot inside limits is an agent with guardrails; they want a polished working screen | "What stops it posting something damaging at 3 a.m.?" |
+| Others (Makarov, Masson, Rosenthal) | Mixed: plain SaaS to one, off-thesis to another, clear and visual to the third | "What is technically hard here?" |
+
+Against the five criteria (20 each), an honest guess is the low 60s out of 100: integration strongest, creativity weakest. What lifts it: the Declined ledger on the main screen, a score that is measured and not just printed, and one loop that visibly works every time.
 
 ## Open questions
 
-1. **Name.**
-2. **Plan sizes and prices**, and the price of a yes for a post and for a video.
-3. **Which channels post for real today** (recommendation: LinkedIn and X from the team's own accounts).
-4. **Does the demo show Autopilot posting by itself**, or only a human Accept (recommendation: human Accept, then flip the switch and show the budget).
-5. **Whose startup is in the demo** (recommendation: a judge names one for the Start screen; a prepared one for the rest).
+1. **Name.** Kairos, or one of the others.
+2. **Plan sizes and prices**, the price of a yes for a post and for a video, and whether unused credits carry over.
+3. **Is the video made before Accept** (better card, we pay for rejects) **or after** (cheaper, a short wait).
+4. **Which channels post for real today** (recommendation: LinkedIn and X from the team's own accounts).
+5. **Which CREEM extras are tried** beyond the core (recommendation: licence key first, then affiliates).
