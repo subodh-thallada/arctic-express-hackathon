@@ -1,10 +1,11 @@
 /* Kairos look: the reference agent app's white shell (warm grey rail, a lighter rounded main
    surface, small calm type, opaque cards with a hairline) with one accent of our own, used only for the
    Kairos line at the proposing score. One theme only: the light (white) shell.
-   The serif is for the wordmark alone. Every screen reads these tokens only. */
-@import "@fontsource/instrument-serif/400.css";
-@import "@fontsource/inter-tight/400.css";
-@import "@fontsource/inter-tight/500.css";
+   Type is the Berlin set: Figtree (300-500) for display, UI and the wordmark, IBM Plex Mono for labels,
+   ids, scores and times; self-hosted. Every screen reads these tokens only. */
+@import "@fontsource/figtree/300.css";
+@import "@fontsource/figtree/400.css";
+@import "@fontsource/figtree/500.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 
@@ -38,9 +39,9 @@
   --rail: 56px;
   --rail-open: 224px;
   --panel: 520px;
-  --font: "Inter Tight", system-ui, sans-serif;
+  --font: "Figtree", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
-  --wordmark: "Instrument Serif", Georgia, serif;
+  --wordmark: var(--font);
   --t-label: 12px;
   --t-ui: 14px;
   --t-row: 15px;
@@ -97,7 +98,7 @@ p { margin: 0; }
 button, input, textarea { font: inherit; color: inherit; }
 
 /* ---- Small type ---- */
-.eyebrow { font-family: var(--mono); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
+.eyebrow { font-family: var(--mono); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-2); }
 .mono { font-family: var(--mono); }
 .muted { color: var(--muted); }
 .faint { color: var(--faint); }
