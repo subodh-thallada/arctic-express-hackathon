@@ -53,6 +53,9 @@ export function CompanyStep({ firstRun, onNext, onDone }: { firstRun: boolean; o
       .then((c) => {
         if (id !== run.current) return;
         setCompany(c);
+        // First run: "Start watching" saves what was read and goes straight to the agents;
+        // the steps stay on Start for editing later.
+        if (firstRun) return api.saveCompany(c).then(() => onDone?.());
       })
       .catch((err: unknown) => id === run.current && setReadError(errorText(err)))
       .finally(() => id === run.current && setReading(false));
@@ -89,7 +92,7 @@ export function CompanyStep({ firstRun, onNext, onDone }: { firstRun: boolean; o
   return (
     <div className={s.step}>
       <header className={s.head}>
-        <h1>Paste your website.</h1>
+        <h1>{firstRun ? "Paste your website. Kairos starts watching." : "Paste your website."}</h1>
         <p className="muted">We read it and fill in the fields below. You can edit everything.</p>
       </header>
 
@@ -115,7 +118,7 @@ export function CompanyStep({ firstRun, onNext, onDone }: { firstRun: boolean; o
             }}
           />
           <button type="submit" className={`btn btn-big ${company ? "" : "btn-primary"}`} disabled={!raw.trim() || reading}>
-            {reading ? <><span className={`spinner ${s.btnSpin}`} aria-hidden /> Reading</> : company ? "Read again" : "Read my site"}
+            {reading ? <><span className={`spinner ${s.btnSpin}`} aria-hidden /> Reading</> : company ? "Read again" : firstRun ? "Start watching" : "Read my site"}
           </button>
         </div>
         {invalid && (

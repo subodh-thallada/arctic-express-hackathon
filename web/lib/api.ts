@@ -143,11 +143,17 @@ const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 export const isSample = BASE === "";
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(BASE + path, {
-    method: body === undefined ? "GET" : "POST",
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    // fetch only throws when nothing answered (down, wrong port, CORS): say that in words.
+    throw new Error(`Cannot reach the backend at ${BASE}. Is it running, and does it allow this origin (CORS)?`);
+  }
   if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
   return res.json() as Promise<T>;
 }
@@ -176,6 +182,8 @@ export const api = {
   getDrops: () => (isSample ? sample.getDrops() : call<Drop[]>("/api/drops")),
   addDrop: (d: { kind: DropKind; name: string; detail?: string }) => (isSample ? sample.addDrop(d) : call<Drop[]>("/api/drops", d)),
   removeDrop: (id: string) => (isSample ? sample.removeDrop(id) : call<Drop[]>(`/api/drops/${id}/remove`, {})),
+  // The last agent events, oldest first (the live stream only carries what happens from now on).
+  getActivity: () => (isSample ? sample.getActivity() : call<ActivityEvent[]>("/api/activity")),
   getLearnings: () => (isSample ? sample.getLearnings() : call<Learning[]>("/api/learnings")),
 
   // Workspaces: the demo switches between ready ones. A backend with one workspace may return [].
@@ -193,7 +201,13 @@ export const api = {
   live(onMessage: (m: LiveMessage) => void): () => void {
     if (isSample) return sample.startReplay(onMessage);
     const es = new EventSource(BASE + "/api/live");
-    es.onmessage = (e) => onMessage(JSON.parse(e.data) as LiveMessage);
+    es.onmessage = (e) => {
+      try {
+        onMessage(JSON.parse(e.data) as LiveMessage);
+      } catch {
+        // one malformed message must not stop the stream
+      }
+    };
     return () => es.close();
   },
   // Sample only: restart the scripted replay from the beginning.

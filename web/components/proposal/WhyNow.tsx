@@ -86,6 +86,7 @@ export function WhyNow({ proposal, trendTitle }: { proposal: Proposal; trendTitl
       {proposal.why && <p className={s.whyLine}><span className={s.ink}>Why now:</span> {proposal.why}</p>}
       <ScoreBar score={proposal.score} />
       <Sources sources={proposal.sources} />
+      <p className={s.meta}><a href={`/intelligence?t=${encodeURIComponent(proposal.trendId)}`}>See how it decided →</a></p>
       {proposal.learnedFrom && (
         <p className={s.meta}><span className={s.label}>Learned from</span> {proposal.learnedFrom}</p>
       )}

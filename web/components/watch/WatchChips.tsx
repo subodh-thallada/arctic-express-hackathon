@@ -85,7 +85,7 @@ export function WatchChips() {
         ),
       )}
       {sites.length > 0 && (
-        <a href="/company?step=2" className={s.more} title="The source sites the agents found">
+        <a href="/start?step=2" className={s.more} title="The source sites the agents found">
           + {sites.filter((w) => w.on).length} source sites
         </a>
       )}

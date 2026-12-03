@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { api, isSample, type Company, type Mode, type Workspace } from "@/lib/api";
 import { CompanySetup } from "./company/CompanySetup";
+import { PlanView } from "./plan/PlanView";
 import s from "./Shell.module.css";
 
 // Screens call this after anything that moves credits, the mode or the inbox, so the rail follows.
@@ -11,7 +12,7 @@ export function notifyWallet() {
   window.dispatchEvent(new Event("wallet-changed"));
 }
 
-const PLACE: Record<string, string> = { "/": "Pipeline", "/company": "Company", "/plan": "Plan" };
+const PLACE: Record<string, string> = { "/start": "Start", "/": "Agents", "/intelligence": "Knowledge graph", "/plan": "Plan and mode" };
 
 type Item = { href: string; label: string; icon: React.ReactNode; count?: "inbox" };
 const ic = (d: string) => (
@@ -20,12 +21,12 @@ const ic = (d: string) => (
   </svg>
 );
 const ITEMS: Item[] = [
-  { href: "/", label: "Pipeline", icon: ic("M2.5 3.5h11M2.5 8h11M2.5 12.5h11"), count: "inbox" },
-  { href: "/company", label: "Company", icon: ic("M3 13.5v-9l5-2 5 2v9M6 13.5v-3h4v3M6 6.5h.01M10 6.5h.01") },
-  { href: "/plan", label: "Plan", icon: ic("M2.5 4.5h11v8h-11zM2.5 7h11M5 10h2") },
+  { href: "/start", label: "Start", icon: ic("M3 8h10M9 4l4 4-4 4") },
+  { href: "/", label: "Agents", icon: ic("M2.5 3.5h11M2.5 8h11M2.5 12.5h11"), count: "inbox" },
+  { href: "/intelligence", label: "Knowledge graph", icon: ic("M4 4.5a1.5 1.5 0 1 0 0-.01M12 4.5a1.5 1.5 0 1 0 0-.01M8 12a1.5 1.5 0 1 0 0-.01M5.3 5.3l1.9 5.2M10.7 5.3l-1.9 5.2M5.5 4h5") },
 ];
 
-function Rail({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+function Rail({ open, onToggle, onPlan }: { open: boolean; onToggle: () => void; onPlan: () => void }) {
   const path = usePathname();
   const [credits, setCredits] = useState<number | null>(null);
   const [waiting, setWaiting] = useState(0);
@@ -88,10 +89,10 @@ function Rail({ open, onToggle }: { open: boolean; onToggle: () => void }) {
           </select>
         </label>
       )}
-        <Link href="/plan" className={s.item} title="Credits">
+        <button className={`${s.item} ${s.creditBtn}`} onClick={onPlan} title="Plan and mode">
           <span className={`${s.icon} mono`}>{credits ?? "–"}</span>
-          {open && <span className={s.label}>{credits === 1 ? "credit" : "credits"}</span>}
-        </Link>
+          {open && <span className={s.label}>{credits === 1 ? "credit" : "credits"} · plan and mode</span>}
+        </button>
       </div>
     </nav>
   );
@@ -133,13 +134,41 @@ function Controls() {
   );
 }
 
+// Plan and mode is not a place of its own: it slides in over whatever is on screen.
+function PlanDrawer({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className={s.drawerRoot} role="dialog" aria-modal="true" aria-label="Plan and mode">
+      <div className={s.scrim} onClick={onClose} />
+      <section className={s.drawer}>
+        <button className={`btn btn-small btn-quiet ${s.drawerClose}`} onClick={onClose} aria-label="Close plan and mode">Close ×</button>
+        <PlanView />
+      </section>
+    </div>
+  );
+}
+
 export function Shell({ children }: { children: React.ReactNode }) {
   const [company, setCompany] = useState<Company | null | undefined>(undefined);
+  const [down, setDown] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
+  const [plan, setPlan] = useState(false);
+  const router = useRouter();
   const [ws, setWs] = useState(0);
   const path = usePathname();
 
-  const check = useCallback(() => api.getCompany().then(setCompany).catch(() => setCompany(null)), []);
+  const check = useCallback(
+    () =>
+      api.getCompany().then(
+        (c) => { setDown(null); setCompany(c); },
+        (e) => { setDown(e instanceof Error ? e.message : "The backend did not answer."); setCompany(undefined); },
+      ),
+    [],
+  );
   useEffect(() => {
     check();
     const onWs = () => { setWs((n) => n + 1); check(); };
@@ -147,18 +176,30 @@ export function Shell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("workspace-changed", onWs);
   }, [check]);
 
+  if (down)
+    return (
+      <div className="page">
+        <div className={s.down} role="alert">
+          <span className={s.word}>Kairos</span>
+          <h1>The backend is not answering.</h1>
+          <p className="error">{down}</p>
+          <p className="muted">Start it, or run the frontend without NEXT_PUBLIC_API_BASE to use the built-in sample data.</p>
+          <div><button className="btn btn-primary" onClick={() => { setDown(null); check(); }}>Try again</button></div>
+        </div>
+      </div>
+    );
   if (company === undefined) return <div className="state"><span className="spinner" /></div>;
   // First run: the setup wizard is the whole screen until a company is saved.
   if (company === null)
     return (
       <>
         <header className={s.firstRun}><span className={s.word}>Kairos</span></header>
-        <CompanySetup firstRun onDone={check} />
+        <CompanySetup firstRun onDone={() => { router.push("/"); check(); }} />
       </>
     );
   return (
     <div className={`${s.frame} ${open ? "" : s.compact}`}>
-      <Rail open={open} onToggle={() => setOpen((o) => !o)} />
+      <Rail open={open} onToggle={() => setOpen((o) => !o)} onPlan={() => setPlan(true)} />
       <div className={s.main}>
         <header className={s.top}>
           <span className={s.where}>{PLACE[path] ?? "Kairos"} <span className={s.company}>· {company.name}</span></span>
@@ -166,6 +207,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </header>
         <main key={ws}>{children}</main>
       </div>
+      {plan && <PlanDrawer onClose={() => setPlan(false)} />}
     </div>
   );
 }

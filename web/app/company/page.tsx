@@ -1,15 +1,7 @@
-"use client";
-import { CompanySetup } from "@/components/company/CompanySetup";
-import { DropZone, Learned } from "@/components/drop/Drop";
+import { redirect } from "next/navigation";
 
-export default function Page() {
-  return (
-    <>
-      <CompanySetup firstRun={false} />
-      <div style={{ maxWidth: 640, margin: "0 auto", padding: "0 16px 48px", display: "grid", gap: 16 }}>
-        <DropZone />
-        <Learned />
-      </div>
-    </>
-  );
+// Company lives on Start now.
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+  const q = await searchParams;
+  redirect(q.step ? `/start?step=${encodeURIComponent(q.step)}` : "/start");
 }

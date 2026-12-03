@@ -46,6 +46,7 @@ type WsState = {
   watches: Watch[];
   learnings: Learning[];
   drops?: Drop[];
+  log?: ActivityEvent[]; // the last agent events, oldest first, for the graph and its replay
   replayDone: boolean;
   replayStep?: number;
 };
@@ -534,7 +535,21 @@ function flushPaused() {
   q.forEach((f, i) => setTimeout(f, 500 + i * 900));
 }
 
-export function startReplay(onMessage: (m: LiveMessage) => void): () => void {
+const LOG_MAX = 160;
+export function getActivity() {
+  return wait(load().log ?? [], 0);
+}
+
+export function startReplay(listener: (m: LiveMessage) => void): () => void {
+  // Every agent event is also kept, so a view opened later can draw what already happened.
+  const onMessage = (m: LiveMessage) => {
+    if (m.type === "activity") {
+      const s = load();
+      s.log = [...(s.log ?? []), m.event].slice(-LOG_MAX);
+      persist();
+    }
+    listener(m);
+  };
   running?.stop();
   paused = [];
   emitNow = onMessage;
