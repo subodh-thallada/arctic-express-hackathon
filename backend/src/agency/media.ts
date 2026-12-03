@@ -31,6 +31,25 @@ export async function moderate(proposal: Proposal, kind: MediaJob["kind"]): Prom
   return { ...job, ...patch };
 }
 
+const slotKey = () => `video_slots:${new Date().toISOString().slice(0, 10)}`;
+
+/** Count a clip against today's cap; false when the cap is reached. */
+export async function takeVideoSlot(): Promise<boolean> {
+  const used = Number((await store().settings.get(slotKey()))?.value ?? 0);
+  if (used >= config.video.dailyVideoCap) return false;
+  await store().settings.upsert({ id: slotKey(), value: used + 1 });
+  return true;
+}
+
+async function releaseVideoSlot(): Promise<void> {
+  const used = Number((await store().settings.get(slotKey()))?.value ?? 0);
+  await store().settings.upsert({ id: slotKey(), value: Math.max(0, used - 1) });
+}
+
+export async function videoSlotsLeft(): Promise<number> {
+  return Math.max(0, config.video.dailyVideoCap - Number((await store().settings.get(slotKey()))?.value ?? 0));
+}
+
 /** Submit one render. Idempotent per proposal and kind, so a retry never pays for a second clip. */
 export async function startRender(proposalId: string, kind: MediaJob["kind"]): Promise<void> {
   const p = await store().proposals.get(proposalId);
@@ -46,17 +65,31 @@ export async function startRender(proposalId: string, kind: MediaJob["kind"]): P
     await emit("media.blocked", `${kind} prompt refused by moderation`, { brandId: p.brandId, data: { proposalId: p.id } });
     return;
   }
+  if (kind === "video" && !(await takeVideoSlot())) {
+    await saveMedia(p.id, kind, { status: "skipped", error: `Today's video budget (${config.video.dailyVideoCap} clips) is used up; the script stays ready` });
+    await emit("media.capped", `Today's ${config.video.dailyVideoCap} clips are made; this one keeps its script and storyboard.`, {
+      brandId: p.brandId, agent: "Video", kind: "think", action: "Video budget reached", trendId: p.origin.refId,
+    });
+    return;
+  }
   const endpoint = kind === "video" ? config.video.higgsfieldVideoModel : config.video.higgsfieldImageModel;
-  const body =
-    kind === "video"
-      ? hf.videoBody(job.prompt, p.content.video.aspectRatio, p.content.video.durationSeconds || config.video.videoSeconds)
-      : hf.imageBody(job.prompt, aspectForImage(p.content.video.aspectRatio));
+  // Clips stay short on purpose: a quick demo clip, not a film (the user's spending instruction, 2026-12-03).
+  const seconds = Math.min(p.content.video.durationSeconds || config.video.videoSeconds, config.video.videoSeconds);
+  const body = kind === "video" ? hf.videoBody(endpoint, job.prompt, p.content.video.aspectRatio, seconds) : hf.imageBody(job.prompt, aspectForImage(p.content.video.aspectRatio));
   const webhookUrl = config.publicBaseUrl ? `${config.publicBaseUrl}/api/webhooks/higgsfield` : undefined;
   try {
     const r = await hf.submit(endpoint, body, { webhookUrl, idempotencyKey: `${p.id}-${kind}` });
     await saveMedia(p.id, kind, { status: "queued", jobId: r.request_id, model: endpoint, provider: "higgsfield", error: undefined });
-    await emit("media.started", `Rendering ${kind} with ${endpoint}`, { brandId: p.brandId, data: { proposalId: p.id, requestId: r.request_id } });
+    await emit("media.started", kind === "video" ? `${seconds} s vertical clip on ${endpoint.split("/").slice(0, 2).join(" ")}, from the pack's video prompt.` : "Cover still for the pack.", {
+      brandId: p.brandId,
+      agent: "Video",
+      kind: "make",
+      action: kind === "video" ? "Generating the video" : "Making the cover",
+      trendId: p.origin.refId,
+      data: { proposalId: p.id, requestId: r.request_id },
+    });
   } catch (err) {
+    if (kind === "video") await releaseVideoSlot();
     await saveMedia(p.id, kind, { status: "failed", error: (err as Error).message.slice(0, 300) });
     await emit("media.failed", `${kind} render failed to start: ${(err as Error).message.slice(0, 120)}`, { brandId: p.brandId });
   }

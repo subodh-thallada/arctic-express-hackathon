@@ -1,0 +1,7 @@
+{
+  "status": "queued",
+  "request_id": "01a23bfc-5fb3-7eec-b674-39ab81c63be7",
+  "status_url": "https://api.higgsfield.ai/requests/01a23bfc-5fb3-7eec-b674-39ab81c63be7/status",
+  "cancel_url": "https://api.higgsfield.ai/requests/01a23bfc-5fb3-7eec-b674-39ab81c63be7/cancel",
+  "expires_after": 604800
+}

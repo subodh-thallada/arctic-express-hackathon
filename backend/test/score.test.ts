@@ -53,6 +53,10 @@ describe("decide (under 50 declined, 50 and over proposed, 80 and over act now)"
       "Off brand: Nothing to say about it",
     );
   });
+  it("counts a format's viral posts as its sources and says so when only one uses it", () => {
+    expect(decide(parts(10, 20, 6, 8), { fitKnown: true, hosts: 1, ageHours: 4, unit: "post" }).reason).toBe("Only one viral post uses it so far");
+    expect(decide(parts(30, 28, 8, 8), { fitKnown: true, hosts: 3, ageHours: 4, unit: "post" }).status).toBe("proposed");
+  });
   it("judges a competitor post by its movement, not by its single source", () => {
     expect(decide(parts(10, 25, 2, 8), { fitKnown: true, hosts: 1, ageHours: 10, kind: "competitor" }).reason).toBe("Not taking off yet");
   });

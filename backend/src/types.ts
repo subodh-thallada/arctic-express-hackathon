@@ -48,6 +48,13 @@ export interface Brand {
   autopilotChannels?: Channel[];
   /** Render the video after the yes (default) or before proposing. */
   videoTiming?: "on_accept" | "first";
+  /** Channels Kairos may never stop posting to. */
+  pinnedChannels?: Channel[];
+  /** What the startup told Kairos by hand on the Intelligence stack. */
+  knowledgeNotes?: { id: string; kind: "rule" | "note"; text: string; pinned?: boolean; at: string }[];
+  /** Kairos-made knowledge the startup pinned, or removed (Kairos does not bring a removed one back). */
+  knowledgePins?: string[];
+  knowledgeHidden?: string[];
   /** How often to post: Autopilot keeps to it, and an evergreen piece is written when nothing moves for that long. */
   rhythm?: { count: number; per: "day" | "week" };
   /** The watch list the startup can switch on and off. */
@@ -68,6 +75,8 @@ export interface WatchItem {
   target: string;
   on: boolean;
   addedByUser?: boolean;
+  /** Kairos may never switch it off. */
+  pinned?: boolean;
 }
 
 export interface Engagement {
@@ -81,7 +90,8 @@ export interface Engagement {
 export interface Signal {
   id: string;
   brandId: string;
-  kind: "trend" | "competitor_post";
+  /** viral_post: a high-engagement post on a network, read for its format (LinkedIn, X, TikTok, Reels, Shorts). */
+  kind: "trend" | "competitor_post" | "viral_post";
   /** What produced it: keenable_search, keenable_monitor, hackernews, reddit, google_trends, ... */
   source: string;
   platform: Platform;
@@ -97,10 +107,22 @@ export interface Signal {
   /** Topic label assigned by clustering; signals with the same label are one story. */
   topic?: string;
   viralScore?: number;
+  /** Viral posts: the reusable structure the format analyst read from it. */
+  format?: PostFormat;
   /** Competitor posts: what makes the post work, from the analyst; set once the post was judged. */
   mechanism?: string;
   /** True once a proposal was created from this signal. */
   used?: boolean;
+}
+
+/** A post format worth copying: its structure and hook, never its words (product.md "Content rules"). */
+export interface PostFormat {
+  network: Channel;
+  name: string;
+  /** The structure, line by line, in abstract terms ("Line 1: a contrarian claim in under 8 words"). */
+  skeleton: string[];
+  hook: string;
+  why: string;
 }
 
 export interface Trend {
@@ -122,6 +144,8 @@ export interface Trend {
   parts: { sources: number; recency: number; movement: number; fit: number };
   /** Why it was declined, in plain words. */
   reason?: string;
+  /** Set when the trend is a post format several viral posts share. */
+  format?: PostFormat;
   /** Our readings of it over time: movement is measured between them. */
   readings?: { at: string; hosts: number; engagement: number }[];
   fitScore?: number;

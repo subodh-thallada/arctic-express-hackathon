@@ -46,7 +46,15 @@ export interface Verdict {
 
 export function decide(
   p: ScoreParts,
-  ctx: { fitKnown: boolean; hosts: number; ageHours: number; fitReason?: string; kind?: "competitor" | "community" | "topic" },
+  ctx: {
+    fitKnown: boolean;
+    hosts: number;
+    ageHours: number;
+    fitReason?: string;
+    kind?: "competitor" | "community" | "topic";
+    /** What `hosts` counts: independent sites, or (for a post format) independent viral posts. */
+    unit?: "site" | "post";
+  },
 ): Verdict {
   const score = totalOf(p);
   // No pack is written before the fit is judged: that check is where the never list and brand sense apply.
@@ -55,7 +63,7 @@ export function decide(
   let reason = "Not confident enough";
   // A competitor post is one page by nature; what matters is whether it moves.
   if (ctx.kind === "competitor" && p.movement < 5 && p.recency > 0) reason = "Not taking off yet";
-  else if (ctx.hosts <= 1 && ctx.kind !== "competitor") reason = "One source only";
+  else if (ctx.hosts <= 1 && ctx.kind !== "competitor") reason = ctx.unit === "post" ? "Only one viral post uses it so far" : "One source only";
   else if (p.recency === 0) reason = `Too old: the newest source is ${Math.round(ctx.ageHours / 24)} days old`;
   else if (ctx.fitKnown && p.fit < 5) reason = ctx.fitReason ? `Off brand: ${ctx.fitReason}` : "Off brand";
   return { status: "refused", score, actNow: false, reason };

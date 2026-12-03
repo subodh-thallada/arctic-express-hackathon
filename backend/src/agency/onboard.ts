@@ -119,7 +119,7 @@ export function deriveWatchItems(b: Pick<Brand, "competitors" | "trendQueries">)
   return [
     ...b.competitors.map((c) => ({ id: `c-${slug(c.name)}`, label: c.name, kind: "competitor" as const, target: c.website || c.name, on: true })),
     ...b.trendQueries.map((q) => ({ id: `t-${slug(q)}`, label: q, kind: "topic" as const, target: q, on: true })),
-    ...COMMUNITIES.map((c) => ({ id: `m-${c.key}`, label: c.label, kind: "community" as const, target: c.key, on: true })),
+    ...COMMUNITIES.map((c) => ({ id: `m-${c.key}`, label: c.label, kind: "community" as const, target: c.url, on: true })),
   ];
 }
 

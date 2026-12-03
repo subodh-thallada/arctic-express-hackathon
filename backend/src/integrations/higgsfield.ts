@@ -65,14 +65,33 @@ export function estimate(endpoint: string, body: Record<string, unknown>): Promi
   });
 }
 
-/** Seedance-style text-to-video body; extra fields are rejected by the API, so only send what the model takes. */
-export function videoBody(prompt: string, aspectRatio: string, seconds: number): Record<string, unknown> {
-  return {
-    prompt,
-    duration: Math.max(4, Math.min(15, Math.round(seconds))),
-    resolution: config.video.videoResolution,
-    aspect_ratio: aspectRatio,
-  };
+/** product.md "Content rules": no one's face, logo or words end up in a clip. */
+export const NEGATIVE_PROMPT = "text, captions, subtitles, watermark, logo, brand marks, real celebrity, recognizable real person, distorted hands, blurry";
+
+/**
+ * Each model takes its own fields and rejects extras (`additionalProperties: false`), so the body is built per model.
+ * Shapes and duration ranges are from the endpoint schemas on docs.higgsfield.ai, read 2026-12-03.
+ */
+export function videoBody(model: string, prompt: string, aspectRatio: string, seconds: number): Record<string, unknown> {
+  const s = Math.round(seconds);
+  if (model.startsWith("pixverse/")) {
+    return {
+      prompt: prompt.slice(0, 5000),
+      duration: Math.max(1, Math.min(15, s)),
+      resolution: config.video.videoResolution,
+      aspect_ratio: aspectRatio,
+      generate_audio: false,
+      negative_prompt: NEGATIVE_PROMPT,
+    };
+  }
+  if (model.startsWith("alibaba/wan-3.0")) {
+    return { prompt, duration: Math.max(2, Math.min(30, s)), resolution: config.video.videoResolution, aspect_ratio: aspectRatio, generate_audio: false };
+  }
+  if (model.startsWith("kling-video/v2.5-turbo")) {
+    return { prompt, duration: s > 7 ? 10 : 5, negative_prompt: NEGATIVE_PROMPT };
+  }
+  // Seedance 2.0 and the like: 4 s minimum.
+  return { prompt, duration: Math.max(4, Math.min(15, s)), resolution: config.video.videoResolution, aspect_ratio: aspectRatio, generate_audio: false };
 }
 
 export function imageBody(prompt: string, aspectRatio: string): Record<string, unknown> {

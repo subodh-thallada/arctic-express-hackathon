@@ -215,7 +215,7 @@ describe("watch list, drops, mode, top-up", () => {
       })
     ).body;
     expect(m).toEqual({
-      mode: "autopilot", dailyBudget: 4, channels: ["x"], paused: true, focus: "pricing", videoTiming: "first", rhythm: { count: 3, per: "week" }, follow: ["tiktok"],
+      mode: "autopilot", dailyBudget: 4, channels: ["x"], paused: true, focus: "pricing", videoTiming: "first", rhythm: { count: 3, per: "week" }, follow: ["tiktok"], pinned: [],
     });
     // Following a network's trend pages is its community watch.
     const watches = (await v.call("/k/api/watches")).body as { id: string; on: boolean }[];

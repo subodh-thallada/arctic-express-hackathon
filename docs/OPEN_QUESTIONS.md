@@ -44,3 +44,8 @@ Who: user · Opened: 2026-12-03 · Blocks: fully hands-off posting
 Known: product.md ("CREEM: Subscription") ties Autopilot to the plan, and the backend enforces that by default (AUTOPILOT_REQUIRES_PLAN). The Kairos screens have no subscribe step (Plan only tops up credits), so with the gate on the Autopilot switch silently snaps back. The deployment runs with AUTOPILOT_REQUIRES_PLAN=false: Autopilot still only takes packs scoring 80+, inside the daily budget and the credit balance
 Settles it: the team either adds a subscribe button on Plan (POST /api/brands/:id/checkout {sku: "autopilot"} exists) and turns the gate back on, or writes that Autopilot is free and metered by credits
 Who: team · Opened: 2026-12-03 · Blocks: nothing
+
+## Q-009 — Viral LinkedIn and X posts in real time need a paid or authenticated source
+Known: no public, login-free page lists viral LinkedIn or X posts hourly (research 2026-12-03: Taplio's "trending" page shows 2024 posts under today's date; X post mirrors are suspended). The radar finds them through Keenable's index, which is days fresh, not minutes; X trending topics are hourly
+Settles it: the team chooses a paid route (X API, a scraping vendor) or accepts Keenable's freshness for posts
+Who: team · Opened: 2026-12-03 · Blocks: minute-level freshness for LinkedIn and X posts only

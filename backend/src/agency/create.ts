@@ -5,7 +5,8 @@ import { fetchPages } from "../integrations/keenable";
 import { callStructured } from "../integrations/llm";
 import { store } from "../store";
 import { higgsfieldConfigured } from "../integrations/higgsfield";
-import type { Brand, ContentPackage, Drop, Evidence, MediaJob, Proposal, Signal, Trend } from "../types";
+import type { Brand, ContentPackage, Drop, Evidence, MediaJob, PostFormat, Proposal, Signal, Trend } from "../types";
+import { NETWORK_LABEL } from "./platforms";
 import { newId, now, truncate } from "../util";
 import { startRender } from "./media";
 import { DEFAULT_GUARDRAILS } from "./onboard";
@@ -14,6 +15,7 @@ import { CREATE_SYSTEM, createSchema } from "./prompts";
 export type Moment =
   | { type: "trend"; trend: Trend; signals: Signal[]; angle?: string }
   | { type: "competitor_post"; post: Signal; mechanism?: string; trend?: Trend }
+  | { type: "format"; trend: Trend; signals: Signal[]; format: PostFormat; angle?: string }
   | { type: "manual"; title: string; url?: string; text?: string };
 
 const DROP_USE: Record<Drop["kind"], string> = {
@@ -97,6 +99,30 @@ async function momentText(m: Moment): Promise<{ title: string; text: string; evi
       origin: { type: "trend", refId: m.trend.id, title: m.trend.topic },
     };
   }
+  if (m.type === "format") {
+    const f = m.format;
+    const examples = [...m.signals]
+      .sort((a, b) => (b.viralScore ?? 0) - (a.viralScore ?? 0))
+      .slice(0, 4)
+      .map((s) => `- [${s.platform} | ${s.engagement ? JSON.stringify(s.engagement) : "counts not shown"}] ${s.title}: ${truncate(s.snippet, 280)}`);
+    const title = `${NETWORK_LABEL[f.network]} format: ${f.name}`;
+    const lines = [
+      `VIRAL FORMAT on ${NETWORK_LABEL[f.network]}: "${f.name}", used by ${m.signals.length} post${m.signals.length === 1 ? "" : "s"} that are taking off right now.`,
+      `Why it works: ${f.why}`,
+      `Hook pattern: ${f.hook}`,
+      `Skeleton (follow it line by line for ${NETWORK_LABEL[f.network]}):`,
+      ...f.skeleton.map((l, i) => `${i + 1}. ${l}`),
+      m.angle ? `Suggested angle for this brand: ${m.angle}` : "",
+      "Example posts in this format (study the shape; never reuse their words, claims, footage or music):",
+      ...examples,
+    ];
+    return {
+      title,
+      text: lines.filter(Boolean).join("\n"),
+      evidence: evidenceOf(m.signals),
+      origin: { type: "trend", refId: m.trend.id, url: m.signals[0]?.url, title },
+    };
+  }
   if (m.type === "competitor_post") {
     let body = m.post.snippet;
     try {
@@ -133,7 +159,14 @@ export async function createProposal(brand: Brand, moment: Moment): Promise<Prop
   const trend = moment.type === "manual" ? undefined : moment.trend;
   const say = (agent: "Writer" | "Video" | "Publisher", kind: "make" | "think" | "ready", action: string, note: string) =>
     emit(`pack.${agent.toLowerCase()}`, note, { brandId: brand.id, agent, kind, action, trendId: trend?.id });
-  await say("Writer", "make", "Writing the pack", `Angle: ${truncate(moment.type === "trend" ? moment.angle ?? m.title : moment.type === "competitor_post" ? moment.mechanism ?? m.title : m.title, 160)}`);
+  const angle =
+    moment.type === "trend" || moment.type === "format" ? moment.angle ?? m.title : moment.type === "competitor_post" ? moment.mechanism ?? m.title : m.title;
+  await say(
+    "Writer",
+    "make",
+    moment.type === "format" ? `Writing it in the ${NETWORK_LABEL[moment.format.network]} format` : "Writing the pack",
+    moment.type === "format" ? `Same structure as the viral posts, all new words. ${truncate(angle, 120)}` : `Angle: ${truncate(angle, 160)}`,
+  );
   const res = await callStructured<ContentPackage>({
     tier: "heavy",
     system: CREATE_SYSTEM,
@@ -165,7 +198,9 @@ export async function createProposal(brand: Brand, moment: Moment): Promise<Prop
     updatedAt: now(),
   };
   await say("Writer", "think", "Checking your never list", `Kept: ${(brand.guardrails ?? DEFAULT_GUARDRAILS).join(" · ")}.`);
-  const videoFirst = brand.videoTiming === "first" || config.video.renderOn === "proposal";
+  // "Act now" packs (product.md: 80 and over) render their clip straight away, so the yes is on a finished video.
+  const actNow = (trend?.score ?? 0) >= config.video.autoVideoScore;
+  const videoFirst = brand.videoTiming === "first" || config.video.renderOn === "proposal" || actNow;
   await say(
     "Video",
     "make",

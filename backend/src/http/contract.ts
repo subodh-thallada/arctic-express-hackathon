@@ -3,7 +3,7 @@
  * Vercel app proxies /api/* here (D-014), so the active workspace is a cookie per visitor: two people looking at
  * the demo never switch each other's company.
  */
-import { Router, type Request, type Response } from "express";
+import { Router, raw, type Request, type Response } from "express";
 import { emit, onActivity } from "../activity";
 import { balance, checkout } from "../agency/billing";
 import { hashtags } from "../agency/distribute";
@@ -12,6 +12,7 @@ import { DEFAULT_GUARDRAILS, ensureWatches, normalizeWebsite, readBrief, saveCom
 import { acceptProposal, editDraft, publishChannel, rejectProposal, takeDown } from "../agency/proposals";
 import { isScanning, rescore, scanBrand, watchList } from "../agency/scan";
 import { packPrice } from "../agency/create";
+import { NETWORK_LABEL } from "../agency/platforms";
 import { config } from "../config";
 import { higgsfieldConfigured } from "../integrations/higgsfield";
 import { store } from "../store";
@@ -173,12 +174,22 @@ async function trendOf(t: Trend): Promise<KTrend> {
   const lead = signals[0];
   return {
     id: t.id,
-    title: t.kind === "competitor" && lead ? `${lead.competitor ?? "Competitor"}: ${truncate(lead.title, 110)}` : cap(t.topic),
+    title: t.format
+      ? `${NETWORK_LABEL[t.format.network]} format: ${cap(t.format.name)}`
+      : t.kind === "competitor" && lead
+        ? `${lead.competitor ?? "Competitor"}: ${truncate(lead.title, 110)}`
+        : cap(t.topic),
     kind: t.kind ?? "topic",
     score: t.score ?? 0,
     status: t.status ?? "watching",
     reason: t.reason,
-    why: t.kind === "competitor" ? t.summary : t.fitReason ? `${t.summary} ${t.fitReason}` : t.summary,
+    why: t.format
+      ? `${signals.length} viral post${signals.length === 1 ? "" : "s"} use it. ${t.format.why} Hook: ${t.format.hook}`
+      : t.kind === "competitor"
+        ? t.summary
+        : t.fitReason
+          ? `${t.summary} ${t.fitReason}`
+          : t.summary,
     parts: t.parts,
     sources: signals.map(sourceOf),
     proposalId: t.proposalId,
@@ -302,7 +313,7 @@ async function walletOf(b: Brand) {
 const FOLLOW: Record<Channel, string> = { tiktok: "tiktok-sounds", instagram: "reels", youtube: "shorts", linkedin: "linkedin", x: "x-today" };
 
 function modeOf(b: Brand) {
-  const on = new Set(watchList(b).filter((w) => w.kind === "community" && w.on).map((w) => w.target));
+  const on = new Set(watchList(b).filter((w) => w.kind === "community" && w.on).map((w) => w.id.slice(2)));
   return {
     mode: b.autopilot ? ("autopilot" as const) : ("approve" as const),
     dailyBudget: b.dailyBudget ?? 3,
@@ -312,6 +323,7 @@ function modeOf(b: Brand) {
     videoTiming: b.videoTiming ?? ("on_accept" as const),
     rhythm: b.rhythm ?? { count: 1, per: "day" as const },
     follow: POST_CHANNELS.filter((c) => on.has(FOLLOW[c])),
+    pinned: b.pinnedChannels ?? [],
   };
 }
 
@@ -328,6 +340,57 @@ async function watchesOf(b: Brand): Promise<WatchItem[]> {
     .slice(0, 12)
     .map(([h]) => ({ id: `s-${h}`, label: h, kind: "site" as const, target: h, on: true }));
   return [...list, ...sites];
+}
+
+/** The one file of a multipart body (field "file"); the notch sends exactly one per request. */
+export function parseMultipartFile(body: Buffer, contentType: string): { name: string; type: string; data: Buffer } | null {
+  const boundary = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
+  if (!boundary || !Buffer.isBuffer(body)) return null;
+  const marker = Buffer.from(`--${boundary[1] ?? boundary[2]}`);
+  let at = body.indexOf(marker);
+  while (at >= 0) {
+    const next = body.indexOf(marker, at + marker.length);
+    if (next < 0) break;
+    const part = body.subarray(at + marker.length, next);
+    const headEnd = part.indexOf("\r\n\r\n");
+    if (headEnd >= 0) {
+      const head = part.subarray(0, headEnd).toString("utf8");
+      if (/name="file"/i.test(head)) {
+        const name = head.match(/filename="([^"]*)"/i)?.[1] || "file";
+        const type = head.match(/content-type:\s*([^\r\n]+)/i)?.[1]?.trim() || "application/octet-stream";
+        return { name, type, data: part.subarray(headEnd + 4, part.length - 2) };
+      }
+    }
+    at = next;
+  }
+  return null;
+}
+
+type KKnowledge = { id: string; kind: "voice" | "audience" | "rule" | "learned" | "note"; text: string; origin: "kairos" | "user"; pinned?: boolean };
+
+/** "never joke about security" → "joke about security": the guardrail list holds what never to do. */
+const ruleText = (t: string) => t.replace(/^(never|no|don't|do not|dont)\s+/i, "").replace(/\.$/, "").trim();
+
+/**
+ * The Intelligence stack: what Kairos knows about the company. Voice, audience and rules come from the card, learned
+ * items from decisions, notes and rules from the startup. Removed Kairos items stay hidden; pins are kept.
+ */
+async function knowledgeOf(b: Brand): Promise<KKnowledge[]> {
+  const hidden = new Set(b.knowledgeHidden ?? []);
+  const pins = new Set(b.knowledgePins ?? []);
+  const notes = b.knowledgeNotes ?? [];
+  const userRules = new Set(notes.filter((n) => n.kind === "rule").map((n) => ruleText(n.text)));
+  const out: KKnowledge[] = [];
+  if (b.voice) out.push({ id: "voice", kind: "voice", text: b.voice, origin: "kairos" });
+  if (b.audience) out.push({ id: "audience", kind: "audience", text: b.audience, origin: "kairos" });
+  for (const g of b.guardrails ?? DEFAULT_GUARDRAILS) {
+    if (userRules.has(g)) continue;
+    out.push({ id: `rule-${Buffer.from(g).toString("base64url").slice(0, 24)}`, kind: "rule", text: g, origin: "kairos" });
+  }
+  const learned = await store().learnings.find({ brandId: b.id }, { sort: "at", desc: true, limit: 12 });
+  for (const l of learned) if (l.from !== "seed" && l.from !== "drop") out.push({ id: l.id, kind: "learned", text: l.text, origin: "kairos" });
+  const visible = out.filter((k) => !hidden.has(k.id)).map((k) => (pins.has(k.id) ? { ...k, pinned: true } : k));
+  return [...visible, ...notes.map((n) => ({ id: n.id, kind: n.kind, text: n.text, origin: "user" as const, pinned: n.pinned }))];
 }
 
 const DROP_EFFECT: Record<DropKind, (name: string, detail?: string) => string> = {
@@ -493,6 +556,72 @@ export function contractRouter(): Router {
     res.json(await watchesOf(updated));
   });
 
+  r.post("/watches/:id/pin", async (req, res) => {
+    const b = await mustActive(req);
+    const pinned = Boolean(req.body?.pinned);
+    const w = (await watchesOf(b)).find((x) => x.id === req.params.id);
+    if (!w) throw new HttpError(404, "That watch is gone.");
+    const items = watchList(b);
+    const next = items.some((x) => x.id === w.id) ? items.map((x) => (x.id === w.id ? { ...x, pinned } : x)) : [...items, { ...w, pinned }];
+    const updated = (await store().brands.update(b.id, { watchItems: next, updatedAt: now() }))!;
+    res.json(await watchesOf(updated));
+  });
+
+  /* ---------- the Intelligence stack: what Kairos knows about the company ---------- */
+
+  r.get("/knowledge", async (req, res) => {
+    const b = await active(req);
+    res.json(b ? await knowledgeOf(b) : []);
+  });
+
+  r.post("/knowledge", async (req, res) => {
+    const b = await mustActive(req);
+    const text = String(req.body?.text ?? "").trim().slice(0, 300);
+    if (!text) throw new HttpError(400, "Write a few words first.");
+    const rule = /^(never|no|don't|do not|dont)\b/i.test(text);
+    const note = { id: newId("kn"), kind: rule ? ("rule" as const) : ("note" as const), text, at: now() };
+    const guardrails = rule ? [...(b.guardrails ?? DEFAULT_GUARDRAILS), ruleText(text)] : b.guardrails;
+    const updated = (await store().brands.update(b.id, { knowledgeNotes: [...(b.knowledgeNotes ?? []), note], guardrails, updatedAt: now() }))!;
+    await learn(b.id, "drop", rule ? `New guardrail: never ${ruleText(text)}.` : `Noted: ${text}`);
+    await emit("pack.knowledge", rule ? `Every agent now obeys: never ${ruleText(text)}.` : `Kairos keeps this in mind: ${truncate(text, 100)}`, {
+      brandId: b.id, agent: "Writer", kind: "think", action: rule ? "New rule from you" : "Took in your note",
+    });
+    res.json(await knowledgeOf(updated));
+  });
+
+  r.post("/knowledge/:id/remove", async (req, res) => {
+    const b = await mustActive(req);
+    const id = req.params.id;
+    const item = (await knowledgeOf(b)).find((k) => k.id === id);
+    if (!item) return void res.json(await knowledgeOf(b));
+    const patch: Partial<Brand> = { updatedAt: now() };
+    if (item.origin === "user") {
+      patch.knowledgeNotes = (b.knowledgeNotes ?? []).filter((n) => n.id !== id);
+      if (item.kind === "rule") patch.guardrails = (b.guardrails ?? []).filter((g) => g !== ruleText(item.text));
+    } else {
+      // Removing something Kairos added teaches it not to bring that back.
+      patch.knowledgeHidden = [...new Set([...(b.knowledgeHidden ?? []), id])];
+      if (item.kind === "rule") patch.guardrails = (b.guardrails ?? DEFAULT_GUARDRAILS).filter((g) => g !== item.text);
+      if (item.kind === "learned") await store().learnings.remove(id);
+      await learn(b.id, "reject", `You removed "${truncate(item.text, 80)}". Kairos will not bring it back.`);
+    }
+    res.json(await knowledgeOf((await store().brands.update(b.id, patch))!));
+  });
+
+  r.post("/knowledge/:id/pin", async (req, res) => {
+    const b = await mustActive(req);
+    const id = req.params.id;
+    const pinned = Boolean(req.body?.pinned);
+    const notes = b.knowledgeNotes ?? [];
+    const updated = notes.some((n) => n.id === id)
+      ? (await store().brands.update(b.id, { knowledgeNotes: notes.map((n) => (n.id === id ? { ...n, pinned } : n)), updatedAt: now() }))!
+      : (await store().brands.update(b.id, {
+          knowledgePins: pinned ? [...new Set([...(b.knowledgePins ?? []), id])] : (b.knowledgePins ?? []).filter((x) => x !== id),
+          updatedAt: now(),
+        }))!;
+    res.json(await knowledgeOf(updated));
+  });
+
   /* ---------- memory ---------- */
 
   r.get("/learnings", async (req, res) => {
@@ -592,17 +721,19 @@ export function contractRouter(): Router {
     if (Array.isArray(m.follow)) {
       const follow = new Set(m.follow.filter((c) => POST_CHANNELS.includes(c)).map((c) => FOLLOW[c]));
       const followable = new Set(Object.values(FOLLOW));
-      watchItems = watchItems.map((w) => (w.kind === "community" && followable.has(w.target) ? { ...w, on: follow.has(w.target) } : w));
+      watchItems = watchItems.map((w) => (w.kind === "community" && followable.has(w.id.slice(2)) ? { ...w, on: follow.has(w.id.slice(2)) } : w));
     }
     const updated = (await store().brands.update(b.id, {
       autopilot,
       dailyBudget: Math.max(0, Math.min(100, Math.round(Number(m.dailyBudget) || 0))),
-      autopilotChannels: channels,
+      // A pinned channel is one Kairos may never stop posting to, so Autopilot always keeps it.
+      autopilotChannels: [...new Set([...channels, ...(Array.isArray(m.pinned) ? m.pinned.filter((c) => POST_CHANNELS.includes(c)) : b.pinnedChannels ?? [])])],
       paused: Boolean(m.paused),
       focus: String(m.focus ?? "").slice(0, 200),
       videoTiming: m.videoTiming === "first" ? "first" : "on_accept",
       rhythm,
       watchItems,
+      pinnedChannels: Array.isArray(m.pinned) ? m.pinned.filter((c) => POST_CHANNELS.includes(c)) : b.pinnedChannels,
       updatedAt: now(),
     }))!;
     if ((m.focus ?? "") !== (b.focus ?? "")) {
@@ -622,6 +753,76 @@ export function contractRouter(): Router {
       });
     }
     res.json(modeOf(updated));
+  });
+
+  /* ---------- the macOS notch (notch/README.md) ---------- */
+
+  /** The notch sends no cookie: it follows ?brand=, then NOTCH_BRAND, then the company with the latest pack activity. */
+  async function notchBrand(req: Request): Promise<Brand | null> {
+    const asked = typeof req.query.brand === "string" ? req.query.brand : process.env.NOTCH_BRAND;
+    if (asked) return store().brands.get(asked);
+    const fromCookie = await active(req);
+    if (fromCookie) return fromCookie;
+    const latest = (await store().proposals.find({}, { sort: "updatedAt", desc: true, limit: 1 }))[0];
+    return latest ? store().brands.get(latest.brandId) : null;
+  }
+
+  r.get("/notch/state", async (req, res) => {
+    const b = await notchBrand(req);
+    if (!b) return void res.json({ state: "watching" });
+    const packs = await store().proposals.find({ brandId: b.id }, { sort: "updatedAt", desc: true, limit: 40 });
+    const video = (p: Proposal) => p.media.find((m) => m.kind === "video");
+    const image = (p: Proposal) => p.media.find((m) => m.kind === "image" && m.status === "completed")?.url;
+    const ready = packs.find((p) => p.status === "ready" && video(p)?.status === "completed");
+    const rendering = packs.filter((p) => ["queued", "running"].includes(video(p)?.status ?? ""));
+    const today = new Date().toISOString().slice(0, 10);
+    const doneToday = packs.filter((p) => video(p)?.status === "completed" && (video(p)?.updatedAt ?? "").startsWith(today)).length;
+    const posted = packs.find((p) => p.status === "published" && Date.now() - Date.parse(p.updatedAt) < 15 * 60_000);
+    const lastRead = (await store().events.find({ brandId: b.id, agent: "Watcher" }, { sort: "at", desc: true, limit: 5 })).find((e) => e.sourceUrl);
+    const best = (await store().trends.find({ brandId: b.id, status: "proposed" })).sort((x, y) => y.score - x.score)[0];
+    const label = (p: Proposal) => cap(p.origin.title || p.content.hook);
+    const firstVideoChannel = (p: Proposal) => NETWORK_LABEL[(["tiktok", "instagram", "youtube", "linkedin", "x"] as Channel[]).find((c) => p.content[c]) ?? "linkedin"];
+    const state = ready ? "ready" : rendering.length ? "generating" : posted ? "posted" : "watching";
+    const focus = ready ?? rendering[0] ?? posted;
+    res.json({
+      state,
+      title: focus ? label(focus) : best ? cap(best.format ? `${NETWORK_LABEL[best.format.network]} format: ${best.format.name}` : best.topic) : undefined,
+      videoId: focus?.id,
+      channel: focus ? firstVideoChannel(focus) : undefined,
+      source: lastRead?.sourceUrl ? hostOf(lastRead.sourceUrl) : undefined,
+      progress: rendering.length ? { done: doneToday, total: doneToday + rendering.length } : undefined,
+      thumbnailUrl: focus ? image(focus) : undefined,
+      lines: {
+        company: lastRead?.sourceUrl ? `reading ${hostOf(lastRead.sourceUrl)}` : b.name,
+        intelligence: best ? `trend ${best.score}` : "watching",
+        generation: rendering.length ? `generating ${doneToday + 1} of ${doneToday + rendering.length}` : ready ? "ready for your yes" : undefined,
+        distribution: posted ? `posted to ${firstVideoChannel(posted)}` : undefined,
+      },
+    });
+  });
+
+  r.post("/notch/approve", async (req, res) => {
+    const id = String(req.body?.videoId ?? "");
+    if (!id) throw new HttpError(400, "videoId is required.");
+    const p = await acceptProposal(id, { by: "human" });
+    res.json({ ok: true, status: STATUS[p.status] });
+  });
+
+  /** One file dropped on the notch: it joins the company's drops, so the next packs use it. */
+  r.post("/notch/context", raw({ type: "multipart/form-data", limit: "10mb" }), async (req, res) => {
+    const b = await notchBrand(req);
+    if (!b) throw new HttpError(409, "No company yet.");
+    const file = parseMultipartFile(req.body as Buffer, String(req.header("content-type") ?? ""));
+    if (!file) throw new HttpError(400, "Send the file in a field named file.");
+    const text = /^text\/|json|markdown/.test(file.type) ? file.data.toString("utf8").slice(0, 4000) : undefined;
+    const drop: Drop = {
+      id: newId("drop"), brandId: b.id, kind: "document", name: file.name.slice(0, 200), detail: text,
+      changed: DROP_EFFECT.document(file.name), at: now(),
+    };
+    await store().drops.insert(drop);
+    await learn(b.id, "drop", drop.changed, drop.id);
+    await emit("pack.drop", drop.changed, { brandId: b.id, agent: "Writer", kind: "think", action: "Took in your drop" });
+    res.json({ ok: true, name: file.name });
   });
 
   /* ---------- live ---------- */

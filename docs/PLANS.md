@@ -31,4 +31,6 @@ Log:
 
 - 2026-12-03: paid steps, viral-video hunt for Creem (one-off script on the agency's modules, results kept out of the database): about 200 Keenable searches and about 900 page fetches on YouTube, TikTok and Instagram, inside the free tier; about 13 Verda calls to plan queries and judge videos (cost not reported). No Higgsfield spend
 
+- 2026-12-03: paid steps, video engine and radar: Higgsfield one Soul v2 image ($0.004) and one Wan 3.0 480p 4 s clip (about $0.15); two PixVerse attempts and one Seedance-free test failed and are refunded per Higgsfield docs. One research subagent (~184k tokens) on trend sites. RapidAPI: two metadata lookups
+
 ## Completed

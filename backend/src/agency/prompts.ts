@@ -109,10 +109,51 @@ export const VIRAL_SCHEMA = {
   required: ["items"],
 };
 
+export const FORMAT_SYSTEM = `You are a social media format analyst for a marketing agency. For each post that is doing well on its
+network, name the FORMAT another company could reuse: the structure and the hook, never the words, footage or music.
+- formatLabel: a short canonical name for the format (3-7 words, lowercase), e.g. "contrarian one-liner then numbered lessons",
+  "founder failure story with a turn", "before/after screen recording", "pov skit with on-screen text". Reuse an existing label
+  when the post uses the same format, so posts that share a format group together.
+- skeleton: 3-6 lines describing the structure in abstract terms ("Line 1: a claim that contradicts common advice, under 10 words").
+- hook: the hook pattern in one line. why: why it works on that network, in one line.
+- viral: 0 to 1, how strongly the post is taking off, from the counts shown and the shape of the post.
+- relevant: false when the post is spam, an ad, adult or hateful, or a format no company could use; true otherwise. The
+  brand's market does not need to match: a strong format travels.`;
+
+export const FORMAT_SCHEMA = {
+  type: "object",
+  properties: {
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          relevant: { type: "boolean" },
+          viral: { type: "number" },
+          network: { type: "string", enum: ["linkedin", "x", "tiktok", "instagram", "youtube"] },
+          formatLabel: { type: "string" },
+          skeleton: { type: "array", items: { type: "string" } },
+          hook: { type: "string" },
+          why: { type: "string" },
+        },
+        required: ["id", "relevant", "viral", "network", "formatLabel", "skeleton", "hook", "why"],
+      },
+    },
+  },
+  required: ["items"],
+};
+
+export const FORMAT_PAGE_PROMPT =
+  "List every trend or format this page names for the current week. One per line as: NAME | DATE | HOW TO DO IT (one sentence) | STAGE OR POST COUNT if given. Only what the page states.";
+
 export const CREATE_SYSTEM = `You are the senior creative at an AI marketing agency for startups. You turn a moment (a trend, or a
 competitor post that is taking off) into ready-to-post content for one brand. Rules:
 - Make it the brand's own. When remixing a competitor post, borrow the mechanism (structure, hook pattern, format),
   never the wording, claims or data.
+- When the moment is a VIRAL FORMAT, the post for that format's network follows its skeleton line by line, with the
+  brand's own story and words; the other networks carry the same idea in their own native shape, and the video prompt
+  turns the hook into one striking shot.
 - Never invent facts, numbers, customers or quotes about the brand. Use only what the brief says.
 - Native to each network: LinkedIn is a first-person founder post with line breaks and no hashtag spam; X is punchy,
   under 280 characters per post, a thread of 3-6 posts when there is substance; Instagram/TikTok/YouTube get a short

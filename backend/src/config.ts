@@ -147,9 +147,20 @@ export const config = {
     get higgsfieldBaseUrl() {
       return str("HIGGSFIELD_BASE_URL", "https://api.higgsfield.ai").replace(/\/+$/, "");
     },
-    /** Seedance 2.0 takes a prompt, 4-15 s, and 9:16 (docs.higgsfield.ai, read 2026-12-03). */
+    /**
+     * PixVerse v6 is the cheapest 9:16 text-to-video on Higgsfield: $0.045/s at 720p without audio, so a 4 s demo clip is
+     * about $0.18 (POST /estimate, 2026-12-03). Seedance 2.0 at 720p is $0.17/s.
+     */
     get higgsfieldVideoModel() {
-      return str("HIGGSFIELD_VIDEO_MODEL", "bytedance/seedance-2.0/text-to-video");
+      return str("HIGGSFIELD_VIDEO_MODEL", "pixverse/v6/text-to-video");
+    },
+    /** Hard ceiling on clips started per UTC day across all brands, so a busy scan can never run up the bill. */
+    get dailyVideoCap() {
+      return num("VIDEO_DAILY_CAP", 6);
+    },
+    /** Packs scoring this or more render their clip as soon as they are made ("act now" in product.md). */
+    get autoVideoScore() {
+      return num("AUTO_VIDEO_SCORE", 80);
     },
     get higgsfieldImageModel() {
       return str("HIGGSFIELD_IMAGE_MODEL", "higgsfield-ai/soul/v2/standard");
@@ -158,7 +169,7 @@ export const config = {
       return str("HIGGSFIELD_WEBHOOK_SECRET");
     },
     get videoSeconds() {
-      return num("VIDEO_SECONDS", 5);
+      return num("VIDEO_SECONDS", 4);
     },
     get videoResolution() {
       return str("VIDEO_RESOLUTION", "720p");
@@ -176,6 +187,20 @@ export const config = {
     },
     get uploadPostBaseUrl() {
       return str("UPLOAD_POST_BASE_URL", "https://api.upload-post.com").replace(/\/+$/, "");
+    },
+  },
+
+  radar: {
+    get rapidApiKey() {
+      return str("RAPIDAPI_KEY");
+    },
+    /** The TikTok API the key is subscribed to (checked 2026-12-03): one post's public stats by URL. */
+    get rapidTikTokHost() {
+      return str("RAPIDAPI_TIKTOK_HOST", "tiktok-video-downloader-api.p.rapidapi.com");
+    },
+    /** TikTok posts looked up per scan; each lookup is one RapidAPI request. */
+    get tiktokLookupsPerScan() {
+      return num("TIKTOK_LOOKUPS_PER_SCAN", 6);
     },
   },
 
