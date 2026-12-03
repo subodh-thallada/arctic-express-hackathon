@@ -653,14 +653,16 @@ export function Canvas() {
   const patX = monStack.x + monStack.w / 2;
   // The trend that crossed the line is what the found card is about: a wire runs from its row to the card.
   const hotAt = data.watches.filter((w) => w.on && w.heat !== undefined).sort((a, b) => b.heat! - a.heat!).slice(0, 3).findIndex((w) => w.heat! >= THRESHOLD.propose);
-  // The reference node stands over the Generation tile; once Keenable finds one, the hot trend runs into it
-  // and it runs down into the tile (163).
+  // The reference node stands under the Generation tile (the trend's wire takes the space above it) and,
+  // once Keenable finds one, its wire runs up into the tile (163, 165).
   const refFound = [...data.activity].reverse().find((e) => e.kind === "reference_found" && (!opened || e.trendId === opened.trendId));
-  const refAt = tile ? { x: tile.b.x, y: tile.b.y - 52 - REF_H, w: tile.b.w } : null;
-  if (refAt && tile) wires.push({ id: "ref>tile", d: `M${refAt.x + refAt.w / 2},${refAt.y + REF_H} V${tile.b.y}`, a: [refAt.x + refAt.w / 2, refAt.y + REF_H], b: [refAt.x + refAt.w / 2, tile.b.y], on: !!refFound, ghost: !refFound, draw: refFound?.trendId });
+  const refAt = tile ? { x: tile.b.x, y: tile.b.y + tile.b.h + 36, w: tile.b.w } : null;
+  const tileFoot = tile ? tile.b.y + TILE.h : 0; // the tile itself; its row may also hold the yes buttons
+  const refMaking = !!refFound && !!scene.drafts[0] && generating(scene.drafts[0]);
+  if (refAt && tile) wires.push({ id: "ref>tile", d: `M${refAt.x + refAt.w / 2},${refAt.y} V${tileFoot}`, a: [refAt.x + refAt.w / 2, refAt.y], b: [refAt.x + refAt.w / 2, tileFoot], on: !!refFound, ghost: !refFound, draw: refFound?.trendId });
   if (badge && hotAt >= 0) {
     const from: [number, number] = [monStack.x + monStack.w, -PAT_ROOM + PAT_ROW.top + hotAt * PAT_ROW.h + PAT_ROW.h / 2];
-    const to: [number, number] = refFound && refAt ? [refAt.x, refAt.y + REF_H / 2] : tile ? [tile.b.x + tile.b.w / 2, tile.b.y] : [badge.x + 32, badge.y];
+    const to: [number, number] = tile ? [tile.b.x + tile.b.w / 2, tile.b.y] : [badge.x + 32, badge.y];
     wires.push({ id: "pat>badge", d: `M${from[0]},${from[1]} C${to[0]},${from[1]} ${to[0]},${from[1]} ${to[0]},${to[1]}`, a: from, b: to, on: true, draw: opened?.trendId });
   }
   wires.push({ id: "mon>pat", d: `M${patX},${TOP - 30} V${-PAT_ROOM + PAT_H}`, a: [patX, TOP - 30], b: [patX, -PAT_ROOM + PAT_H], on: false, ghost: !data.watches.some((w) => w.heat !== undefined) });
@@ -770,6 +772,12 @@ export function Canvas() {
                 <circle className={s.ring} cx={w.b[0]} cy={w.b[1]} r={3.5} data-on="" data-end="" />
               </g>
             ))}
+            {/* While the video is generating, dots travel up the reference's wire into the tile (165). */}
+            {refMaking && wires.filter((w) => w.id === "ref>tile").map((w) => [0, 0.4, 0.8].map((d) => (
+              <circle key={`refdot${d}`} r={2.5} fill="currentColor">
+                <animateMotion dur="1.2s" begin={`${d}s`} repeatCount="indefinite" path={w.d} />
+              </circle>
+            )))}
             {/* The yes: one dash runs down each wire from the video to its channel, a beat apart. */}
             {fan > 0 && wires.filter((w) => wireTo(w.id) === "ch").map((w, i) => (
               <path key={`${w.id}@${fan}`} className={s.spark} d={w.d} pathLength={1} style={{ animationDelay: `${i * 70}ms` }} />
@@ -1410,7 +1418,7 @@ function SimMenu({ step, onStep, onRestart }: { step: boolean; onStep: (on: bool
   );
 }
 
-// REFERENCE, over the Generation tile: the video Keenable found to make the new one from. Its platform's
+// REFERENCE, under the Generation tile: the video Keenable found to make the new one from. Its platform's
 // mark, handle and link only: the clip is never downloaded or shown as a still (163).
 const REF_H = 92;
 function RefNode({ at, found }: { at: { x: number; y: number; w: number }; found?: ActivityEvent }) {
