@@ -34,7 +34,7 @@ export type ActivityEvent = {
   id: string;
   agent: AgentName;
   action: string; // "Reading", "Checking", "Writing the LinkedIn post" ...
-  kind: "read" | "think" | "score" | "refuse" | "trigger" | "make" | "ready" | "idle" | KeenableKind;
+  kind: "read" | "think" | "score" | "refuse" | "trigger" | "make" | "ready" | "idle" | "ask_opened" | "ask_resolved" | KeenableKind;
   note: string; // one line of what it thinks
   sourceUrl?: string;
   trendId?: string;
