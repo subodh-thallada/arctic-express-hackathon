@@ -134,20 +134,22 @@ function freshWs(_w: SampleWorkspace): WsState {
 let mem: State | null = null;
 function root(): State {
   if (mem) return mem;
-  // One source of truth for the demo: every page load starts the same replay from the empty canvas, so
-  // nothing an earlier visit or an earlier build stored can show through.
+  // A running demo survives a reload or a hot reload in its tab (sessionStorage); a new tab, and Restart,
+  // start from the empty canvas. Nothing an earlier build left in localStorage shows through (138).
   try {
     if (typeof localStorage !== "undefined")
       Object.keys(localStorage).filter((k) => k.startsWith("kairos-")).forEach((k) => localStorage.removeItem(k));
+    const kept = typeof sessionStorage !== "undefined" ? sessionStorage.getItem(KEY) : null;
+    if (kept) mem = JSON.parse(kept) as State;
   } catch {
-    /* private mode: nothing stored */
+    /* private mode or a broken copy: start empty */
   }
-  mem = { active: null, ws: {} };
+  mem ??= { active: null, ws: {} };
   return mem;
 }
 function persist() {
   try {
-    localStorage.setItem(KEY, JSON.stringify(mem));
+    sessionStorage.setItem(KEY, JSON.stringify(mem));
   } catch {
     /* private mode: memory only */
   }
@@ -959,7 +961,14 @@ export function startReplay(onMessage: (m: LiveMessage) => void): () => void {
   s.trends.slice().reverse().forEach((trend) => onMessage({ type: "trend", trend }));
   Object.values(s.proposals).forEach((proposal) => onMessage({ type: "proposal", proposal }));
   // The flow lives as long as the page and its company; a view that reconnects only takes over the listening.
-  if (s.company && (!flow || flow.ws !== activeId())) begin(wsById(activeId()));
+  if (s.company && (!flow || flow.ws !== activeId())) {
+    // After a reload in the middle of watching, the flow picks up at watching; earlier stops start over.
+    const watching = s.watches.some((w) => w.on) && (s.log ?? []).some((e: ActivityEvent) => e.kind === "idle");
+    if (watching) {
+      flow = { ws: activeId(), pending: null, watching: false, busy: false, timers: [] };
+      watch(flow, wsById(activeId()));
+    } else begin(wsById(activeId()));
+  }
   return () => {
     if (listener === onMessage) listener = null;
   };

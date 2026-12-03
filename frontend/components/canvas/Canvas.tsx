@@ -1237,8 +1237,8 @@ function Feed({ events, at, watches, working, company }: { events: ActivityEvent
   return (
     <div className={`${glass.glass} ${s.feed}`} style={{ transform: `translate(${at.x}px, ${at.y}px)`, width: at.w }} data-ui>
       <div className={menu.head}>
-        <span className={s.feedHead}><img src="/brand/keenable.png" width={16} height={16} alt="" />Keenable, live<span className={s.pulse} data-working={working || undefined} /></span>
-        <span className={menu.counter}>{done && count.pages ? `research done · ${count.pages} pages · ${count.searches} searches` : count.pages ? `${count.pages} pages · ${count.searches} searches · ${count.sites.size} sites${crawling ? " · 6 in parallel" : ""}` : `last ${Math.min(last.length, FEED_ROWS)}`}</span>
+        <span className={s.feedHead}><img src="/brand/keenable.png" width={16} height={16} alt="" />Keenable, live<span className={s.pulse} data-working={(crawling && working) || undefined} data-still={done || undefined} /></span>
+        <span className={menu.counter}>{done && count.pages ? `crawl done · ${count.pages} pages · ${count.searches} searches · ${count.sites.size} sites` : count.pages ? `${count.pages} pages · ${count.searches} searches · ${count.sites.size} sites${crawling ? " · 6 in parallel" : ""}` : `last ${Math.min(last.length, FEED_ROWS)}`}</span>
       </div>
       <div className={s.feedList} style={{ height: FEED_ROWS * FEED_STEP - 2 }}>
         <div ref={strip} className={s.feedStrip}>
