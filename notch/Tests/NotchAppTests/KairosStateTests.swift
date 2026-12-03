@@ -350,4 +350,31 @@ final class KairosStateTests: XCTestCase {
         XCTAssertEqual(state?.perWeek["LinkedIn"], 3, "an unpicked chip starts at the server's cadence")
         XCTAssertEqual(state?.picked, [])
     }
+
+    func testReadsTheReferenceVideo() {
+        let body = #"{"phase":"decision","counter":3,"reason":{"event":"E","score":87,"threshold":80,"reference":{"thumbUrl":"http://x.test/t.jpg","sourceName":"LinkedIn","views":412000,"ageLabel":"2 days","format":"founder to camera, 18s"}}}"#
+        let state = KairosState.decode(Data(body.utf8))
+        XCTAssertEqual(state?.reference?.source, "LinkedIn")
+        XCTAssertEqual(state?.reference?.views, "412k")
+        XCTAssertEqual(state?.reference?.foundLine, "Found by Keenable · 412k views · 2 days")
+        XCTAssertEqual(state?.counterText, "3 findings", "the frontend's number counts findings")
+        let top = #"{"phase":"generating","reference":{"sourceName":"Instagram","views":"1.2M"}}"#
+        let generating = KairosState.decode(Data(top.utf8))
+        XCTAssertEqual(generating?.reference?.views, "1.2M")
+        XCTAssertEqual(generating?.caption, "Remaking in your brand")
+        XCTAssertNil(KairosState.decode(Data(#"{"phase":"decision","reference":{}}"#.utf8))?.reference)
+        XCTAssertEqual(Words.short(1_200_000), "1.2M")
+    }
+
+    func testTheDemoHandsTheReferenceToHiggsfield() {
+        var loop = DemoLoop(now: 0)
+        while loop.state.phase != .watching { loop.next(now: 0) }
+        XCTAssertNil(loop.state.reference)
+        loop.event(now: 0)
+        XCTAssertEqual(loop.state.reference?.source, "LinkedIn")
+        XCTAssertNil(loop.state.reference?.thumbURL, "demo copy shows a neutral still, never a person")
+        loop.make(now: 0)
+        XCTAssertEqual(loop.state.headline, "Polar shipped usage billing")
+        XCTAssertNotNil(loop.state.reference)
+    }
 }

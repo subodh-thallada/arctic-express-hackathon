@@ -299,11 +299,20 @@ struct FullPanel: View {
     var body: some View {
         let state = feed.state
         HStack(alignment: .top, spacing: 0) {
-            CompanyTile(name: state.tileName, logo: state.tileName.flatMap(state.logoURL(for:)))
-                .id(state.tileName)
-                .transition(.asymmetric(insertion: .flipIn, removal: .opacity))
-                .animation(.easeOut(duration: 0.35), value: state.tileName)
-                .padding(.trailing, KairosPanel.tileGap)
+            Group {
+                // At a decision the tile is the video Keenable found, the one the new video follows.
+                if state.phase == .decision, let reference = state.reference {
+                    ReferenceThumb(reference: reference, width: KairosPanel.tile)
+                        .id("reference")
+                } else {
+                    CompanyTile(name: state.tileName, logo: state.tileName.flatMap(state.logoURL(for:)))
+                        .id(state.tileName)
+                }
+            }
+            .transition(.asymmetric(insertion: .flipIn, removal: .opacity))
+            .animation(.easeOut(duration: 0.35), value: state.tileName)
+            .animation(.easeOut(duration: 0.35), value: state.phase == .decision)
+            .padding(.trailing, KairosPanel.tileGap)
             VStack(alignment: .leading, spacing: KairosPanel.rowGap) {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -314,7 +323,7 @@ struct FullPanel: View {
                             SubLine(state: state)
                         }
                         if state.phase == .decision, let why = state.reason?.why, !why.isEmpty {
-                            ReasonChips(reasons: why)
+                            ReasonChips(reasons: why, found: state.reference?.foundLine)
                                 .padding(.top, 3)
                         }
                     }
@@ -436,7 +445,18 @@ struct SideCluster: View {
                         }
                     }
                     .animation(.easeOut(duration: 0.3), value: state.postedTo)
-                case .generating, .ready:
+                case .generating:
+                    if let reference = state.reference {
+                        // The hand-over: the found video goes into Higgsfield to be remade.
+                        HStack(spacing: 5) {
+                            ReferenceThumb(reference: reference, width: 22)
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(KairosTone.dim)
+                            MarkDisc(name: "Higgsfield", size: 26, ring: true)
+                        }
+                    }
+                case .ready:
                     EmptyView()
                 default:
                     let shown = Array(state.jobs.suffix(3))
@@ -508,10 +528,25 @@ struct CountingRing: View, Animatable {
 /// Why it might blow up: three short reasons as quiet chips.
 struct ReasonChips: View {
     let reasons: [String]
+    /// "Found by Keenable · 412k views", first, when there is a reference video.
+    var found: String? = nil
 
     var body: some View {
         HStack(spacing: 5) {
-            ForEach(Array(reasons.prefix(3).enumerated()), id: \.offset) { index, reason in
+            if let found {
+                HStack(spacing: 4) {
+                    MarkDisc(name: "Keenable", size: 13)
+                    Text(found).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                }
+                .foregroundStyle(.white.opacity(0.9))
+                .padding(.leading, 3)
+                .padding(.trailing, 7)
+                .frame(height: 19)
+                .background(Capsule().fill(KairosTone.violet.opacity(0.22)))
+                .overlay(Capsule().strokeBorder(KairosTone.violet.opacity(0.5)))
+                .fixedSize()
+            }
+            ForEach(Array(reasons.prefix(found == nil ? 3 : 2).enumerated()), id: \.offset) { index, reason in
                 Text(reason)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.white.opacity(0.78))
@@ -704,6 +739,42 @@ struct VideoThumb: View {
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.white.opacity(0.22)))
         .shadow(color: .black.opacity(0.55), radius: 10, y: 8)
         .accessibilityLabel(Text(state.title ?? "Video"))
+    }
+}
+
+/// The video Keenable found, as a 9:16 still: its thumbnail, or a neutral gradient (demo copy never
+/// shows a person), the mark of where it was posted in the corner, and a play glyph.
+struct ReferenceThumb: View {
+    let reference: KairosReference
+    let width: CGFloat
+
+    var body: some View {
+        let height = width * 16 / 9
+        ZStack(alignment: .topTrailing) {
+            ZStack {
+                LinearGradient(colors: [Color(white: 0.32), Color(white: 0.16)], startPoint: .top, endPoint: .bottom)
+                if let url = reference.thumbURL {
+                    AsyncImage(url: url) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Color.clear
+                    }
+                }
+                Image(systemName: "play.fill")
+                    .font(.system(size: width * 0.2, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .frame(width: width, height: height)
+            .clipShape(RoundedRectangle(cornerRadius: width * 0.22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: width * 0.22, style: .continuous).strokeBorder(.white.opacity(0.25)))
+            if let source = reference.source {
+                MarkDisc(name: source, size: max(11, width * 0.38), logo: reference.sourceLogo)
+                    .offset(x: width * 0.12, y: -width * 0.12)
+            }
+        }
+        .frame(width: width, height: width * 16 / 9)
+        .help([reference.foundLine, reference.format].compactMap { $0 }.joined(separator: " · "))
+        .accessibilityLabel(Text(reference.foundLine))
     }
 }
 
@@ -921,11 +992,22 @@ struct WebsiteField: View {
 }
 
 /// "Where, and how often?": the four channels as logo chips, none picked in Review and all in
-/// Yolo. A picked chip carries its posts a week (1x, 2x, 3x, 5x; a tap cycles); Done once at least
-/// one is picked.
+/// Yolo. Picking a chip connects it: a short "Connecting" shimmer, then a tick and the account
+/// handle, no other step. A picked chip carries its posts a week (1x, 2x, 3x, 5x; a tap cycles);
+/// Done once at least one is picked.
 struct ChannelPickerRow: View {
     @ObservedObject var feed: KairosFeed
     @State private var picked: [String: Int] = [:]
+    @State private var connecting: Set<String> = []
+
+    static let connectSeconds = 0.6
+
+    init(feed: KairosFeed) {
+        self.feed = feed
+        let state = feed.state
+        let names = state.picked.isEmpty ? (state.yolo ? DemoLoop.offered : []) : state.picked
+        _picked = State(initialValue: Dictionary(names.map { ($0, state.perWeek[$0] ?? 1) }, uniquingKeysWith: { $1 }))
+    }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -938,11 +1020,6 @@ struct ChannelPickerRow: View {
             }
             .fixedSize()
         }
-        .onAppear {
-            let state = feed.state
-            let names = state.picked.isEmpty ? (state.yolo ? DemoLoop.offered : []) : state.picked
-            picked = Dictionary(names.map { ($0, state.perWeek[$0] ?? 1) }, uniquingKeysWith: { $1 })
-        }
     }
 
     private func chip(_ channel: String) -> some View {
@@ -950,20 +1027,42 @@ struct ChannelPickerRow: View {
         let on = count != nil
         return HStack(spacing: 0) {
             Button {
-                picked[channel] = on ? nil : 1
+                if on {
+                    picked[channel] = nil
+                    connecting.remove(channel)
+                } else {
+                    picked[channel] = feed.state.perWeek[channel] ?? 1
+                    connecting.insert(channel)
+                    Task {
+                        try? await Task.sleep(for: .seconds(Self.connectSeconds))
+                        connecting.remove(channel)
+                    }
+                }
             } label: {
-                HStack(spacing: 5) {
-                    MarkDisc(name: channel, size: 18, logo: feed.state.logoURL(for: channel), ring: false, tick: false)
+                let busy = connecting.contains(channel)
+                HStack(spacing: 6) {
+                    MarkDisc(name: channel, size: 18, logo: feed.state.logoURL(for: channel), ring: busy, tick: on && !busy)
                         .saturation(on ? 1 : 0)
                         .opacity(on ? 1 : 0.55)
-                    if !on {
+                    if busy {
+                        Shimmer(text: "Connecting")
+                    } else if on {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(channel).font(.system(size: 11, weight: .semibold))
+                            Text(feed.state.handles[channel] ?? "Connected")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.6))
+                        }
+                        .transition(.opacity.combined(with: .offset(y: 3)))
+                    } else {
                         Text(channel).font(.system(size: 11.5, weight: .semibold))
                     }
                 }
-                .padding(.leading, 4)
-                .padding(.trailing, on ? 3 : 8)
-                .frame(height: 26)
+                .padding(.leading, 5)
+                .padding(.trailing, on ? 4 : 9)
+                .frame(height: 30)
                 .contentShape(Rectangle())
+                .animation(.easeOut(duration: 0.25), value: busy)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(channel))
@@ -991,6 +1090,28 @@ struct ChannelPickerRow: View {
         .background(Capsule().fill(on ? KairosTone.violet.opacity(0.35) : .white.opacity(0.05)))
         .overlay(Capsule().strokeBorder(on ? KairosTone.violet.opacity(0.8) : .white.opacity(0.12)))
         .animation(.easeOut(duration: 0.18), value: count)
+    }
+}
+
+/// A word with a soft light running through it, for a short wait.
+struct Shimmer: View {
+    let text: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9
+            Text(text)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.45))
+                .overlay(
+                    LinearGradient(colors: [.clear, .white, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 30)
+                        .offset(x: -40 + 110 * t)
+                        .mask(Text(text).font(.system(size: 11, weight: .semibold)))
+                )
+        }
+        .accessibilityLabel(Text(text))
     }
 }
 

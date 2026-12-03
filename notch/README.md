@@ -28,8 +28,9 @@ canvas is the source of truth; the notch mirrors `/api/notch/state`):
    samples on the sub-line row, creem.io and keenable.ai, that start at a click.
 2. **ask_channels**, right after the website while research already runs: "Where, and how
    often?", the LinkedIn and Instagram logos as chips (two channels only); a picked chip carries its posts a
-   week (1x, 2x, 3x, 5x; a tap cycles), Done once one is picked. Nothing about channels is asked
-   later.
+   week (1x, 2x, 3x, 5x; a tap cycles), Done once one is picked. Picking a chip is connecting
+   it: a short "Connecting" shimmer, then a tick and the account handle (the server's `handle`,
+   simulated as "@creem_io" in the demo). Nothing about channels is asked later.
 3. **research**, by itself and longest: the source being read on the tile, the marks of what is
    read top right, a live counter ("12 pages · 3 findings").
 4. **ask_context**: "Any file to add?", a wide drop zone and Skip. It waits.
@@ -37,9 +38,13 @@ canvas is the source of truth; the notch mirrors `/api/notch/state`):
    calm for as long as nothing happens.
 6. **decision**, only for what clears the bar: "Polar shipped usage billing. This might blow up.",
    "Confidence 87% · needs 80" with a ring counting up, three reasons, and the marks of the
-   channels it goes to (one that used this week's posts sits out, "Instagram next week"). An event
-   below the bar is not shown at all: the notch stays in calm watching.
-7. **generating** with Higgsfield, then 8. **ready** with the thumb, then 9. **posted**.
+   channels it goes to (one that used this week's posts sits out, "Instagram next week"). The tile
+   is the reference video Keenable found (a 9:16 still with the mark of where it was posted) and
+   the first chip says "Found by Keenable · 412k views · 2 days". An event below the bar is not
+   shown at all: the notch stays in calm watching.
+7. **generating**: the reference handed to Higgsfield (still, arrow, the Higgsfield mark with a
+   spinning ring, "Remaking in your brand"), then 8. **ready** with the new video's thumb, then
+   9. **posted**.
 
 Two modes, the Review | Yolo toggle on the watching line (the canvas calls Yolo "Autopilot"):
 
@@ -73,16 +78,20 @@ is required; every other field is optional.
   "counter": "12 pages · 3 findings",
   "reason": { "id": "ev-1", "event": "Polar shipped usage billing", "score": 87, "threshold": 80,
               "angle": "...", "reasons": ["...", "...", "..."] },
+  "reference": { "thumbUrl": "https://...", "sourceName": "LinkedIn", "sourceLogo": "https://...",
+                 "views": "412k or 412000", "ageLabel": "2 days", "format": "founder to camera, 18s",
+                 "url": "https://..." },
   "video": { "id": "v42", "thumbUrl": "https://...", "durationSec": 18 },
   "channels": [{ "name": "LinkedIn", "picked": true, "perWeek": 3, "usedThisWeek": 1,
-                 "state": "pending | posted" }],
+                 "handle": "@creem_io", "state": "pending | posted" }],
   "mode": "review | autopilot",
   "seq": 123,
   "demo": true
 }
 ```
 
-A `reason` passes when `score >= threshold`; a decision that does not pass shows as watching. A
+`reference` may also sit inside `reason`. A number in `counter` counts findings. A `reason` passes
+when `score >= threshold`; a decision that does not pass shows as watching. A
 field of an unexpected type (a number where words are expected) is read as missing; it never
 costs the rest of the state.
 

@@ -106,6 +106,29 @@ struct KairosReason: Equatable, Sendable {
     var id: String? = nil
 }
 
+/// The video Keenable found that the new one is modelled on: shown at the decision, handed to
+/// Higgsfield while generating (team, 2026-12-03).
+struct KairosReference: Equatable, Sendable {
+    var thumbURL: URL?
+    /// Where it was posted: LinkedIn, Instagram, TikTok.
+    var source: String?
+    var sourceLogo: URL?
+    /// "412k", as the server gives it, or a count shortened here.
+    var views: String?
+    var age: String?
+    /// "founder to camera, 18s".
+    var format: String?
+    var url: URL?
+
+    /// "Found by Keenable · 412k views · 2 days".
+    var foundLine: String {
+        var parts = ["Found by Keenable"]
+        if let views { parts.append("\(views) views") }
+        if let age { parts.append(age) }
+        return parts.joined(separator: " · ")
+    }
+}
+
 /// Review or Yolo (the canvas calls it Autopilot), switched on the notch or the canvas and kept in
 /// step through `POST /api/notch/mode`. Review waits for the click at every button; Yolo asks
 /// nothing and speaks up only once something is posted (team, 2026-12-03).
@@ -140,6 +163,8 @@ struct KairosState: Equatable, Sendable {
     /// Posts a week each picked channel takes, and how many it has had this week: a real limit.
     var perWeek: [String: Int]
     var usedThisWeek: [String: Int]
+    /// The connected account on each channel, by channel: "@creem_io".
+    var handles: [String: String]
     /// The source being read right now, such as `creem.io/pricing`.
     var source: String?
     /// The person's company, such as `creem.io`: the tile's mark when nothing else is in the news.
@@ -172,6 +197,7 @@ struct KairosState: Equatable, Sendable {
     var logos: [String: URL]
     /// A demo run: the presenter's Simulate control shows.
     var demo: Bool
+    var reference: KairosReference?
 
     static let watching = KairosState(phase: .watching)
 
@@ -204,7 +230,9 @@ struct KairosState: Equatable, Sendable {
         seq: Int? = nil,
         counterText: String? = nil,
         logos: [String: URL] = [:],
-        demo: Bool = false
+        demo: Bool = false,
+        reference: KairosReference? = nil,
+        handles: [String: String] = [:]
     ) {
         self.phase = phase
         self.sentence = sentence
@@ -235,6 +263,8 @@ struct KairosState: Equatable, Sendable {
         self.counterText = counterText
         self.logos = logos
         self.demo = demo
+        self.reference = reference
+        self.handles = handles
     }
 
     /// The logo the server linked for `name`, when no mark is bundled for it.
@@ -274,7 +304,9 @@ struct KairosState: Equatable, Sendable {
                 guard let reason else { return phase == .decision ? "Something moved" : "Making your video" }
                 if reason.kind == .trend { return "“\(reason.event)” is going off" }
                 let event = Self.stripped(reason.event)
-                return "\(event). This might blow up."
+                // The question is the decision's; once making, the news alone leaves room for the
+                // hand-over beside it.
+                return phase == .decision ? "\(event). This might blow up." : event
             case .ready:
                 return subject.map { "Your video on \($0) is ready" } ?? "Your video is ready"
             case .posted:
@@ -370,6 +402,7 @@ struct KairosState: Equatable, Sendable {
                 guard !jobs.isEmpty else { return nil }
                 return "\(jobs.filter { $0.state == .done }.count) of \(jobs.count) set"
             case .watching: return "all quiet"
+            case .generating: return reference == nil ? nil : "Remaking in your brand"
             case .decision:
                 if reason?.passes != false, !nextWeek.isEmpty {
                     return nextWeek.count == 1 ? "\(nextWeek[0]) next week" : "\(nextWeek.count) next week"
@@ -419,11 +452,13 @@ struct KairosState: Equatable, Sendable {
         let picked = pickedWire.compactMap { $0.name.flatMap(nonEmpty) }
         var perWeek: [String: Int] = [:]
         var usedThisWeek: [String: Int] = [:]
+        var handles: [String: String] = [:]
         // The cadence of every channel offered, picked or not, so a chip picked here starts there.
         for channel in wire.channels ?? [] {
             guard let name = channel.name.flatMap(nonEmpty) else { continue }
             if let count = channel.perWeek.flatMap(positive) { perWeek[name] = count }
             if let used = channel.usedThisWeek, used >= 0 { usedThisWeek[name] = used }
+            if let handle = channel.handle.flatMap(nonEmpty) { handles[name] = handle }
         }
         let reason = wire.reason.flatMap { reason in
             reason.event.flatMap(nonEmpty).map { event in
@@ -461,9 +496,23 @@ struct KairosState: Equatable, Sendable {
             duration: wire.video?.durationSec.flatMap(positive),
             mode: wire.mode.flatMap(KairosMode.init(rawValue:)) ?? .review,
             seq: wire.seq,
-            counterText: wire.counter.flatMap(nonEmpty),
+            // The frontend counts findings here as a number; words are used as they are.
+            counterText: wire.counter.flatMap { $0.number.map { $0 > 0 ? "\($0) finding\($0 == 1 ? "" : "s")" : "" } ?? $0.text }.flatMap(nonEmpty),
             logos: logos,
-            demo: wire.demo ?? false
+            demo: wire.demo ?? false,
+            reference: (wire.reference ?? wire.reason?.reference).flatMap { ref in
+                let found = KairosReference(
+                    thumbURL: ref.thumbUrl.flatMap(nonEmpty).flatMap(URL.init(string:)),
+                    source: ref.sourceName.flatMap(nonEmpty),
+                    sourceLogo: ref.sourceLogo.flatMap(nonEmpty).flatMap(URL.init(string:)),
+                    views: ref.views?.text,
+                    age: ref.ageLabel.flatMap(nonEmpty),
+                    format: ref.format.flatMap(nonEmpty),
+                    url: ref.url.flatMap(nonEmpty).flatMap(URL.init(string:))
+                )
+                return found == KairosReference() ? nil : found
+            },
+            handles: handles
         )
     }
 
@@ -519,6 +568,17 @@ struct KairosState: Equatable, Sendable {
             @Lenient var angle: String?
             @Lenient var reasons: [String]?
             @Lenient var id: String?
+            @Lenient var reference: Reference?
+        }
+
+        struct Reference: Decodable {
+            @Lenient var thumbUrl: String?
+            @Lenient var sourceName: String?
+            @Lenient var sourceLogo: String?
+            @Lenient var views: Words?
+            @Lenient var ageLabel: String?
+            @Lenient var format: String?
+            @Lenient var url: String?
         }
 
         struct Video: Decodable {
@@ -533,6 +593,7 @@ struct KairosState: Equatable, Sendable {
             @Lenient var picked: Bool?
             @Lenient var perWeek: Int?
             @Lenient var usedThisWeek: Int?
+            @Lenient var handle: String?
         }
 
         var phase: String
@@ -540,13 +601,14 @@ struct KairosState: Equatable, Sendable {
         @Lenient var subline: String?
         @Lenient var company: Company?
         @Lenient var sources: [Source]?
-        @Lenient var counter: String?
+        @Lenient var counter: Words?
         @Lenient var reason: Reason?
         @Lenient var video: Video?
         @Lenient var channels: [Channel]?
         @Lenient var mode: String?
         @Lenient var seq: Int?
         @Lenient var demo: Bool?
+        @Lenient var reference: Reference?
     }
 
     private static func nonEmpty(_ text: String) -> String? {
@@ -727,7 +789,9 @@ struct DemoLoop: Equatable, Sendable {
             postedTo: phase == .posted ? Array(posting.prefix(max(1, posting.count - 3 + frame.live))) : [],
             duration: carriesVideo ? Self.duration : nil,
             mode: mode,
-            demo: true
+            demo: true,
+            reference: past(.decision) ? news.reference : nil,
+            handles: Dictionary(uniqueKeysWithValues: Self.offered.map { ($0, script.handle) })
         )
     }
 
@@ -854,9 +918,13 @@ struct DemoScript: Equatable, Sendable {
         var reason: KairosReason
         var subject: String
         var title: String
+        /// The video Keenable found. No thumbnail: demo copy draws a neutral still, never a person.
+        var reference = KairosReference(source: "LinkedIn", views: "412k", age: "2 days", format: "founder to camera, 18s")
     }
 
     var company: String
+    /// The sample account a picked channel connects to: "@creem_io".
+    var handle: String { "@" + company.replacingOccurrences(of: ".", with: "_") }
     var competitors: [String]
     var reads: [Read]
     var monitorJobs: [KairosJob]
@@ -914,7 +982,7 @@ struct DemoScript: Equatable, Sendable {
             monitorJobs: jobs(["polar.sh", "paddle.com"], ["reddit.com"]),
             stories: [
                 Story(reason: KairosReason(event: "Polar shipped usage billing", score: 87, signals: 4, needs: 80, why: ["4 sources picked it up in an hour", "Your buyers ask about usage billing", "Creem can answer it today"]), subject: "Polar", title: "Usage billing, in 30 seconds"),
-                Story(reason: KairosReason(event: "AI pricing in credits", score: 81, kind: .trend, signals: 6, needs: 80, why: ["6 sources in two days", "Founders argue about it on LinkedIn", "Creem prices this way already"]), subject: "credit pricing", title: "Credits are the new seats"),
+                Story(reason: KairosReason(event: "AI pricing in credits", score: 81, kind: .trend, signals: 6, needs: 80, why: ["6 sources in two days", "Founders argue about it on LinkedIn", "Creem prices this way already"]), subject: "credit pricing", title: "Credits are the new seats", reference: KairosReference(source: "Instagram", views: "1.2M", age: "5 days", format: "screen recording, 15s")),
             ]
         )
     }()
@@ -934,7 +1002,7 @@ struct DemoScript: Equatable, Sendable {
             monitorJobs: jobs(["exa.ai", "tavily.com"], ["news.ycombinator.com"]),
             stories: [
                 Story(reason: KairosReason(event: "Search APIs for agents", score: 84, kind: .trend, signals: 5, needs: 80, why: ["5 sources in a day", "Agent builders ask which to use", "Keenable is built for this"]), subject: "search for agents", title: "Your agent needs its own search"),
-                Story(reason: KairosReason(event: "Web search inside every agent", score: 82, kind: .trend, signals: 4, needs: 80, why: ["4 sources this week", "Rising on Hacker News", "Keenable answers it directly"]), subject: "agent search", title: "Search is the agent's eyes"),
+                Story(reason: KairosReason(event: "Web search inside every agent", score: 82, kind: .trend, signals: 4, needs: 80, why: ["4 sources this week", "Rising on Hacker News", "Keenable answers it directly"]), subject: "agent search", title: "Search is the agent's eyes", reference: KairosReference(source: "Instagram", views: "1.2M", age: "5 days", format: "screen recording, 15s")),
             ]
         )
     }()
@@ -958,5 +1026,33 @@ struct Lenient<Value: Decodable>: Decodable {
 extension KeyedDecodingContainer {
     func decode<Value>(_ type: Lenient<Value>.Type, forKey key: Key) throws -> Lenient<Value> {
         (try? decodeIfPresent(type, forKey: key)) ?? Lenient(wrappedValue: nil)
+    }
+}
+
+/// Words, or a number where words might be: a count of views, of findings.
+struct Words: Decodable, Equatable {
+    var text: String
+    var number: Int?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let text = try? container.decode(String.self) {
+            self.text = text
+        } else {
+            let number = try container.decode(Double.self)
+            self.number = Int(number)
+            text = Self.short(number)
+        }
+    }
+
+    /// 412000 as "412k", 1200000 as "1.2M".
+    static func short(_ n: Double) -> String {
+        func trim(_ x: Double) -> String {
+            let text = String(format: "%.1f", x)
+            return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
+        }
+        if n >= 1_000_000 { return trim(n / 1_000_000) + "M" }
+        if n >= 1_000 { return trim(n / 1_000) + "k" }
+        return String(Int(n))
     }
 }
