@@ -141,6 +141,9 @@ const generating = (p: Proposal) => Object.values(p.drafts).some((d) => d?.video
 type Wire = { id: string; d: string; on?: boolean; a: [number, number]; b: [number, number]; draw?: string; ghost?: boolean };
 // What a wire runs to ("k", "work", "src", "badge", "tile", "ch"): the stylesheet times its drawing by it.
 const wireTo = (id: string) => id.slice(id.indexOf(">") + 1).split(":")[0];
+// One element per wire for as long as it runs between the same two places: the video tile is one place
+// whether it waits, generates or shows a clip, so its wires stay when it changes and do not draw again.
+const wireKey = (w: Wire) => `${w.id.replace(/^(vid:[^>]*|waiting)>/, "tile>")}${w.ghost ? "~" : ""}`;
 const curve = (a: [number, number], b: [number, number]) => {
   const k = Math.max(24, (b[0] - a[0]) / 2);
   return `M${a[0]},${a[1]} C${a[0] + k},${a[1]} ${b[0] - k},${b[1]} ${b[0]},${b[1]}`;
@@ -317,6 +320,20 @@ export function Canvas() {
     return () => clearTimeout(id);
   }, [shownOnce]);
   const working = rows.some((r) => r.look === "live");
+  // A video that was waiting and is now approved: the moment the fan-out to the channels plays, once.
+  const [fan, setFan] = useState(0);
+  const waiting = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!scene) return;
+    const sent = scene.posted.some((p) => waiting.current.has(p.id));
+    waiting.current = new Set(scene.drafts.map((p) => p.id));
+    if (sent) setFan(Date.now());
+  }, [scene]);
+  useEffect(() => {
+    if (!fan) return;
+    const id = setTimeout(() => setFan(0), 1600);
+    return () => clearTimeout(id);
+  }, [fan]);
 
   // The many-minions web: each item has a home from the layout; neighbours in a stack follow a drag.
   const web: KnowledgeWeb = useMemo(() => {
@@ -621,12 +638,12 @@ export function Canvas() {
           else if (e.dataTransfer.files.length) void addFiles(e.dataTransfer.files);
         }}
       >
-        <div className={s.world} data-armed={armed || undefined} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+        <div className={s.world} data-armed={armed || undefined} data-fan={fan > 0 || undefined} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
           <svg className={`${s.wires} ${building ? s.wiresIn : ""}`} style={building ? { animationDelay: `${wiresAt}ms` } : undefined} width={1} height={1} aria-hidden>
             {/* Every wire is a grey line that draws itself once; the black of a live one is a second line drawn
                 over it when it goes live, so nothing is re-ordered and nothing draws twice. */}
             {[...wires, ...(pastWire ? [pastWire] : [])].map((w) => (
-              <g key={w.ghost ? `${w.id}~` : w.id}>
+              <g key={wireKey(w)}>
                 <path className={s.wire} d={w.d} data-ghost={w.ghost || undefined} data-to={wireTo(w.id)} pathLength={w.ghost ? undefined : 1} />
                 <circle className={s.ring} cx={w.a[0]} cy={w.a[1]} r={3.5} />
                 <circle className={s.ring} cx={w.b[0]} cy={w.b[1]} r={3.5} data-end="" />
@@ -638,6 +655,10 @@ export function Canvas() {
                 <circle className={s.ring} cx={w.a[0]} cy={w.a[1]} r={3.5} data-on="" />
                 <circle className={s.ring} cx={w.b[0]} cy={w.b[1]} r={3.5} data-on="" data-end="" />
               </g>
+            ))}
+            {/* The yes: one dash runs down each wire from the video to its channel, a beat apart. */}
+            {fan > 0 && wires.filter((w) => wireTo(w.id) === "ch").map((w, i) => (
+              <path key={`${w.id}@${fan}`} className={s.spark} d={w.d} pathLength={1} style={{ animationDelay: `${i * 70}ms` }} />
             ))}
           </svg>
 

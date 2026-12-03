@@ -93,6 +93,13 @@
 .wireOn { fill: none; stroke: var(--accent-line); stroke-width: 2; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 520ms var(--ease-in-out); }
 /* The decision travels: monitor to score first, then score to video. */
 .wireOn[data-to="tile"] { transition-delay: 360ms; }
+/* The yes travels: a short black dash runs once from the video down the wire to its channel, and the
+   channel's waiting dot answers with one ring as it arrives. */
+.spark { fill: none; stroke: var(--accent-line); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 0.24 1; stroke-dashoffset: 0.24; opacity: 0; animation: spark 640ms var(--ease-in-out) both; }
+@keyframes spark { 0% { stroke-dashoffset: 0.24; opacity: 0; } 14% { opacity: 1; } 86% { opacity: 1; } 100% { stroke-dashoffset: -1; opacity: 0; } }
+.world[data-fan] .waitDot { position: relative; }
+.world[data-fan] .waitDot::after { content: ""; position: absolute; inset: -1.5px; border-radius: 50%; background: var(--accent-line); opacity: 0; animation: ping 900ms var(--ease) 520ms 1 both; }
+@keyframes ping { from { opacity: 0; scale: 1; } 20% { opacity: 0.3; } to { opacity: 0; scale: 3; } }
 .ring { fill: var(--paper); stroke: var(--ring); stroke-width: 1.5; transition: opacity 200ms var(--ease); }
 .ring[data-end] { transition-delay: 280ms; }
 .ring[data-on] { stroke: var(--accent-line); }
