@@ -16,7 +16,6 @@ import { useCanvasData, type CanvasData } from "./useCanvasData";
 import { useView } from "./useView";
 import s from "./canvas.module.css";
 import glass from "@/kit/Glass.module.css";
-import card from "@/kit/DataCard.module.css";
 import pill from "@/kit/Pill.module.css";
 import eyebrow from "@/kit/Eyebrow.module.css";
 import menu from "@/kit/GlassMenu.module.css";
@@ -682,7 +681,7 @@ export function Canvas() {
                 {r.id === "site" && <SiteField url={data.company.url || undefined} first={!data.company.url} busy={starting} onSubmit={(u) => void start(u)} />}
                 {r.kind === "row" && r.id !== "site" && (
                   <div
-                    className={[s.r, r.look === "live" ? `${glass.glass} ${glass.live}` : r.look === "ghost" ? s.ghostRow : card.card, r.look === "chip" && s.chip, selected === r.id && s.hov].filter(Boolean).join(" ")}
+                    className={[s.r, r.look === "live" ? `${glass.glass} ${glass.live}` : r.look === "ghost" ? s.ghostRow : glass.glass, r.look === "chip" && s.chip, selected === r.id && s.hov].filter(Boolean).join(" ")}
                     style={{ width: b.w, height: r.h, borderRadius: r.look === "chip" ? (r.h > 36 ? 18 : 999) : undefined }}
                     data-live={r.look === "live" || undefined}
                   >
@@ -930,7 +929,7 @@ function Feed({ events, at, watches, working }: { events: ActivityEvent[]; at: {
   if (!last.length) return null;
   const icon = (m?: string) => (m === "Monitor" ? "radar" : m === "Fetch" ? "download" : "search");
   return (
-    <div className={`${glass.glass} ${menu.menu} ${s.feed}`} style={{ transform: `translate(${at.x}px, ${at.y}px)`, width: at.w }} data-ui>
+    <div className={`${glass.glass} ${s.feed}`} style={{ transform: `translate(${at.x}px, ${at.y}px)`, width: at.w }} data-ui>
       <div className={menu.head}>
         <span className={s.feedHead}><img src="/brand/keenable.png" width={16} height={16} alt="" />Keenable, live<span className={s.pulse} data-working={working || undefined} /></span>
         <span className={menu.counter}>last {Math.min(last.length, FEED_ROWS)}</span>

@@ -177,6 +177,26 @@
   --plate: rgba(244, 244, 247, 0.94);
   --plate-panel: rgba(235, 235, 240, 0.95);
   --ghost-line: color-mix(in srgb, var(--ink) 13%, transparent);
+  /* The canvas's materials. Each surface is the kit's Glass given these four values (canvas.module.css,
+     "Materials"): fill, 1 px rim, shadow (edge and drop in one list) and backdrop blur. Today: white paper
+     rows, a black working pill, a quiet panel, glass bars. */
+  --row-fill: var(--card-fill);
+  --row-rim: none;
+  --row-shadow: inset 0 0 0 1px var(--card-edge), var(--shadow-card);
+  --row-blur: none;
+  --row-radius: var(--card-radius);
+  --work-fill: var(--glass-fill-live);
+  --work-rim: var(--glass-rim);
+  --work-shadow: var(--glass-row-shadow);
+  --panel-fill: var(--plate-panel);
+  --panel-rim: var(--glass-rim);
+  --panel-shadow: none;
+  --panel-blur: blur(20px) saturate(1.25);
+  --bar-fill: var(--glass-fill);
+  --bar-rim: var(--glass-rim);
+  --bar-shadow: var(--glass-shadow);
+  --bar-blur: var(--glass-blur);
+  --glass-blur-rich: blur(24px) saturate(170%);
   --glass: var(--glass-fill);
   --solid: rgba(255, 255, 255, 0.82);
   --paper: #ffffff;
