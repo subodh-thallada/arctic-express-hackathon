@@ -2,7 +2,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { LIBRARY, RUN_CLIP, shortDate, type LibraryClip } from "@/lib/library";
+import { LIBRARY, PAST, RUN_CLIP, pastHeight, shortDate, type LibraryClip } from "@/lib/library";
 import { Ban, Check, FileText, Flame, Hourglass, Lightbulb, MessageSquare, Package, Pin, Plus, Sparkles, Swords, Users, X, Zap } from "lucide-react";
 import { api, staged, usedThisWeek, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace, type Company } from "@/lib/api";
 import { nextSwungId, wakeDrop } from "./motion/DotField.client";
@@ -45,6 +45,7 @@ const P: Record<string, ReactNode> = {
   fileplus: <><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z" /><path d="M14 3v5h5M12 12v6M9 15h6" /></>,
   calendar: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4M16 3v4M4 10h16" /></>,
   replay: <><path d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.7L3 8" /><path d="M3 3v5h5" /></>,
+  play: <path d="M8.5 5.5v13l10.5-6.5z" fill="currentColor" />,
   minus: <path d="M5 12h14" />,
   plus: <path d="M5 12h14M12 5v14" />,
   fit: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
@@ -270,7 +271,7 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
   }
   void ghostCh;
   // Past is there from the first paint: earlier runs' clips are in the library before any website is entered.
-  out.push({ id: "past", stack: "distribution", kind: "past", w: 132, h: 20 + 8 + 84, title: "Past", icon: null });
+  out.push({ id: "past", stack: "distribution", kind: "past", w: WIDE.distribution, h: 20 + 8 + pastHeight(LIBRARY.length + sc.posted.length), title: "Past", icon: null });
   return out;
 }
 
@@ -280,7 +281,6 @@ export function Canvas() {
   const fromStart = params.get("build") === "1";
   const [step, setStep] = useState(params.get("step") === "1");
   const [replanning, setReplanning] = useState(false);
-  const [library, setLibrary] = useState(false);
   useEffect(() => {
     if (step) void api.setStepMode(true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -859,12 +859,9 @@ export function Canvas() {
                 {r.kind === "past" && (
                   <>
                     <div className={`${s.eb} ${eyebrow.eyebrow}`} style={{ position: "relative" }}><I n="layers" />Past<span className={s.nm}>{past.length} {past.length === 1 ? "video" : "videos"}</span></div>
-                    <button type="button" className={s.pile} data-past="" aria-label={`Open the library, ${past.length} videos`} title="Open the library" style={{ marginTop: 8 }} onPointerDown={(e) => e.stopPropagation()} onClick={() => setLibrary(true)}>
-                      {/* The newest clip lies on top, to the right. */}
-                      {past.slice(0, 3).reverse().map((c, i, shown) => (
-                        <i key={c.id} style={{ left: [6, 40, 74][i + 3 - shown.length], top: i + 3 - shown.length === 1 ? 6 : undefined, transform: `rotate(${[-9, 2, 10][i + 3 - shown.length]}deg)`, backgroundImage: `url(${c.poster})` }} />
-                      ))}
-                    </button>
+<div className={s.pastGrid} data-past="" style={{ marginTop: 8, gap: `${PAST.row}px ${PAST.gap}px` }}>
+                      {past.map((c) => <PastCard key={c.id} c={c} />)}
+                    </div>
                   </>
                 )}
               </div>
@@ -1102,6 +1099,32 @@ function Player({ src, poster, from, at, onClose, children }: { src: string; pos
       </div>
     </div>,
     document.body,
+  );
+}
+
+// One past clip in the Past grid: its poster upright, a play mark, and under it what it was about and when. It
+// plays silently under the pointer and opens large, with sound, on a click.
+function PastCard({ c }: { c: LibraryClip }) {
+  const [big, setBig] = useState<DOMRect | null>(null);
+  const clip = useRef<HTMLVideoElement>(null);
+  return (
+    <button
+      type="button"
+      className={s.pastCard}
+      aria-label={`Play ${c.trend}`}
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseEnter={() => void clip.current?.play().catch(() => {})}
+      onMouseLeave={() => { const v = clip.current; if (v) { v.pause(); v.currentTime = 0; } }}
+      onClick={(e) => { e.stopPropagation(); clip.current?.pause(); setBig((clip.current ?? e.currentTarget).getBoundingClientRect()); }}
+    >
+      <span className={s.pastArt}>
+        <video ref={clip} src={c.src} poster={c.poster} muted loop playsInline preload="none" />
+        <I n="play" />
+      </span>
+      <span className={s.pastTrend}>{c.trend}</span>
+      <span className={s.pastDate}>{shortDate(c.date)}</span>
+      {big && <Player src={c.src} poster={c.poster} from={big} at={0} onClose={() => setBig(null)} />}
+    </button>
   );
 }
 
