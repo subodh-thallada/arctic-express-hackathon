@@ -18,6 +18,20 @@ final class KairosFeed: ObservableObject {
     @Published private(set) var state: KairosState = .watching
     @Published private(set) var source: Source = .demo
     @Published private(set) var approving = false
+    /// The source just read, shown for a moment in the collapsed notch, then gone.
+    @Published private(set) var flashingSource: String?
+    @Published private(set) var drop: DropStatus = .idle
+
+    enum DropStatus: Equatable {
+        case idle
+        case sending(String)
+        case added(String)
+        case failed(String)
+    }
+
+    static let sourceFlashSeconds: TimeInterval = 2.5
+    private var flashTask: Task<Void, Never>?
+    private var dropTask: Task<Void, Never>?
 
     /// Called when a video turns ready (open the panel) and when it stops being ready (fold it).
     var onReadyChanged: ((Bool) -> Void)?
@@ -83,6 +97,53 @@ final class KairosFeed: ObservableObject {
         }
     }
 
+    /// Sends each dropped file to `POST /api/notch/context` as multipart (`file` field). With no
+    /// server answering, the demo takes the drop as added. Returns whether the drop is taken.
+    func dropContext(_ urls: [URL]) -> Bool {
+        let files = urls.filter(\.isFileURL)
+        guard !files.isEmpty else { return false }
+        let label = files.count == 1 ? files[0].lastPathComponent : "\(files.count) files"
+        drop = .sending(label)
+        let source = source
+        let port = lastPort
+        let session = session
+        dropTask?.cancel()
+        dropTask = Task {
+            var ok = true
+            if case .live = source {
+                for file in files {
+                    ok = await Self.upload(file, port: port, session: session) && ok
+                }
+            }
+            drop = ok ? .added(label) : .failed(label)
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { drop = .idle }
+        }
+        return true
+    }
+
+    private static func upload(_ file: URL, port: Int, session: URLSession) async -> Bool {
+        guard let data = try? Data(contentsOf: file),
+            let url = URL(string: "http://localhost:\(port)/api/notch/context")
+        else { return false }
+        let boundary = "kairos-\(UUID().uuidString)"
+        let mime = (try? file.resourceValues(forKeys: [.contentTypeKey]).contentType?.preferredMIMEType) ?? nil
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = ContextUpload.body(
+            fileName: file.lastPathComponent,
+            mimeType: mime ?? "application/octet-stream",
+            data: data,
+            boundary: boundary
+        )
+        guard let (_, response) = try? await session.data(for: request),
+            let status = (response as? HTTPURLResponse)?.statusCode
+        else { return false }
+        return (200..<300).contains(status)
+    }
+
     func openCanvas() {
         NSWorkspace.shared.open(canvasURL)
     }
@@ -123,8 +184,18 @@ final class KairosFeed: ObservableObject {
         let shown = next.shown(dismissed: dismissed)
         guard shown != state else { return }
         let wasReady = state.phase == .ready
+        if let read = shown.source, read != state.source { flash(read) }
         state = shown
         let isReady = shown.phase == .ready
         if wasReady != isReady { onReadyChanged?(isReady) }
+    }
+
+    private func flash(_ source: String) {
+        flashingSource = source
+        flashTask?.cancel()
+        flashTask = Task {
+            try? await Task.sleep(for: .seconds(Self.sourceFlashSeconds))
+            if !Task.isCancelled { flashingSource = nil }
+        }
     }
 }

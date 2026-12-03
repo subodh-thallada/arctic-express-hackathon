@@ -46,7 +46,9 @@ public enum NotchApp {
         )
         configuration.setHome { KairosHome(feed: feed) }
         configuration.setCompactLeading { WingLead(feed: feed) }
-        configuration.setCompactTrailing { WingTrail() }
+        configuration.setCompactTrailing { WingTrail(feed: feed) }
+        // OpenNook opens the notch while a file is dragged over it; the drop is the notch's one ask.
+        configuration.onFileDrop = { urls in feed.dropContext(urls) }
         configuration.onReady = { coordinator in
             NotchAppearance.pin(coordinator.appState)
             // A ready video opens the panel for Approve; once it is no longer ready, it folds away.

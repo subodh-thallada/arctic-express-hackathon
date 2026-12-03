@@ -1,162 +1,245 @@
 import SwiftUI
 
-/// The colour of each phase's dot and its glow.
+/// The lit colour of the active step, by phase.
 enum KairosTone {
     static func color(_ phase: KairosPhase) -> Color {
         switch phase {
-            case .watching: .white.opacity(0.55)
+            case .watching: Color(red: 0.45, green: 0.80, blue: 1.0)
             case .generating: Color(red: 1.0, green: 0.72, blue: 0.28)
-            case .ready: Color(red: 0.62, green: 0.56, blue: 1.0)
+            case .ready: Color(red: 0.66, green: 0.60, blue: 1.0)
             case .posted: Color(red: 0.36, green: 0.86, blue: 0.52)
         }
     }
 }
 
-/// The collapsed notch's two wings, either side of the camera, as in many-minions: a small sign
-/// on the left where the minion stood, nothing on the right, both the same width so the collapsed
-/// panel stays centred on the notch.
-enum CollapsedWings {
-    static let side: CGFloat = 20
+/// A slow breath, 0 to 1, about one every two seconds; still under Reduce Motion.
+private func breath(_ date: Date, reduceMotion: Bool) -> Double {
+    reduceMotion ? 1 : 0.5 + 0.5 * sin(date.timeIntervalSinceReferenceDate * .pi)
 }
 
-/// The left wing: one dot in the phase's colour. Watching breathes slowly; generating carries a
-/// turning arc; ready holds still and lit; posted shows a check.
+// MARK: - Collapsed
+
+/// The collapsed notch's two wings either side of the camera, as many-minions lays them out, both
+/// the same width so the pill stays centred on the notch: the five steps on the left, the source
+/// being read or the progress on the right.
+enum CollapsedWings {
+    static let icon: CGFloat = 14
+    static let spacing: CGFloat = 4
+    static var side: CGFloat { CGFloat(KairosStep.allCases.count) * icon + CGFloat(KairosStep.allCases.count - 1) * spacing }
+}
+
 struct WingLead: View {
     @ObservedObject var feed: KairosFeed
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        KairosSign(phase: feed.state.phase)
-            .frame(width: CollapsedWings.side, height: CollapsedWings.side)
-            .accessibilityLabel(Text(KairosCopy.headline(feed.state.phase)))
+        let state = feed.state
+        TimelineView(.animation(paused: reduceMotion)) { context in
+            HStack(spacing: CollapsedWings.spacing) {
+                ForEach(KairosStep.allCases, id: \.self) { step in
+                    let status = state.status(of: step)
+                    Image(systemName: step.symbol)
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(stepColor(status, phase: state.phase))
+                        .opacity(status == .active ? 0.55 + 0.45 * breath(context.date, reduceMotion: reduceMotion) : 1)
+                        .frame(width: CollapsedWings.icon, height: CollapsedWings.icon)
+                        .shadow(color: status == .active ? KairosTone.color(state.phase).opacity(0.7) : .clear, radius: 3)
+                }
+            }
+        }
+        .frame(width: CollapsedWings.side, height: 20)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Kairos: \(state.step.name)"))
+    }
+}
+
+func stepColor(_ status: StepStatus, phase: KairosPhase) -> Color {
+    switch status {
+        case .active: KairosTone.color(phase)
+        case .done: .white.opacity(0.62)
+        case .upcoming: .white.opacity(0.22)
     }
 }
 
 struct WingTrail: View {
+    @ObservedObject var feed: KairosFeed
+
     var body: some View {
-        Color.clear.frame(width: CollapsedWings.side, height: CollapsedWings.side)
+        HStack(spacing: 6) {
+            Spacer(minLength: 0)
+            if let source = feed.flashingSource {
+                Image(systemName: KairosGlyph.source(source))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .transition(.opacity.combined(with: .scale(scale: 0.7)))
+            }
+            TrailSign(state: feed.state)
+        }
+        .frame(width: CollapsedWings.side, height: 20)
+        .animation(NotchMotion.enter, value: feed.flashingSource)
     }
 }
 
-struct KairosSign: View {
-    let phase: KairosPhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+/// The right wing's sign: a progress ring with its count while generating, a lit dot for a ready
+/// video, a check once posted, a quiet dot otherwise.
+struct TrailSign: View {
+    let state: KairosState
 
     var body: some View {
-        let tone = KairosTone.color(phase)
-        TimelineView(.animation(paused: reduceMotion)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            ZStack {
-                switch phase {
-                    case .watching:
-                        // A slow breath, about one every three seconds.
-                        let breath = 0.5 + 0.5 * sin(t * 2 * .pi / 3)
-                        Circle().fill(tone.opacity(0.35 * breath)).frame(width: 14, height: 14).blur(radius: 3)
-                        Circle().fill(tone).frame(width: 6, height: 6).opacity(0.55 + 0.45 * breath)
-                    case .generating:
-                        Circle().stroke(tone.opacity(0.2), lineWidth: 2).frame(width: 13, height: 13)
-                        Circle().trim(from: 0, to: 0.3)
-                            .stroke(tone, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                            .frame(width: 13, height: 13)
-                            .rotationEffect(.degrees(reduceMotion ? 0 : (t * 360).truncatingRemainder(dividingBy: 360)))
-                        Circle().fill(tone).frame(width: 4, height: 4)
-                    case .ready:
-                        Circle().fill(tone.opacity(0.45)).frame(width: 15, height: 15).blur(radius: 4)
-                        Circle().fill(tone).frame(width: 8, height: 8)
-                    case .posted:
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(tone)
-                }
+        let tone = KairosTone.color(state.phase)
+        ZStack {
+            switch state.phase {
+                case .generating:
+                    Circle().stroke(.white.opacity(0.15), lineWidth: 2)
+                    Circle().trim(from: 0, to: state.progress?.fraction ?? 0.25)
+                        .stroke(tone, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    if let progress = state.progress {
+                        Text("\(progress.done)").font(.system(size: 7.5, weight: .bold)).foregroundStyle(tone)
+                    }
+                case .ready:
+                    Image(systemName: "play.circle.fill").font(.system(size: 13)).foregroundStyle(tone)
+                case .posted:
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(tone)
+                case .watching:
+                    Circle().fill(.white.opacity(0.3)).frame(width: 5, height: 5)
             }
         }
+        .frame(width: 14, height: 14)
     }
 }
 
-enum KairosCopy {
-    static func headline(_ phase: KairosPhase) -> String {
-        switch phase {
-            case .watching: "Kairos is watching"
-            case .generating: "Generating video"
-            case .ready: "Video ready"
-            case .posted: "Posted"
-        }
-    }
+// MARK: - Expanded
 
-    static func detail(_ state: KairosState) -> String {
-        if let title = state.title { return title }
-        switch state.phase {
-            case .watching: return "Looking for the next trend"
-            case .generating: return "Making a video for a trend"
-            case .ready: return "A video waits for your approval"
-            case .posted: return "The video went out"
-        }
-    }
-}
-
-/// The open panel: everything, buttons included, sits inside the notch's black outline. Nothing is
-/// drawn beside or below it (the team's note), which is why many-minions' companion bar is gone.
+/// The open panel: the five steps larger with one short line each, the video when one is ready,
+/// and the notch's one ask, a drop zone for extra context. Everything sits inside the notch's
+/// black outline; nothing is drawn beside or below it.
 struct KairosHome: View {
     @ObservedObject var feed: KairosFeed
 
     var body: some View {
         let state = feed.state
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                KairosSign(phase: state.phase).frame(width: 16, height: 16)
-                Text(KairosCopy.headline(state.phase))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
-                Spacer(minLength: 8)
-                if let channel = state.channel {
-                    Text(channel)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.55))
-                        .lineLimit(1)
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(KairosStep.allCases, id: \.self) { step in
+                        StepRow(step: step, state: state)
+                    }
                 }
-                if feed.source == .demo {
-                    Text("Demo")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(.white.opacity(0.08)))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if state.phase == .ready || state.phase == .posted {
+                    VideoTile(feed: feed)
+                        .transition(NotchMotion.pop(scale: 0.9, reduceMotion: false))
                 }
             }
-            Text(KairosCopy.detail(state))
-                .font(.system(size: state.title == nil ? 12 : 15, weight: state.title == nil ? .regular : .semibold))
-                .foregroundStyle(.white.opacity(state.title == nil ? 0.6 : 0.96))
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            if state.phase == .ready {
-                HStack(spacing: 6) {
-                    KairosButton(title: "Approve", icon: "checkmark", primary: true, enabled: !feed.approving) {
-                        feed.approve()
-                    }
-                    KairosButton(title: "Reject", icon: "xmark", primary: false, enabled: !feed.approving) {
-                        feed.reject()
-                    }
-                    Spacer(minLength: 0)
-                    KairosButton(title: "Open", icon: "arrow.up.right", primary: false, enabled: true) {
-                        feed.openCanvas()
-                    }
-                }
-                .padding(.top, 2)
-            }
+            DropZone(status: feed.drop)
         }
         .frame(width: PanelShape.columnWidth - 2 * 14, alignment: .leading)
         .padding(.horizontal, 14)
-        .padding(.top, 6)
+        .padding(.top, 4)
         .padding(.bottom, 14)
         .padding(.horizontal, PanelShape.edgeInset)
-        .notchContent(state.phase)
+        .overlay(alignment: .topTrailing) {
+            if feed.source == .demo {
+                Text("DEMO")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.35))
+                    .padding(.trailing, 22)
+            }
+        }
+        .animation(NotchMotion.animation, value: state)
     }
 }
 
-/// A compact icon and short label. The primary wears many-minions' faint white wash
-/// (`notchPrimaryFill`); the others are words until hovered.
-struct KairosButton: View {
-    let title: String
-    let icon: String
+struct StepRow: View {
+    let step: KairosStep
+    let state: KairosState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let status = state.status(of: step)
+        let tone = KairosTone.color(state.phase)
+        HStack(spacing: 8) {
+            TimelineView(.animation(paused: reduceMotion || status != .active)) { context in
+                ZStack {
+                    Circle()
+                        .fill(status == .active ? tone.opacity(0.22) : .white.opacity(status == .done ? 0.08 : 0.04))
+                    if status == .active {
+                        Circle().stroke(tone.opacity(0.5 * breath(context.date, reduceMotion: reduceMotion)), lineWidth: 1.5)
+                    }
+                    Image(systemName: step.symbol)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(stepColor(status, phase: state.phase))
+                }
+            }
+            .frame(width: 22, height: 22)
+            if let line = state.line(for: step) {
+                if step == .company, status == .active, let source = state.source {
+                    Image(systemName: KairosGlyph.source(source))
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+                Text(line)
+                    .font(.system(size: 11.5, weight: status == .active ? .semibold : .regular))
+                    .foregroundStyle(.white.opacity(status == .upcoming ? 0.3 : status == .active ? 0.95 : 0.6))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if step == .distribution, let channel = state.channel, state.phase == .posted {
+                    Image(systemName: KairosGlyph.channel(channel))
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(KairosTone.color(.posted))
+                }
+            } else {
+                Text(step.rawValue)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.22))
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The ready video: its thumbnail (or a plain tile when the server sends none) and three small icon
+/// buttons, approve filled.
+struct VideoTile: View {
+    @ObservedObject var feed: KairosFeed
+
+    var body: some View {
+        let state = feed.state
+        VStack(spacing: 7) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.07))
+                if let url = state.thumbnailURL {
+                    AsyncImage(url: url) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Color.clear
+                    }
+                }
+                Image(systemName: state.phase == .posted ? "checkmark" : "play.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(7)
+                    .background(Circle().fill(.black.opacity(0.45)))
+            }
+            .frame(width: 104, height: 62)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(PanelShape.cardEdge))
+            if state.phase == .ready {
+                HStack(spacing: 6) {
+                    IconButton(symbol: "checkmark", label: "Approve", primary: true, enabled: !feed.approving) { feed.approve() }
+                    IconButton(symbol: "xmark", label: "Reject", primary: false, enabled: !feed.approving) { feed.reject() }
+                    IconButton(symbol: "arrow.up.right", label: "Open", primary: false, enabled: true) { feed.openCanvas() }
+                }
+            }
+        }
+    }
+}
+
+/// A small round icon button. The primary wears many-minions' white wash (`NotchPrimary`).
+struct IconButton: View {
+    let symbol: String
+    let label: String
     let primary: Bool
     let enabled: Bool
     let action: () -> Void
@@ -164,24 +247,57 @@ struct KairosButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 10, weight: .bold))
-                Text(title).font(.system(size: 12, weight: primary ? .semibold : .medium))
-            }
-            .foregroundStyle(primary ? NotchPrimary.label(isEnabled: enabled) : .white.opacity(enabled ? 0.78 : 0.35))
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background {
-                if primary {
-                    Capsule().fill(NotchPrimary.fill(isEnabled: enabled, isHovering: hovering))
-                } else if hovering {
-                    Capsule().fill(.white.opacity(0.08))
+            Image(systemName: symbol)
+                .font(.system(size: 10.5, weight: .bold))
+                .foregroundStyle(primary ? NotchPrimary.label(isEnabled: enabled) : .white.opacity(enabled ? 0.7 : 0.3))
+                .frame(width: 28, height: 24)
+                .background {
+                    Capsule().fill(
+                        primary
+                            ? NotchPrimary.fill(isEnabled: enabled, isHovering: hovering)
+                            : .white.opacity(hovering ? 0.1 : 0.04)
+                    )
                 }
-            }
-            .contentShape(Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(NotchPressStyle())
         .disabled(!enabled)
         .onHover { hovering = $0 }
+        .help(label)
+        .accessibilityLabel(Text(label))
+    }
+}
+
+/// The notch's one ask: drop a file here to give Kairos more context. OpenNook opens the notch as
+/// a file is dragged onto it and hands the drop to `KairosFeed.dropContext`.
+struct DropZone: View {
+    let status: KairosFeed.DropStatus
+
+    var body: some View {
+        HStack(spacing: 7) {
+            switch status {
+                case .idle:
+                    Image(systemName: "doc.badge.plus")
+                    Text("Drop context")
+                case .sending(let name):
+                    ProgressView().controlSize(.mini).tint(.white)
+                    Text(name).lineLimit(1).truncationMode(.middle)
+                case .added(let name):
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(KairosTone.color(.posted))
+                    Text(name).lineLimit(1).truncationMode(.middle)
+                case .failed(let name):
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(KairosTone.color(.generating))
+                    Text(name).lineLimit(1).truncationMode(.middle)
+            }
+        }
+        .font(.system(size: 11.5, weight: .medium))
+        .foregroundStyle(.white.opacity(0.6))
+        .frame(maxWidth: .infinity)
+        .frame(height: 32)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+        }
+        .animation(NotchMotion.enter, value: status)
     }
 }
