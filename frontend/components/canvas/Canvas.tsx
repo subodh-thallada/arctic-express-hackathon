@@ -1489,17 +1489,17 @@ function Patterns({ at, watches }: { at: { x: number; y: number; w: number }; wa
 }
 
 // The trend rows on their own, so the Monitors page shows the same three bars as the canvas (168).
-export function TrendRows({ watches }: { watches: Watch[] }) {
+export function TrendRows({ watches, made }: { watches: Watch[]; made?: boolean }) {
   const top = watches.filter((w) => w.on && w.heat !== undefined).sort((a, b) => b.heat! - a.heat!).slice(0, 3);
-  return <>{top.map((w, i) => <TrendRow key={w.id} w={w} i={i} />)}</>;
+  return <>{top.map((w, i) => <TrendRow key={w.id} w={w} i={i} made={made} />)}</>;
 }
 
 // One trend: its live number beside the bar, so the room sees it count up and pass 80 (171). At the crossing
 // the number becomes a black pill, the tick says "over 80" and the row is swept once.
-function TrendRow({ w, i }: { w: Watch; i: number }) {
+function TrendRow({ w, i, made }: { w: Watch; i: number; made?: boolean }) {
   const heat = Math.round(Math.max(0, Math.min(100, w.heat!)));
   const hot = heat >= THRESHOLD.propose;
-  const word = hot ? "Hot · video" : i === 0 ? "Heating up" : heat >= 30 ? "Warm" : "Cooling"; // one row heats up at a time (161)
+  const word = hot ? (made ? "Video made" : "Hot · video") : i === 0 ? "Heating up" : heat >= 30 ? "Warm" : "Cooling"; // one row heats up at a time (161)
   const row = useRef<HTMLDivElement>(null);
   const was = useRef(hot);
   useEffect(() => {

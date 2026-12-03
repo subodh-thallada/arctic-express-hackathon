@@ -9,18 +9,20 @@ import type { CanvasData } from "@/components/canvas/useCanvasData";
 import { fromLabel, monitorStatus } from "@/components/shell/monitorCard";
 import shell from "@/components/shell/shell.module.css";
 import { THRESHOLD } from "@/lib/api";
-import { plainTarget, previewWatches, READY, sourceRow } from "./monitors";
+import { plainTarget, POSTED, previewWatches, READY, sourceRow } from "./monitors";
 import { PageHeader } from "./PageHeader";
 
 export function MonitorsPage({ data }: { data: CanvasData | null }) {
   const live = (data?.watches ?? []).filter((w) => w.on);
   const waiting = !live.length;
   const on = waiting ? previewWatches() : live;
+  // Once the run's video is approved, the hot trend's row says what came of it.
+  const made = (data?.proposals ?? []).some((p) => POSTED.includes(p.status));
   const trending = (
     <section className={shell.block} style={{ "--i": on.length } as CSSProperties} data-waiting={waiting ? "" : undefined}>
       <div className={s.patterns} style={{ position: "relative", padding: 0, background: "none", boxShadow: "none" }}>
         <div className={s.patHead}><b>Trending in your market</b><span className={s.patSub}>Kairos makes a video when one gets hot enough</span></div>
-        <TrendRows watches={on} />
+        <TrendRows watches={on} made={made} />
       </div>
     </section>
   );

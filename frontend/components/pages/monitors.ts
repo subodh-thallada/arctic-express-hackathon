@@ -1,5 +1,5 @@
 // What the Monitors page says about each Monitor, from the same data the canvas reads (168).
-import type { Knowledge, Watch } from "@/lib/api";
+import type { Knowledge, Proposal, Watch } from "@/lib/api";
 import { startHeat } from "@/lib/heat";
 import { KEENABLE_WS } from "@/lib/sample-sponsors";
 
@@ -13,6 +13,9 @@ export function previewWatches(): Watch[] {
     ...startHeat(i), trend: KEENABLE_WS.patterns?.trends[m.id]?.title, evidence: KEENABLE_WS.patterns?.trends[m.id]?.evidence,
   })) as Watch[];
 }
+
+// A proposal in one of these states has a video that was approved.
+export const POSTED: Proposal["status"][] = ["accepted", "published", "taken_down"];
 
 // Every Monitor is checked on this rhythm in the product; the sample replays it faster.
 export const EVERY = "every 15 min";
