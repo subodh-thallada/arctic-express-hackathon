@@ -1,16 +1,14 @@
 # frontend/: the Kairos web app (Next.js)
 
-Kairos watches a startup's market, scores what moves, and makes a pack (posts and a short video) that waits
-for one yes. The frontend is three tabs on a left rail:
+Kairos watches a startup's market, scores what moves, and makes a short video (with posts) that waits for one
+yes. The frontend is two screens:
 
-| Tab | Route | What it does |
+| Screen | Route | What it does |
 |---|---|---|
-| Start | `/start` (`/` opens here until a company is set up) | One box for the website URL, "Start from" examples, then the company steps: company, what we watch, how we post, the drop |
-| Agents | `/agents` (with no company yet: the neutral sample company and a banner) | The five agents as a live strip with one NOW line, the watch list, the focus line, every trend as a row in four stages (Waiting for you, Watching, Posted, Declined) with the Kairos line at 80, and the pack as a panel beside the list (`/agents?p=<proposalId>`) |
-| Knowledge graph | `/graph` (`?t=<trendId>` focuses one trend) | Agents, sources, trends and packs as a graph, from the same events and records |
+| Website box | `/` | One empty field. Submitting reads the site (`POST /api/company/read`), saves the company and opens the canvas, which then assembles itself. |
+| Canvas | `/canvas` | One workspace in four columns: **Company** (editable; rules as chips; files dropped in; one Learned card), **Watching** (one card per watched source, named by the Keenable product that watches it, lit while an agent reads it), **Trend** (the best trend with its score and the line at 80; the latest declined one, faded), **Video** (the video waiting for a yes, with Approve and Reject on the card; the past videos pile). Drag a card and it snaps to the grid; drag in a Source or a File from the dock; select a card for its details; Backspace removes a selected source or file. Pinch or wheel zooms, two-finger scroll or dragging the background pans, the corner control zooms and fits. |
 
-Plan and mode opens as a drawer from the credit row at the foot of the rail (`/plan` also works, and is
-where a CREEM checkout returns to). Old paths `/live`, `/intelligence`, `/company`, `/proposal/<id>` redirect.
+Every old path (`/start`, `/agents`, `/graph`, `/live`, `/intelligence`, `/company`, `/proposal/<id>`) redirects.
 
 ## Run it
 
@@ -45,7 +43,6 @@ A non-2xx answer is shown to the user as is (its text), so send plain sentences 
 | publish | `POST /api/proposals/:id/publish` | `{ "channel": Channel }` | `Proposal` with `published[]` (`link: null` = copy and open) |
 | take down | `POST /api/proposals/:id/takedown` | `{}` | `Proposal` with status `taken_down` |
 | wallet | `GET /api/wallet` | | `Wallet` |
-| top up | `POST /api/wallet/topup` | `{}` | `{ checkoutUrl: string, test: boolean }`; the app opens `checkoutUrl` (CREEM). Send the buyer back to `/plan?checkout=done`. |
 | mode | `GET /api/mode`, `POST /api/mode` | `Mode` | `Mode` |
 | watch list | `GET /api/watches`; `POST /api/watches/:id` `{ on }`; `POST /api/watches` `{ target }` | | `Watch[]` |
 | learnings | `GET /api/learnings` | | `Learning[]` |
@@ -54,6 +51,7 @@ A non-2xx answer is shown to the user as is (its text), so send plain sentences 
 | past events | `GET /api/activity` | | `ActivityEvent[]`, oldest first (the graph draws what already happened) |
 | workspaces | `GET /api/workspaces`; `POST /api/workspaces/select` `{ id }` | | `{ active: string, list: Workspace[] }` (return `{"active":"","list":[]}` if you have one) |
 | live | `GET /api/live` (Server-Sent Events) | | one `LiveMessage` JSON per `data:` line |
+| replay | `POST /api/replay` | `{}` | `{ ok: true }`; start the stored day of events again (the demo's Replay button), then keep streaming on `/api/live` |
 
 ### Examples (from the sample data)
 
@@ -94,19 +92,17 @@ A non-2xx answer is shown to the user as is (its text), so send plain sentences 
 - `agent` is one of `Watcher`, `Verifier`, `Writer`, `Video`, `Publisher`; `kind` one of `read`, `think`, `score`,
   `refuse`, `trigger` (a trend crossed the line), `make`, `ready`, `idle`.
 - Send a `trend` message whenever a score or status changes, and a `proposal` message when a pack is created or
-  changes (accepted by Autopilot, published, clip ready). The Agents tab and the graph only draw what arrives.
+  changes (accepted by Autopilot, published, clip ready). The canvas only draws what arrives.
 - On connect, send the current trends and packs first, so a fresh page is complete.
 
 ### Score parts and the CREEM lines
 
 - **Score parts.** `Trend.parts` = `{ sources, recency, movement, fit }` with maxima 40 / 30 / 20 / 10 (`PART_MAX`),
-  adding up to `score`. With `parts` the row shows how the score was made; without it only the total and `why` or
-  `reason`. The frontend never computes parts itself.
-- **Accept.** Return `charge: { "provider": "creem", "transactionId": "…", "test": true|false }` when credits
-  were debited, and put the same `transactionId` on the matching `LedgerItem`. Sample mode never sends one, so no
-  invented transaction id is ever shown.
-- **Top-up.** Return the CREEM checkout URL in `checkoutUrl` (with `test: true` in test mode); after payment the
-  webhook credits the wallet and CREEM sends the buyer to `/plan?checkout=done`, where the balance is re-read.
+  adding up to `score`. With `parts` the selected trend card shows how the score was made; without it only the
+  total and `why` or `reason`. The frontend never computes parts itself.
+- **Accept.** Debit the credits through CREEM and return `charge: { "provider": "creem", "transactionId": "…",
+  "test": true|false }`, with the same `transactionId` on the matching `LedgerItem`. The canvas re-reads the wallet,
+  so the credits pill drops and the video moves to past videos. Reject costs nothing.
 
 ### Optional fields (a partial backend still renders)
 
@@ -125,6 +121,27 @@ Endpoints you have not built yet: the screen that needs them shows its error sta
 rest keeps working. The minimum for a demo is `company`, `trends`, `proposals/:id` (+ accept, reject),
 `wallet`, `mode` and `live`.
 
+## How the canvas reads the data
+
+The canvas adds no new record types: it is drawn from the calls above, re-read after every live message.
+
+| Card | Comes from | Lights up when |
+|---|---|---|
+| Company | `GET /api/company` (edits and rules go back through `POST /api/company`, rules in `never[]`) | |
+| Source (three shown, the rest behind "N more") | `GET /api/watches` where `on`; a `site` is a Keenable Monitor, a `topic` or `competitor` a Keenable Search, a `community` a Keenable Fetch | an `activity` event from `Watcher` whose `sourceUrl` has the source's host, in the last 6 seconds |
+| Trend | `GET /api/trends`: the trend of the newest draft proposal, else the highest score | an event from `Verifier` |
+| Declined | the most recently updated trend with status `refused` | |
+| Video | that trend's proposal while its status is `draft`; `drafts[*].video` (`url`, `state`) is the picture | an event from `Writer` or `Video` |
+| Past videos | proposals with status `accepted`, `published` or `taken_down` | an event from `Publisher` |
+| Learned | `GET /api/learnings`, newest three | |
+| File | `GET /api/drops` (a file dragged onto the canvas is `POST /api/drops` with kind `document`; for `.md` and `.txt` its first line goes in `detail`) | |
+
+Wires follow the columns: company to each source, each source to the trend, trend to the declined one and to
+the video, video to past videos, and files and learnings back to the company. A wire is lit while either end is.
+
+When a new draft proposal appears, the canvas fires a browser event `kairos:proposal-ready` with the proposal
+as `detail`. Nothing listens to it yet; it is the hook for a notification later.
+
 ## Checks
 
 `scripts/gate.sh` runs the register check, the unit tests (`lib/*.test.ts`, `components/**/*.test.ts`), a
@@ -132,14 +149,6 @@ production build (into `.next-gate`, so a running dev server is untouched) and t
 
 ## Credits
 
-The app shell and its UI patterns are adapted from the team member's own earlier project many-minions
-(its public repository), with the owner's permission: the left product rail (search with a ⌘K hint, the tabs,
-the foot utility rows and the small status card), the rounded main surface, the warm grey light tokens, the
-button sizes and motion values, and the Start page composition (headline, one composer box with chips on its
-lower edge and a round send button, the light under it, "Start from" below). These were rewritten in this
-codebase from that repository's `src/components/layout/ProductChrome.*`, `src/app/globals.css` and
-`src/features/operations/Work.module.css`, and no logo, product name, commerce copy, keys or config were taken.
-
-The five agent characters (Watcher, Verifier, Writer, Video, Publisher) are that project's four mascots, used with
-the owner's permission: `frontend/components/mascot/` is adapted from its `src/components/brand/` (`minionGeometry.ts`,
-`minionArt.ts`, `MinionCast.tsx`, `MinionMark.module.css`); Publisher is a recoloured, mirrored fourth character.
+- The look follows the team's own design mocks (round 6) and the reference images in `notes/inspo/kairos-refs/`.
+- Icons: [Lucide](https://lucide.dev) (`lucide-react`, ISC licence).
+- Fonts: Figtree and IBM Plex Mono, self-hosted through Fontsource (both SIL Open Font License).
