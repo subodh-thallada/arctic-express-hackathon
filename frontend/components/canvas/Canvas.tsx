@@ -2,6 +2,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Building2, CirclePlus, Download, File, FilePlus, Layers, Maximize, MousePointer2, Play, Radar, RotateCcw, Search,
+  Sparkles, TrendingDown, TrendingUp, ZoomIn, ZoomOut, type LucideIcon,
+} from "lucide-react";
 import { api, CHANNELS, isSample, REJECT_REASONS, THRESHOLD, type Company, type Proposal } from "@/lib/api";
 import { CARD, CELL, COLUMNS, cellOf, layoutGrid, placeAll, rowsOf, wiresFor, xyOf, type Cell, type Item } from "./grid";
 import { hostOf, pickScene, sourceKind } from "./scene";
@@ -18,7 +22,9 @@ const ago = (iso: string, now: number) => {
 const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const posKey = (c: Company) => `kairos-canvas-cells:${c.url}`;
 
-type Card = { label: string; title: string; line: string; live?: boolean; faded?: boolean };
+type Card = { icon: LucideIcon; label: string; title: string; line: string; live?: boolean; faded?: boolean };
+const ICON = { size: 15, strokeWidth: 1.5 } as const;
+const KEENABLE: Record<ReturnType<typeof sourceKind>, LucideIcon> = { Monitor: Radar, Search, Fetch: Download };
 
 export function Canvas() {
   const router = useRouter();
@@ -277,7 +283,7 @@ export function Canvas() {
                 onPointerDown={(e) => cardDown(e, it)}
                 onDoubleClick={() => zoomTo(it)}
               >
-                <div className={s.eyebrow}>{card.label}</div>
+                <div className={`${s.eyebrow} ${s.labelRow}`}><card.icon {...ICON} aria-hidden />{card.label}</div>
                 <div className={s.title}>{card.title}</div>
                 <div className={s.line}>
                   {card.live && <span className={s.dot} data-pulse />}
@@ -308,31 +314,30 @@ export function Canvas() {
       </div>
 
       <div className={`${s.lite} ${s.zoomCtl}`} data-ui>
-        <button type="button" onClick={() => zoomCenter(1 / 1.2)} aria-label="Zoom out">−</button>
+        <button type="button" onClick={() => zoomCenter(1 / 1.2)} aria-label="Zoom out" title="Zoom out"><ZoomOut {...ICON} size={17} /></button>
         <span>{Math.round(view.k * 100)}%</span>
-        <button type="button" onClick={() => zoomCenter(1.2)} aria-label="Zoom in">+</button>
-        <button type="button" onClick={() => fit(bounds)} className={s.fitBtn}>Fit</button>
+        <button type="button" onClick={() => zoomCenter(1.2)} aria-label="Zoom in" title="Zoom in"><ZoomIn {...ICON} size={17} /></button>
+        <button type="button" onClick={() => fit(bounds)} aria-label="Fit to view" title="Fit to view"><Maximize {...ICON} size={17} /></button>
       </div>
 
       <nav className={`${s.lite} ${s.dock}`} aria-label="Tools" data-ui>
-        <button type="button" className={s.icon} title="Select" aria-pressed><svg viewBox="0 0 24 24"><path d="M6 4l12 7-5 1.5L10.5 18z" fill="#f3f3f1" /></svg></button>
+        <button type="button" className={s.icon} title="Select" aria-label="Select" aria-pressed><MousePointer2 {...ICON} size={19} /></button>
         <span className={s.sep} />
-        <span className={s.eyebrow} style={{ padding: "0 4px 0 6px" }}>Drag in</span>
-        <button type="button" className={s.blk} draggable onDragStart={(e) => e.dataTransfer.setData("application/x-kairos-block", "source")} onClick={() => setPending({ col: 1, row: scene.sources.length + (scene.moreSources ? 1 : 0) })}>
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><path d="M12 8v8M8 12h8" /></svg>Source
+        <button type="button" className={s.icon} title="Add a source (drag onto the canvas, or click)" aria-label="Add a source" draggable onDragStart={(e) => e.dataTransfer.setData("application/x-kairos-block", "source")} onClick={() => setPending({ col: 1, row: scene.sources.length + (scene.moreSources ? 1 : 0) })}>
+          <CirclePlus {...ICON} size={19} />
         </button>
-        <button type="button" className={s.blk} draggable onDragStart={(e) => e.dataTransfer.setData("application/x-kairos-block", "file")} onClick={() => fileInput.current?.click()}>
-          <svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4" /></svg>File
-        </button>
-        <span className={s.sep} />
-        <button type="button" className={s.blk} style={{ background: "#2b2b2b", cursor: "pointer" }} onClick={() => { fitted.current = false; void replay(); }}>
-          <svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1M5 4v4h4" /></svg>Replay
+        <button type="button" className={s.icon} title="Add a file (drag onto the canvas, or click)" aria-label="Add a file" draggable onDragStart={(e) => e.dataTransfer.setData("application/x-kairos-block", "file")} onClick={() => fileInput.current?.click()}>
+          <FilePlus {...ICON} size={19} />
         </button>
         <input ref={fileInput} type="file" multiple hidden onChange={(e) => e.target.files && void addFiles(e.target.files)} />
       </nav>
 
+      <button type="button" className={`${s.lite} ${s.replay}`} data-ui title="Replay the day (demo)" aria-label="Replay the day" onClick={() => { fitted.current = false; void replay(); }}>
+        <RotateCcw {...ICON} size={18} />
+      </button>
+
       {isSample && (
-        <button type="button" className={s.cap} style={{ right: 30, bottom: 30 }} data-ui onClick={() => { api.resetSample(); window.location.assign("/"); }} title="Everything here is sample data. Click to start over.">
+        <button type="button" className={s.cap} style={{ right: 96, bottom: 52 }} data-ui onClick={() => { api.resetSample(); window.location.assign("/"); }} title="Everything here is sample data. Click to start over.">
           Sample data
         </button>
       )}
@@ -345,41 +350,42 @@ function describe(it: Item, d: CanvasData, sc: NonNullable<ReturnType<typeof pic
   const on = live.has(it.id);
   switch (it.kind) {
     case "company":
-      return { label: "Company", title: d.company.name, line: hostOf(d.company.url) };
+      return { icon: Building2, label: "Company", title: d.company.name, line: hostOf(d.company.url) };
     case "file": {
       const f = d.drops.find((x) => x.id === it.ref);
-      return f ? { label: "File", title: f.name, line: "Considered on the next run" } : null;
+      return f ? { icon: File, label: "File", title: f.name, line: "Used next run" } : null;
     }
     case "learned":
-      return { label: "Learned", title: sc.learned[0]?.text ?? "", line: `${d.learnings.length} things so far` };
+      return { icon: Sparkles, label: "Learned", title: sc.learned[0]?.text ?? "", line: `${d.learnings.length} so far` };
     case "source": {
       const w = d.watches.find((x) => x.id === it.ref);
       if (!w) return null;
       const last = [...d.activity].reverse().find((e) => e.agent === "Watcher" && e.sourceUrl && hostOf(e.sourceUrl) === hostOf(w.target));
       return {
-        label: `${sourceKind(w)} · Keenable`,
+        icon: KEENABLE[sourceKind(w)],
+        label: `Keenable ${sourceKind(w)}`,
         title: w.kind === "site" ? hostOf(w.target) : w.label,
-        line: on ? "Reading now" : last ? `Quiet · last check ${clock(last.at)}` : "Quiet · checks every 10 min",
+        line: on ? "Reading now" : last ? `Checked ${clock(last.at)}` : "Every 10 min",
         live: on,
       };
     }
     case "more":
-      return { label: "Watching", title: `${sc.moreSources} more sources`, line: "Drag in a Source to add one" };
+      return { icon: Layers, label: "Watching", title: `${sc.moreSources} more sources`, line: "Select to see them" };
     case "trend": {
       const t = sc.trend!;
-      return { label: `Trend · ${t.score}`, title: t.title, line: `${t.sources.length} sources · ${t.score >= THRESHOLD.propose ? "past the line" : "under the line"} · ${ago(t.updatedAt, now)}`, live: on };
+      return { icon: TrendingUp, label: `${t.score} / 100`, title: t.title, line: `${t.sources.length} sources · ${ago(t.updatedAt, now)}`, live: on };
     }
     case "declined": {
       const t = sc.declined!;
-      return { label: `Declined · ${t.score}`, title: t.title, line: t.reason ?? "Under the line", faded: true };
+      return { icon: TrendingDown, label: `${t.score} / 100`, title: t.title, line: t.reason ?? "Under the line", faded: true };
     }
     case "pack": {
       const p = sc.pack!;
       const chans = Object.keys(p.drafts).map((c) => CHANNELS.find((x) => x.id === c)?.label ?? c).join(", ");
-      return { label: "Video · waiting for your yes", title: p.title, line: chans, live: on };
+      return { icon: Play, label: "Waiting for your yes", title: p.title, line: chans, live: on };
     }
     case "past":
-      return { label: "Past videos", title: sc.pastCount ? `${sc.pastCount} made with your yes` : "None yet", line: sc.pastCount ? `${sc.pastThisWeek} this week` : "Your first yes lands here", live: on };
+      return { icon: Layers, label: "Past videos", title: sc.pastCount ? `${sc.pastCount} videos` : "None yet", line: sc.pastCount ? `${sc.pastThisWeek} this week` : "Approved videos land here", live: on };
   }
 }
 
@@ -406,10 +412,10 @@ function Decide({ p, onDone }: { p: Proposal; onDone: () => void }) {
         ))
       ) : (
         <>
-          <button type="button" className={`${s.btn} ${s.lime}`} disabled={busy} onClick={() => run(() => api.accept(p.id))}>
+          <button type="button" className={`${s.btn} ${s.lime} ${s.small}`} disabled={busy} onClick={() => run(() => api.accept(p.id))}>
             Approve · {p.priceCredits} credit{p.priceCredits === 1 ? "" : "s"}
           </button>
-          <button type="button" className={`${s.btn} ${s.dark}`} disabled={busy} onClick={() => setRejecting(true)}>Reject</button>
+          <button type="button" className={`${s.btn} ${s.dark} ${s.small}`} disabled={busy} onClick={() => setRejecting(true)}>Reject</button>
         </>
       )}
       <div className={s.fineLine}>{err ?? "Charged through CREEM only if you approve. Rejecting is free."}</div>
