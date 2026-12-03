@@ -16,7 +16,7 @@ import { llmConfigured } from "../integrations/llm";
 import { uploadPostConfigured } from "../integrations/publish";
 import { store } from "../store";
 import { POST_CHANNELS, type Brand, type Channel } from "../types";
-import { HttpError, now } from "../util";
+import { HttpError, now, safeEqual } from "../util";
 import { webhooks } from "./webhooks";
 
 const running = new Set<string>();
@@ -37,9 +37,11 @@ async function mustBrand(id: string): Promise<Brand> {
   return b;
 }
 
+/** Bearer token on every admin route; `?token=` too, because a browser EventSource cannot set headers. */
 function requireAdmin(req: Request, _res: Response, next: NextFunction) {
   if (!config.adminToken) return next();
-  if (req.header("authorization") === `Bearer ${config.adminToken}`) return next();
+  const given = req.header("authorization")?.replace(/^Bearer /, "") ?? (typeof req.query.token === "string" ? req.query.token : "");
+  if (given && safeEqual(given, config.adminToken)) return next();
   next(new HttpError(401, "missing or wrong bearer token"));
 }
 
@@ -95,7 +97,7 @@ export function createApp() {
 <h1>Thanks, payment received.</h1><p>Your credits appear in the agency within a few seconds.</p><p><small>checkout ${String(req.query.checkout_id ?? "")}</small></p></body>`);
   });
 
-  app.get("/api/events", async (req, res) => {
+  app.get("/api/events", requireAdmin, async (req, res) => {
     const brandId = typeof req.query.brandId === "string" ? req.query.brandId : undefined;
     if (req.header("accept")?.includes("text/event-stream")) {
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
@@ -144,6 +146,10 @@ export function createApp() {
     const patch: Partial<Brand> = {};
     for (const k of allowed) if (k in req.body) (patch as Record<string, unknown>)[k] = req.body[k];
     if (patch.channels && !patch.channels.every((c: Channel) => (POST_CHANNELS as readonly string[]).includes(c))) throw new HttpError(400, "bad channels");
+    if (patch.autopilot === true && config.agency.autopilotRequiresPlan && b.plan !== "autopilot") {
+      const co = await checkout(b, "autopilot").catch(() => null);
+      throw new HttpError(402, "Autopilot needs the Agency Autopilot plan", { checkoutUrl: co?.url });
+    }
     const updated = (await store().brands.update(b.id, { ...patch, updatedAt: now() }))!;
     if (patch.trendQueries || patch.competitors) await ensureWatches(updated).catch(() => {});
     res.json(updated);

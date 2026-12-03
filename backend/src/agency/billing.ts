@@ -223,8 +223,15 @@ export async function handleCreemEvent(ev: creem.CreemEvent): Promise<void> {
     case "subscription.active":
     case "subscription.paid": {
       if (!brand) break;
-      await store().brands.update(brand.id, { plan: "autopilot", creemSubscriptionId: obj.id as string, updatedAt: now() });
-      await emit("billing.plan", "Autopilot plan active", { brandId: brand.id });
+      // Buying Autopilot switches it on; the startup can still turn it off without cancelling.
+      const firstActivation = brand.plan !== "autopilot";
+      await store().brands.update(brand.id, {
+        plan: "autopilot",
+        ...(firstActivation ? { autopilot: true } : {}),
+        creemSubscriptionId: obj.id as string,
+        updatedAt: now(),
+      });
+      if (firstActivation) await emit("billing.plan", "Autopilot plan active: the agency now approves and posts on its own", { brandId: brand.id });
       break;
     }
     case "subscription.canceled":

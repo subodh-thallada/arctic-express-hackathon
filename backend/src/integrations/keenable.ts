@@ -129,6 +129,13 @@ export async function createMonitor(p: {
   return call<Monitor>("/v1/monitors", body, "POST", p.idempotencyKey);
 }
 
+/** Attach a webhook to a monitor created without one; only this first attach returns the signing secret. */
+export async function attachWebhook(id: string, webhookUrl: string): Promise<Monitor> {
+  return call<Monitor>(`/v1/monitors/${encodeURIComponent(id)}`, {
+    webhook: { url: webhookUrl, events: ["monitor.result.found", "monitor.result.changed", "monitor.disabled"] },
+  }, "PATCH");
+}
+
 export async function deleteMonitor(id: string): Promise<void> {
   await call(`/v1/monitors/${encodeURIComponent(id)}`, undefined, "DELETE");
 }

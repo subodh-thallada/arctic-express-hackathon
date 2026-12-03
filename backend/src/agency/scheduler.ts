@@ -35,6 +35,7 @@ export async function scanAll(): Promise<void> {
 /** Autopilot accepts ready proposals on the brand's behalf; it stops on the first billing refusal. */
 export async function runAutopilot(): Promise<void> {
   for (const b of await store().brands.find({ status: "active", autopilot: true })) {
+    if (config.agency.autopilotRequiresPlan && b.plan !== "autopilot") continue;
     for (const p of await store().proposals.find({ brandId: b.id, status: "ready" }, { sort: "createdAt", limit: 3 })) {
       try {
         await acceptProposal(p.id, { by: "autopilot" });

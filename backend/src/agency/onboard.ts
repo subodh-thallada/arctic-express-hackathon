@@ -145,6 +145,16 @@ export async function ensureWatches(brand: Brand): Promise<Watch[]> {
     });
   }
   const webhookUrl = config.publicBaseUrl ? `${config.publicBaseUrl}/api/webhooks/keenable` : undefined;
+  // Monitors made before the server had a public URL were polled; switch them to push now that it has one.
+  if (webhookUrl) {
+    for (const w of existing.filter((e) => e.keenableMonitorId && !e.webhookSecret)) {
+      const m = await keenable.attachWebhook(w.keenableMonitorId!, webhookUrl).catch(() => null);
+      if (m?.webhook?.secret) {
+        await store().watches.update(w.id, { webhookSecret: m.webhook.secret });
+        w.webhookSecret = m.webhook.secret;
+      }
+    }
+  }
   const out: Watch[] = [...existing];
   for (const w of wanted) {
     if (existing.some((e) => e.query === w.query)) continue;

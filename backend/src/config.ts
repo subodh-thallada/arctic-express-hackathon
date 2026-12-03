@@ -226,6 +226,10 @@ export const config = {
     get maxProposalsPerScan() {
       return num("MAX_PROPOSALS_PER_SCAN", 3);
     },
+    /** Autopilot (accept and post with no human) is what the Creem subscription sells; false opens it for demos. */
+    get autopilotRequiresPlan() {
+      return bool("AUTOPILOT_REQUIRES_PLAN", true);
+    },
   },
 };
 

@@ -38,6 +38,10 @@ export async function getSandbox(id: string): Promise<Sandbox> {
   return (await call<{ sandbox: Sandbox }>("GET", `/sandboxes/${encodeURIComponent(id)}`)).sandbox;
 }
 
+export async function listSandboxes(): Promise<Sandbox[]> {
+  return (await call<{ sandboxes?: Sandbox[] }>("GET", "/sandboxes")).sandboxes ?? [];
+}
+
 export async function resumeSandbox(id: string): Promise<void> {
   await call("POST", `/sandboxes/${encodeURIComponent(id)}/resume`, {});
 }

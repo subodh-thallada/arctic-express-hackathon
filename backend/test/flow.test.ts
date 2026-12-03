@@ -144,6 +144,20 @@ describe("accept / reject", () => {
   });
 });
 
+describe("autopilot gate", () => {
+  it("answers 402 with an Autopilot checkout when the plan is missing", async () => {
+    await db.brands.update(brand.id, { plan: "free", autopilot: false });
+    const r = await realFetch(`${base}/api/brands/${brand.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ autopilot: true }),
+    });
+    expect(r.status).toBe(402);
+    expect(((await r.json()) as { details: { checkoutUrl: string } }).details.checkoutUrl).toContain("checkout.creem.io");
+    expect((await db.brands.get(brand.id))?.autopilot).toBe(false);
+  });
+});
+
 describe("Creem webhook", () => {
   const sign = (b: string) => crypto.createHmac("sha256", "whsecret").update(b).digest("hex");
 
@@ -152,11 +166,13 @@ describe("Creem webhook", () => {
     expect(r.status).toBe(401);
   });
 
-  it("activates the plan once per event id", async () => {
+  it("activates the plan, and autopilot with it, once per event id", async () => {
+    await db.brands.update(brand.id, { plan: "free", autopilot: false });
     const body = JSON.stringify({ id: "evt_sub1", eventType: "subscription.active", object: { id: "sub_1", metadata: { brandId: brand.id } } });
     const r = await post("/api/webhooks/creem", body, { "creem-signature": sign(body) });
     expect(r.status).toBe(200);
     expect((await db.brands.get(brand.id))?.plan).toBe("autopilot");
+    expect((await db.brands.get(brand.id))?.autopilot).toBe(true);
     expect(await db.processed.get("creem:evt_sub1")).not.toBeNull();
 
     await db.brands.update(brand.id, { plan: "free" });

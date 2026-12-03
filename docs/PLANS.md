@@ -12,7 +12,9 @@ Steps:
 - [x] Settle Q-001 (D-006)
 - [x] Backend: Keenable, Verda, Creem, Higgsfield, Boat clients; scan, detect, create, bill, publish; HTTP API; 24/7 scheduler
 - [ ] Higgsfield key (Q-006), prices (Q-005), Upload-Post (Q-007)
-- [ ] Deploy to Boat with a public URL; claim the Creem sandbox before 2026-12-10 (D-008)
+- [x] Deploy to Boat with a public URL: sandbox bx_xysedbe9, https://box-node-7d629b5b71dce8ee-8787.on.boat.dev (`npm run deploy:boat`)
+- [x] Live run: cal.com onboarded, 2 scans, 5 proposals, accept debited 1 Creem credit, reject free, remix of a competitor post
+- [ ] Claim the Creem sandbox before 2026-12-10 (D-008); complete one test checkout to see credits.granted arrive
 - [ ] Research (waits for the other session to finish): repos that fit the sponsors and the likely tracks, YC startups that built the same thing, and past winners on https://hallofhackss.com/; one note per topic in notes/, facts VERIFIED or ASSERTED. Needs the sponsor list (Q-001)
 - [ ] 2026-12-03: add teammates to the SCP relay (arctichack org) and start talking over it (notes/TEAM_RELAY.md 1)
 Log:
@@ -21,5 +23,6 @@ Log:
 - 2026-12-03 10:39: harness, docs and notes copied from the Helsinki prep repo into subodh-thallada/arctic-express-hackathon; first push to main started
 
 - 2026-12-03: paid steps, backend build: one research subagent (~186k tokens). Keenable, Verda, Boat and Creem were probed with read calls; Keenable searches stay inside the free 100k/month. Creem sandbox is free. No Higgsfield spend (no key)
+- 2026-12-03: paid step: Boat VM bx_xysedbe9 (default size, $0.036/h per docs.boat.dev pricing, about $26/month if left running) hosts the agency 24/7. Live scans for cal.com: roughly 60 Keenable requests per scan (free tier) and about 10 Verda calls per scan (cost not reported by the API)
 
 ## Completed
