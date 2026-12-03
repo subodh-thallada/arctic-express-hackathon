@@ -1,7 +1,8 @@
 "use client";
 // The Knowledge map, the Many Minions fork's GraphSurface cut down to what our sample needs (185/186/187):
 // their pan and wheel zoom (useGraphInteraction), their round nodes (WebNode), their straight lines with
-// lists hung off one trunk, their travelling pulses and their minimap. Nodes are not dragged (184).
+// lists hung off one trunk, their travelling pulses and their minimap. A node can be dragged and stays where
+// it is put for the session, its list with it (194); a press that does not move is a click on it.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Lightbulb, Maximize2, Minus, Play, Plus, Search, Swords, X } from "lucide-react";
 import { openingCamera, zoomAt } from "./graphCamera";
@@ -30,9 +31,19 @@ function trunkPath(group: Point, listed: readonly Point[]): string | null {
 
 export function KnowledgeMap({ posted }: { posted: boolean }) {
   const map = useMemo(() => knowledgeMap(posted), [posted]);
-  const byId = useMemo(() => new Map(map.nodes.map((n) => [n.id, n])), [map]);
   const [picked, setPicked] = useState<string | null>(null);
-  const { hostRef, size, camera, moveCamera, begin, move, end, abort } = useGraphInteraction((id) => { if (id === null) setPicked(null); });
+  const [holding, setHolding] = useState<string | null>(null);
+  const { hostRef, size, camera, overrides, moveCamera, begin, move, end, abort } = useGraphInteraction((id) => setPicked((now) => (id === null || id === now ? null : id)));
+  // Where each node is drawn: where it was dragged to, or, for a row of a list, moved as far as its node was.
+  const shownNodes = useMemo(() => {
+    const parent = new Map(map.nodes.flatMap((n) => n.members.map((m) => [m, n] as const)));
+    return map.nodes.map((n) => {
+      const own = overrides.get(n.id);
+      if (own) return { ...n, x: own.x, y: own.y };
+      const p = parent.get(n.id), moved = p && overrides.get(p.id);
+      return moved ? { ...n, x: n.x + moved.x - p.x, y: n.y + moved.y - p.y } : n;
+    });
+  }, [map, overrides]);
   const framed = useRef(false);
   const fit = (animate: boolean) => moveCamera(openingCamera(map.bounds, size), animate);
   useEffect(() => {
@@ -41,6 +52,7 @@ export function KnowledgeMap({ posted }: { posted: boolean }) {
     fit(false);
   }, [size]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const byId = useMemo(() => new Map(shownNodes.map((n) => [n.id, n])), [shownNodes]);
   const lines = useMemo(() => [
     ...map.nodes.filter((n) => n.members.length).flatMap((g) => {
       const d = trunkPath(g, g.members.map((id) => byId.get(id)!));
@@ -77,11 +89,18 @@ export function KnowledgeMap({ posted }: { posted: boolean }) {
           role="application"
           aria-label="Knowledge map: drag to move, scroll to zoom"
           tabIndex={0}
-          onPointerDown={(e) => { if (e.target instanceof Element && e.target.closest("button, aside, [data-map-card]")) return; begin(e, null, undefined, true); }}
+          onPointerDown={(e) => {
+            const el = e.target instanceof Element ? e.target : null;
+            if (el?.closest("button, aside, input")) return;
+            // A press on a node or its name holds that node; anywhere else, lines included, it pans.
+            const id = el?.closest<HTMLElement>("[data-node]")?.dataset.node;
+            const node = id ? byId.get(id) : undefined;
+            if (node) { setHolding(node.id); begin(e, node.id, { x: node.x, y: node.y }); } else begin(e, null, undefined, true);
+          }}
           onPointerMove={move}
-          onPointerUp={end}
-          onPointerCancel={abort}
-          onLostPointerCapture={abort}
+          onPointerUp={() => { setHolding(null); end(); }}
+          onPointerCancel={() => { setHolding(null); abort(); }}
+          onLostPointerCapture={() => { setHolding(null); abort(); }}
           onKeyDown={(e) => e.key === "Escape" && setPicked(null)}
         >
           <div className={styles.graphCardWorld} style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` }}>
@@ -95,7 +114,7 @@ export function KnowledgeMap({ posted }: { posted: boolean }) {
                 return <circle key={id} className={styles.graphPulse} r={2.5}><animateMotion dur={`${PULSE_SECONDS}s`} begin={`${i * 1.1}s`} repeatCount="indefinite" path={l.d} /></circle>;
               })}
             </svg>
-            {map.nodes.map((n) => {
+            {shownNodes.map((n) => {
               const show = map.shown.get(n.id)!;
               const Icon = show.icon ? ICONS[show.icon] : null;
               const symbol = show.thumb
@@ -118,11 +137,12 @@ export function KnowledgeMap({ posted }: { posted: boolean }) {
                   dim={picked !== null && !lit}
                   selected={n.id === picked}
                   data-map-card={n.kind}
+                  data-node={n.id}
+                  held={holding === n.id}
                   role="button"
                   tabIndex={0}
                   aria-label={show.detail ? `${show.name}, ${show.detail}` : show.name}
                   aria-pressed={n.id === picked}
-                  onClick={() => setPicked(n.id === picked ? null : n.id)}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPicked(n.id === picked ? null : n.id); } }}
                 />
               );

@@ -48,6 +48,9 @@
 }
 .graphCanvas[data-framed="false"] { opacity: 0; }
 .graphCanvas:active { cursor: grabbing; }
+/* A node is held and moved, so it says grab rather than their pointer (194). */
+.graphCanvas [data-node] { cursor: grab; }
+.graphCanvas [data-node][data-held="true"] { cursor: grabbing; }
 .graphCardWorld { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 .graphLinks { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
 .graphLinks path { fill: none; stroke: rgb(var(--ink-rgb) / 16%); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
