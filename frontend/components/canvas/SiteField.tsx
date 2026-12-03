@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { ArrowRight, Globe, LoaderCircle } from "lucide-react";
+import { isSample } from "@/lib/api";
 import { hostOf } from "./scene";
 import s from "./canvas.module.css";
 
@@ -15,8 +16,8 @@ export function SiteField({ url, big, busy, onSubmit }: { url?: string; big?: bo
   }, [url]);
   const host = hostOf(v);
   const changed = v.trim() !== "" && (!url || host !== hostOf(url));
-  // A favicon only for a real host the field already holds; the sample's .example hosts have none.
-  const mark = url && !changed && !broken && !host.endsWith(".example") ? <img src={`https://${host}/favicon.ico`} alt="" onError={() => setBroken(true)} /> : <Globe className={s.i} />;
+  // A favicon only for a real host the field already holds; the sample's companies are invented, so none.
+  const mark = url && !changed && !broken && !isSample ? <img src={`https://${host}/favicon.ico`} alt="" onError={() => setBroken(true)} /> : <Globe className={s.i} />;
   return (
     <form
       className={`${s.g} ${s.site}`}

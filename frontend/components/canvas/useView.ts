@@ -23,7 +23,9 @@ export function useView(box: React.RefObject<HTMLDivElement | null>) {
     (b: { x: number; y: number; w: number; h: number }, pad = 80) => {
       const r = box.current?.getBoundingClientRect();
       if (!r) return;
-      const k = clamp(Math.min((r.width - pad * 2) / b.w, (r.height - pad * 2) / b.h, 1.1));
+      // pad below 1 is a share of the window (0.12 leaves 12 % around the content), else pixels per side
+      const [w, h] = pad < 1 ? [r.width * (1 - pad), r.height * (1 - pad)] : [r.width - pad * 2, r.height - pad * 2];
+      const k = clamp(Math.min(w / b.w, h / b.h, 1.6));
       setView({ k, x: r.width / 2 - (b.x + b.w / 2) * k, y: r.height / 2 - (b.y + b.h / 2) * k });
     },
     [box],

@@ -10,6 +10,7 @@ export type SampleTrend = {
   note: string;
   angle: string;
   sources: SampleSource[];
+  parts?: { sources: number; recency: number; movement: number; fit: number }; // sample stand-in, see sample-types.ts
 };
 
 export const SAMPLE_TRENDS: SampleTrend[] = [
@@ -20,6 +21,7 @@ export const SAMPLE_TRENDS: SampleTrend[] = [
     strength: "strong",
     note: "Four sites, all since Dec 1. Fits: a big workspace tool moving into meeting notes.",
     angle: "Notes that live where the work lives: what a small team gains from a notetaker that is not tied to one big suite.",
+    parts: { sources: 40, recency: 20, movement: 20, fit: 4 }, // 84, the team's demo score (SAMPLE)
     sources: [
       {
         url: "https://www.notion.com/releases/2026-12-01",

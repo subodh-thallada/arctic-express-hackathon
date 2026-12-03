@@ -157,7 +157,7 @@ short line), `findingId`, `watchId`, `from`, and `note` (for a research call: th
 
 | kind | When | Carries |
 |---|---|---|
-| `research_search` | Keenable Search over the site or a query while it reads the company | `method: "Search"`, `note` = the query, `result` = "fieldnote.example: 14 pages" |
+| `research_search` | Keenable Search over the site or a query while it reads the company | `method: "Search"`, `note` = the query, `result` = "fieldnote.com: 14 pages" |
 | `research_fetch` | Keenable Fetch of one page | `method: "Fetch"`, `note` = the page, `sourceUrl`, `result` = "…/pricing, reading" |
 | `finding` | what that call found; the knowledge item appears in `GET /api/knowledge` | `findingId`, `from: "site"` or a drop id, `result` = the finding |
 | `monitor_created` | a Keenable Monitor is started from a finding; the watch appears in `GET /api/watches` with `from` | `watchId`, `from` = the finding id, `method` |
@@ -182,6 +182,13 @@ shows "Learned: Kairos will not bring it back". The calls behind this:
 
 When a new draft proposal appears, the canvas fires a browser event `kairos:proposal-ready` with the proposal
 as `detail`. Nothing listens to it yet; it is the hook for a notification later.
+
+### Sample stand-ins
+
+The sample replay (no `NEXT_PUBLIC_API_BASE`) is a scripted demo. Fieldnote and fieldnote.com there are
+invented for the demo, as are its findings and its Keenable calls; the Notion notetaker trend's score is set to
+84 at the team's request (its four parts still add up), every other score comes from `lib/score.ts`. None of it
+is read from the web.
 
 ## Colours
 

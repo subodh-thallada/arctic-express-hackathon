@@ -320,12 +320,21 @@ export function Canvas() {
     const last = laid.stacks[laid.stacks.length - 1];
     return { x: -24, y: -24, w: last.x + last.w + 48, h: Math.max(...laid.stacks.map((x) => x.h)) + 48 };
   }, [laid]);
+  // The canvas fills the window: fitted on load, when the window changes and as the stacks grow, until the
+  // user pans or zooms it themselves.
+  const touched = useRef(false);
+  const boundsKey = `${Math.round(bounds.w)}x${Math.round(bounds.h)}`;
   useEffect(() => {
-    if (laid && !fitted.current && fontsReady) {
-      fit(bounds, 96);
+    if (laid && fontsReady && (!fitted.current || !touched.current)) {
+      fit(bounds, 0.12);
       fitted.current = true;
     }
-  }, [laid, bounds, fit, fontsReady]);
+  }, [laid ? boundsKey : null, fontsReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const onResize = () => !touched.current && fit(bounds, 0.12);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [bounds, fit]);
 
   // The field glides from the middle of the empty canvas to its place at the top of the Company stack.
   useEffect(() => {
@@ -535,7 +544,10 @@ export function Canvas() {
         ref={box}
         className={s.board}
         onPointerDown={(e) => {
-          if (!(e.target as HTMLElement).closest("[data-card],[data-ui]")) setSelected(null);
+          if (!(e.target as HTMLElement).closest("[data-card],[data-ui]")) {
+            setSelected(null);
+            touched.current = true;
+          }
           panHandlers.onPointerDown(e);
         }}
         onPointerMove={(e) => {
@@ -545,6 +557,7 @@ export function Canvas() {
           if (!motion.release()) panHandlers.onPointerUp();
         }}
         onPointerCancel={() => motion.cancel()}
+        onWheelCapture={() => (touched.current = true)}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -680,9 +693,9 @@ export function Canvas() {
       </nav>
 
       <div className={`${glass.glass} ${s.bar} ${s.zoom}`} data-ui>
-        <button type="button" className={s.ib} onClick={() => zoomCenter(1 / 1.2)} aria-label="Zoom out" title="Zoom out"><I n="minus" /></button>
-        <button type="button" className={s.ib} onClick={() => zoomCenter(1.2)} aria-label="Zoom in" title="Zoom in"><I n="plus" /></button>
-        <button type="button" className={s.ib} onClick={() => fit(bounds, 96)} aria-label="Fit to view" title="Fit to view"><I n="fit" /></button>
+        <button type="button" className={s.ib} onClick={() => { touched.current = true; zoomCenter(1 / 1.2); }} aria-label="Zoom out" title="Zoom out"><I n="minus" /></button>
+        <button type="button" className={s.ib} onClick={() => { touched.current = true; zoomCenter(1.2); }} aria-label="Zoom in" title="Zoom in"><I n="plus" /></button>
+        <button type="button" className={s.ib} onClick={() => { touched.current = false; fit(bounds, 0.12); }} aria-label="Fit to view" title="Fit to view"><I n="fit" /></button>
       </div>
 
       {toast && <div className={`${s.g} ${s.pill} ${s.toast}`} role="status"><Check className={s.i} />{toast}</div>}

@@ -1,5 +1,5 @@
 // SAMPLE layer: what the screens show when no backend is set. Three ready workspaces (CREEM,
-// Keenable, and the invented Fieldnote); state lives in this browser only (localStorage). The live
+// Keenable, and the invented Fieldnote); state lives in this page only and starts over on each load. The live
 // screen replays a script built from real, verified source pages.
 import type {
   Knowledge, ActivityEvent, AgentName, Channel, Company, Draft, Drop, DropKind, Learning, LiveMessage, Missed, Mode, Proposal, Source, Trend, Wallet, Watch, Workspace,
@@ -9,7 +9,7 @@ import { CREEM_WS, KEENABLE_WS } from "./sample-sponsors";
 import type { SampleResearch, SampleTrend, SampleWorkspace } from "./sample-types";
 import { sampleScoreParts } from "./score";
 
-const KEY = "kairos-sample-v2";
+const KEY = "kairos-sample-v3";
 const PRICE = 1; // credits per accepted pack; the real price is the team's to set
 const LABEL: Record<Channel, string> = { linkedin: "LinkedIn", instagram: "Instagram Reel", x: "X", youtube: "YouTube", tiktok: "TikTok" };
 const NEVER = ["Name a competitor without a source", "Use a real person's face, voice or name", "Reuse anyone's footage, music or words"];
@@ -17,7 +17,7 @@ const NEVER = ["Name a competitor without a source", "Use a real person's face, 
 const FIELDNOTE_WS: SampleWorkspace = {
   id: "fieldnote",
   company: {
-    url: "https://fieldnote.example",
+    url: "https://fieldnote.com",
     name: "Fieldnote",
     sells: "AI meeting notes that write the summary and the follow-ups for you",
     audience: "Small teams that live in back-to-back calls",
@@ -88,12 +88,15 @@ function freshWs(_w: SampleWorkspace): WsState {
 let mem: State | null = null;
 function root(): State {
   if (mem) return mem;
+  // One source of truth for the demo: every page load starts the same replay from the empty canvas, so
+  // nothing an earlier visit or an earlier build stored can show through.
   try {
-    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(KEY);
-    mem = raw ? (JSON.parse(raw) as State) : { active: null, ws: {} };
+    if (typeof localStorage !== "undefined")
+      Object.keys(localStorage).filter((k) => k.startsWith("kairos-")).forEach((k) => localStorage.removeItem(k));
   } catch {
-    mem = { active: null, ws: {} };
+    /* private mode: nothing stored */
   }
+  mem = { active: null, ws: {} };
   return mem;
 }
 function persist() {
@@ -585,7 +588,7 @@ function buildScript(w: SampleWorkspace): Step[] {
           if (f) emit(f);
           emit(ev(first ? "Watcher" : "Verifier", "read", first ? `Reading ${src.site}` : `Checking a second source on ${src.site}`,
             tag + (first ? `Something moved: “${st.title}”` : `Same story, independent site. ${found.length} sources now.`), { sourceUrl: src.url, trendId: st.id }));
-          const parts = sampleScoreParts(found);
+          const parts = st.parts && found.length === st.sources.length ? st.parts : sampleScoreParts(found);
           const tr: Trend = { id: st.id, title: st.title, kind: st.kind, score: total(parts), parts, why: st.note, status: "watching", sources: found, updatedAt: new Date().toISOString() };
           upsertTrend(s, tr);
           emit({ type: "trend", trend: tr });

@@ -12,6 +12,8 @@ export type SampleTrend = {
   angle: string; // one line: the post angle, original
   sources: SampleSource[];
   drafts?: Partial<Record<Channel, string>>; // strong only: posts written from the workspace's side
+  // A sample stand-in the team asked for: the score parts once every source is found (they still add up).
+  parts?: { sources: number; recency: number; movement: number; fit: number };
 };
 export type SampleWatch = { id: string; label: string; kind: "competitor" | "topic" | "community"; target: string };
 export type SampleWorkspace = {

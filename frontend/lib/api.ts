@@ -42,7 +42,7 @@ export type ActivityEvent = {
   at: string; // ISO time
   // Keenable events only (agent "Keenable"); see frontend/README.md "Keenable events".
   method?: "Search" | "Fetch" | "Monitor";
-  result?: string; // one short line: "fieldnote.example: 14 pages", "New post on /releases"
+  result?: string; // one short line: "fieldnote.com: 14 pages", "New post on /releases"
   findingId?: string; // finding: the knowledge item it made
   watchId?: string; // monitor_*: the watch it concerns
   from?: string; // what it came from: "site", a drop id, or a finding id
