@@ -3,4 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 scripts/boundary_check.py
-# Add as they appear: pytest -q (fails on zero tests), npm run lint, npm run build
+# web/: the frontend. Typecheck, unit tests, production build; all local, no network calls.
+if [ -f web/package.json ]; then
+  [ -d web/node_modules ] || npm --prefix web ci --silent
+  npm --prefix web run --silent typecheck
+  npm --prefix web run --silent test
+  npm --prefix web run --silent build
+fi
