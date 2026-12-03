@@ -1,0 +1,41 @@
+/* One wrapping line above the pipeline: small enough to sit under the top bar without competing. */
+
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+
+.label {
+  margin-right: 4px;
+  font-family: var(--mono); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--ink-2); white-space: nowrap;
+}
+
+.chip {
+  display: inline-flex; align-items: center; gap: 2px; max-width: 240px; height: 26px; padding: 0 4px 0 10px;
+  border: 1px solid var(--hairline); border-radius: 999px; background: var(--surface);
+  font: inherit; font-size: 13px; color: var(--ink);
+  transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.x {
+  display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--ink-2); font: inherit; font-size: 14px; line-height: 1; cursor: pointer;
+}
+.x:hover { background: var(--hover); color: var(--ink); }
+
+/* Off stays in place, greyed, so switching it back on is one click where it was. */
+.off { padding-right: 10px; background: var(--bg-muted); color: var(--faint); cursor: pointer; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--faint) 60%, transparent); }
+.off:hover { color: var(--ink-2); }
+
+.add {
+  width: 140px; height: 26px; padding: 0 10px; border: 1px dashed var(--hairline); border-radius: 999px;
+  background: transparent; font: inherit; font-size: 13px; color: var(--ink);
+}
+.add::placeholder { color: var(--ink-2); }
+.add:focus { outline: none; border-style: solid; border-color: var(--ink); background: var(--surface); }
+.add:disabled { opacity: 0.6; }
+
+.x:focus-visible, .off:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.error { font-size: var(--t-label); color: var(--danger); }
+.more { font-size: 13px; color: var(--ink-2); padding: 0 4px; }
+.more:hover { color: var(--ink); }
