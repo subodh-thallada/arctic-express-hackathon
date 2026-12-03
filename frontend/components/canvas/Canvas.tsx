@@ -876,7 +876,7 @@ export function Canvas() {
             />
           )}
 
-          <Feed events={data.activity} at={feedAt} watches={data.watches} working={working} company={data.company} />
+          <Feed key={`${data.company.url}|${data.activity[0]?.id ?? ""}`} events={data.activity} at={feedAt} watches={data.watches} working={working} company={data.company} />
           <Patterns at={{ x: intel.x, y: -PAT_ROOM, w: monStack.x + monStack.w - intel.x }} watches={data.watches} />
 
           {pop && popAt && (

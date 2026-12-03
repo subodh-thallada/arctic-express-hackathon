@@ -12,7 +12,7 @@ import { CREEM_WS, KEENABLE_WS } from "./sample-sponsors";
 import type { SampleDecision, SampleInsight, SampleResearch, SampleStory, SampleTrend, SampleWorkspace } from "./sample-types";
 import { sampleScoreParts } from "./score";
 
-const KEY = "kairos-sample-v3";
+const KEY = "kairos-sample-v4"; // v4: a saved run is kept only past both cards (152)
 const PRICE = 1; // credits per accepted pack; the real price is the team's to set
 const LABEL: Record<Channel, string> = { linkedin: "LinkedIn", instagram: "Instagram Reel", x: "X", youtube: "YouTube", tiktok: "TikTok" };
 const NEVER = ["Name a competitor without a source", "Use a real person's face, voice or name", "Reuse anyone's footage, music or words"];
@@ -140,8 +140,12 @@ function root(): State {
   try {
     if (typeof localStorage !== "undefined")
       Object.keys(localStorage).filter((k) => k.startsWith("kairos-")).forEach((k) => localStorage.removeItem(k));
+    if (typeof sessionStorage !== "undefined") Object.keys(sessionStorage).filter((k) => k.startsWith("kairos-") && k !== KEY).forEach((k) => sessionStorage.removeItem(k));
     const kept = typeof sessionStorage !== "undefined" ? sessionStorage.getItem(KEY) : null;
-    if (kept) mem = JSON.parse(kept) as State;
+    // Only a run whose crawl had started comes back; before that a reload is the empty canvas again.
+    const saved = kept ? (JSON.parse(kept) as State) : null;
+    const ws = saved?.active ? saved.ws[saved.active] : undefined;
+    if (ws && (ws.log ?? []).some((e) => e.kind === "research_search" || e.kind === "research_fetch")) mem = saved;
   } catch {
     /* private mode or a broken copy: start empty */
   }
@@ -513,7 +517,12 @@ export function replayAgain() {
 export function reset() {
   killFlow();
   mem = { active: null, ws: {} };
-  persist();
+  try {
+    sessionStorage.removeItem(KEY);
+    Object.keys(localStorage).filter((k) => k.startsWith("kairos-")).forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* private mode */
+  }
 }
 
 // ---- Scripted live replay -------------------------------------------------------------------
@@ -992,10 +1001,19 @@ export function startReplay(onMessage: (m: LiveMessage) => void): () => void {
   if (s.company && (!flow || flow.ws !== activeId())) {
     // After a reload in the middle of watching, the flow picks up at watching; earlier stops start over.
     const watching = s.watches.some((w) => w.on) && (s.log ?? []).some((e: ActivityEvent) => e.kind === "idle");
+    const crawled = (s.log ?? []).some((e: ActivityEvent) => e.kind === "research_search" || e.kind === "research_fetch");
+    const w = wsById(activeId());
     if (watching) {
       flow = { ws: activeId(), pending: null, watching: false, busy: false, timers: [] };
-      watch(flow, wsById(activeId()));
-    } else begin(wsById(activeId()));
+      watch(flow, w);
+    } else if (crawled) {
+      // A reload mid-crawl never asks the cards again: it goes on to the Monitors and watching (152).
+      const f: Flow = { ws: activeId(), pending: null, watching: false, busy: false, timers: [] };
+      flow = f;
+      const ms: Step[] = [];
+      monitorSteps(w, ms);
+      runSteps(f, ms, () => watch(f, w));
+    } else begin(w);
   }
   return () => {
     if (listener === onMessage) listener = null;
