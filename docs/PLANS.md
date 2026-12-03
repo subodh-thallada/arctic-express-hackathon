@@ -33,4 +33,6 @@ Log:
 
 - 2026-12-03: paid steps, video engine and radar: Higgsfield one Soul v2 image ($0.004) and one Wan 3.0 480p 4 s clip (about $0.15); two PixVerse attempts and one Seedance-free test failed and are refunded per Higgsfield docs. One research subagent (~184k tokens) on trend sites. RapidAPI: two metadata lookups
 
+- 2026-12-03 ~14:15 UTC: end-to-end run for creem.io through the deployed canvas (headless Playwright, 1440x900): site read, 5 Keenable research calls, monitors, trends at 83 and 80, one Wan 3.0 clip, Approve through the notch route on localhost:3100 (pack accepted, 6 test credits). Video spend today: 8 Wan 3.0 480p 4 s clips (about $1.20; 3 rendered by hand, 4 by the act-now rule, 1 for this run). Deployment runs VIDEO_DAILY_CAP=7 and AUTO_VIDEO_SCORE=80
+
 ## Completed
