@@ -173,9 +173,6 @@
   --line: var(--line-strong);
   --r: var(--radius);
   --field-bg: var(--field);
-  --dots: #111114;
-  /* The grid clears behind the stacks and shows only toward the window's edges */
-  --dots-mask: radial-gradient(ellipse 62% 58% at 50% 50%, transparent 0%, transparent 52%, rgba(0, 0, 0, 0.55) 78%, #000 100%);
   /* The field's own colour, nearly opaque: what a placeholder and the Keenable panel are filled with, so no dot sits behind text */
   --plate: rgba(244, 244, 247, 0.94);
   --plate-panel: rgba(235, 235, 240, 0.95);

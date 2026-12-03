@@ -3,7 +3,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Ban, Check, FileText, Hourglass, Lightbulb, Pin, Plus, Sparkles, X } from "lucide-react";
 import { api, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace } from "@/lib/api";
-import { DotField, nextSwungId, wakeDrop } from "./motion/DotField.client";
+import { nextSwungId, wakeDrop } from "./motion/DotField.client";
 import { useWebMotion } from "./motion/useWebMotion";
 import { shownAt } from "./motion/webMotion";
 import type { KnowledgeWeb } from "./motion/web";
@@ -64,8 +64,6 @@ const LABEL: Record<StackId, { icon: keyof typeof P; word: string; brand?: { src
 const WIDE: Record<StackId, number> = { company: 220, intelligence: 300, monitor: 260, generation: 180, distribution: 180 };
 const GAPS: Partial<Record<StackId, number>> = { company: 56, intelligence: 48, monitor: 104, generation: 56 };
 // The feed lists what each call returned, the moment it returns (the working row above shows the call itself).
-// The dot grid is the paper under the canvas: fixed to the window, it neither pans nor zooms (team, 2026-12-03).
-const PAPER = { x: 0, y: 0, scale: 1 };
 const FIT_PAD = 0.2; // the stacks span ~80 % of the window (team, 2026-12-03)
 const KEEN: ActivityEvent["kind"][] = ["finding", "monitor_created", "monitor_checked", "monitor_fired"];
 const hm = (iso: string, sec = false) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(sec ? { second: "2-digit" } : {}) });
@@ -323,7 +321,8 @@ export function Canvas() {
     return node ? { ...b, ...shownAt(node, motion.state) } : b;
   };
 
-  // A swung row leaves a wake in the dot field, as in many-minions' GraphSurface.
+  // A swung row left a wake in the dot field, as in many-minions' GraphSurface. The canvas has no dot grid any
+  // more (team, 2026-12-03), so nothing sets `stir` and this does nothing; it is kept for a field that wants it.
   const stir = useRef<((x: number, y: number, strength: number) => void) | null>(null);
   const swung = useRef<string | null>(null);
   const wakeTrail = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -556,7 +555,6 @@ export function Canvas() {
 
   return (
     <div className={s.root}>
-      <DotField className={s.ground} camera={PAPER} pitch={28} radius={1} opacity={0.12} host={box} stir={stir} />
       <div
         ref={box}
         className={s.board}

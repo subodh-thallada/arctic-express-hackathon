@@ -9,9 +9,6 @@
   background: var(--field-bg);
   user-select: none;
 }
-/* The dot grid is paper, not content: barely there, and it fades out behind the stacks so that it shows
-   only toward the edges of the window. */
-.ground { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--dots); pointer-events: none; -webkit-mask-image: var(--dots-mask); mask-image: var(--dots-mask); }
 .board { position: absolute; inset: 0; touch-action: none; cursor: default; }
 .board[data-panning] { cursor: grabbing; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
