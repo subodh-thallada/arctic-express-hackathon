@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, isSample, type ActivityEvent, type Company, type Drop, type Learning, type Mode, type Proposal, type Trend, type Wallet, type Watch } from "@/lib/api";
+import { api, type ActivityEvent, type Company, type Drop, type Learning, type Mode, type Proposal, type Trend, type Wallet, type Watch } from "@/lib/api";
 
 export type CanvasData = {
   company: Company;
@@ -17,12 +17,8 @@ export type CanvasData = {
 // One read of everything the canvas draws; the live stream only says "something changed", and a
 // fresh read keeps the canvas equal to the backend instead of patching it piece by piece.
 async function readAll(): Promise<CanvasData | null> {
-  let company = await api.getCompany();
-  if (!company && isSample) {
-    await api.selectWorkspace("fieldnote"); // the neutral sample company, so the canvas is never empty
-    company = await api.getCompany();
-  }
-  if (!company) return null;
+  const company = await api.getCompany();
+  if (!company) return null; // the demo starts from an empty website box
   const [watches, trends, learnings, drops, activity, wallet, mode] = await Promise.all([
     api.getWatches(),
     api.getTrends(),
@@ -37,15 +33,24 @@ async function readAll(): Promise<CanvasData | null> {
   return { company, watches, trends, proposals, learnings, drops, activity, wallet, mode };
 }
 
+// Fired once per new pack that waits for a yes. Nothing listens yet; a notch can, later.
+export const PROPOSAL_READY = "kairos:proposal-ready";
+
 export function useCanvasData() {
   const [data, setData] = useState<CanvasData | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "empty" | "down">("loading");
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seen = useRef<Set<string> | null>(null);
+  const stopLive = useRef<(() => void) | null>(null);
 
   const reload = useCallback(() => {
     readAll()
       .then((d) => {
+        const drafts = d?.proposals.filter((p) => p.status === "draft") ?? [];
+        if (seen.current)
+          for (const p of drafts) if (!seen.current.has(p.id)) window.dispatchEvent(new CustomEvent(PROPOSAL_READY, { detail: p }));
+        seen.current = new Set(drafts.map((p) => p.id));
         setData(d);
         setState(d ? "ready" : "empty");
         setError(null);
@@ -56,26 +61,39 @@ export function useCanvasData() {
       });
   }, []);
 
+  const listen = useCallback(() => {
+    stopLive.current?.();
+    stopLive.current = api.live((m) => {
+      // Agent events light the cards at once; the rest of the picture follows on the next read.
+      if (m.type === "activity") setData((d) => (d ? { ...d, activity: [...d.activity, m.event].slice(-160) } : d));
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(reload, 120);
+    });
+  }, [reload]);
+
   useEffect(() => {
     reload();
+    listen();
     const soon = () => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(reload, 120);
     };
-    const stop = api.live((m) => {
-      // Agent events move the avatars at once; the rest of the picture follows on the next read.
-      if (m.type === "activity") setData((d) => (d ? { ...d, activity: [...d.activity, m.event].slice(-160) } : d));
-      soon();
-    });
     window.addEventListener("wallet-changed", soon);
-    window.addEventListener("workspace-changed", soon);
     return () => {
-      stop();
+      stopLive.current?.();
       if (timer.current) clearTimeout(timer.current);
       window.removeEventListener("wallet-changed", soon);
-      window.removeEventListener("workspace-changed", soon);
     };
-  }, [reload]);
+  }, [reload, listen]);
 
-  return { data, state, error, reload };
+  // Replay: the backend (or the sample) starts the stored day again, and the stream is reopened.
+  const replay = useCallback(async () => {
+    stopLive.current?.();
+    await api.replay();
+    seen.current = null;
+    reload();
+    listen();
+  }, [reload, listen]);
+
+  return { data, state, error, reload, replay };
 }

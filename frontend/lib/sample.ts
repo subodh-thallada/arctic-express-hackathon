@@ -373,6 +373,19 @@ export function setMode(m: Mode) {
   return wait(m, 100);
 }
 
+// Play the scripted day again for the active company: trends, packs and the agent log start over;
+// the company, its sources, its files and the wallet stay as the user left them.
+export function replayAgain() {
+  running?.stop();
+  const r = root();
+  const id = activeId();
+  const old = wsState(id);
+  const fresh = freshWs(wsById(id));
+  r.ws[id] = { ...fresh, company: old.company, watches: old.watches, drops: old.drops, wallet: old.wallet };
+  persist();
+  return Promise.resolve({ ok: true });
+}
+
 export function reset() {
   running?.stop();
   mem = { active: null, ws: {} };
