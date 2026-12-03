@@ -275,4 +275,27 @@ describe("live", () => {
     expect(msgs.some((m) => m.type === "trend" && m.trend.id === "tr1")).toBe(true);
     expect(msgs.some((m) => m.type === "proposal" && m.proposal.id === "p1")).toBe(true);
   });
+
+  it("replay re-streams the stored day of events once, without touching the records", async () => {
+    const sel = await realFetch(`${base}/k/api/workspaces/select`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: "acme" }) });
+    const ws = sel.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith("kairos_ws="))!;
+    const rep = await realFetch(`${base}/k/api/replay`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: ws }, body: "{}" });
+    expect(await rep.json()).toEqual({ ok: true });
+    const replayCookie = rep.headers.getSetCookie()[0].split(";")[0];
+    expect(replayCookie.startsWith("kairos_replay=")).toBe(true);
+    const ctrl = new AbortController();
+    const r = await realFetch(`${base}/k/api/live`, { headers: { Cookie: `${ws}; ${replayCookie}` }, signal: ctrl.signal });
+    expect(r.headers.getSetCookie().some((c) => c.startsWith("kairos_replay=;") && c.includes("Max-Age=0"))).toBe(true);
+    const reader = r.body!.getReader();
+    let text = "";
+    const until = Date.now() + 2500;
+    while (Date.now() < until && (text.match(/"type":"activity"/g) ?? []).length < 2) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += new TextDecoder().decode(value);
+    }
+    ctrl.abort();
+    expect((text.match(/"type":"activity"/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect((await db.proposals.get("p1"))?.status).not.toBe("ready");
+  });
 });

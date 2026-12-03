@@ -68,6 +68,9 @@ type KActivity = {
 
 const WS = "kairos_ws";
 const MINE = "kairos_mine";
+/** Set by POST /replay: the visitor's next live connection plays the stored day of events again. */
+const REPLAY = "kairos_replay";
+const REPLAY_GAP_MS = 350;
 
 function cookies(req: Request): Record<string, string> {
   const out: Record<string, string> = {};
@@ -78,12 +81,13 @@ function cookies(req: Request): Record<string, string> {
   return out;
 }
 
-function setCookies(req: Request, res: Response, values: Record<string, string>) {
+function cookieLine(req: Request, k: string, v: string, maxAge = 60 * 60 * 24 * 30): string {
   const local = /^(localhost|127\.0\.0\.1)$/.test(req.hostname);
-  res.setHeader(
-    "Set-Cookie",
-    Object.entries(values).map(([k, v]) => `${k}=${encodeURIComponent(v)}; Path=/; Max-Age=${60 * 60 * 24 * 30}; SameSite=Lax; HttpOnly${local ? "" : "; Secure"}`),
-  );
+  return `${k}=${encodeURIComponent(v)}; Path=/; Max-Age=${maxAge}; SameSite=Lax; HttpOnly${local ? "" : "; Secure"}`;
+}
+
+function setCookies(req: Request, res: Response, values: Record<string, string>, maxAge?: number) {
+  res.setHeader("Set-Cookie", Object.entries(values).map(([k, v]) => cookieLine(req, k, v, maxAge)));
 }
 
 function mine(req: Request): string[] {
@@ -620,9 +624,24 @@ export function contractRouter(): Router {
 
   /* ---------- live ---------- */
 
+  /** The demo's Replay button: the real records stay as they are; the next stream re-plays the stored day of events. */
+  r.post("/replay", async (req, res) => {
+    await mustActive(req);
+    setCookies(req, res, { [REPLAY]: String(Date.now()) }, 120);
+    res.json({ ok: true });
+  });
+
   r.get("/live", async (req, res) => {
     const b = await active(req);
-    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+    const replayAt = Number(cookies(req)[REPLAY]);
+    const replaying = Number.isFinite(replayAt) && Date.now() - replayAt < 120_000;
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+      ...(replaying ? { "Set-Cookie": cookieLine(req, REPLAY, "", 0) } : {}),
+    });
     res.write("retry: 3000\n\n");
     const send = (m: unknown) => res.write(`data: ${JSON.stringify(m)}\n\n`);
     if (!b) {
@@ -633,8 +652,21 @@ export function contractRouter(): Router {
     const trends = (await store().trends.find({ brandId: b.id }, { sort: "updatedAt", desc: true, limit: 80 })).filter((t) => typeof t.score === "number");
     for (const t of trends.reverse()) send({ type: "trend", trend: await trendOf(t) });
     for (const p of await store().proposals.find({ brandId: b.id }, { sort: "createdAt", desc: true, limit: 40 })) send({ type: "proposal", proposal: await proposalOf(p, b) });
-    const recent = await store().events.find({ brandId: b.id }, { sort: "at", desc: true, limit: 15 });
-    for (const ev of recent.reverse()) send({ type: "activity", event: activityOf(ev) });
+    let closed = false;
+    if (replaying) {
+      // The last day of real agent steps, oldest first, at a pace a person can follow.
+      const day = (await store().events.find({ brandId: b.id }, { sort: "at", desc: true, limit: 150 })).filter((e) => Date.now() - Date.parse(e.at) < 86_400_000);
+      void (async () => {
+        for (const ev of day.reverse()) {
+          if (closed) return;
+          send({ type: "activity", event: activityOf(ev) });
+          await new Promise((r) => setTimeout(r, REPLAY_GAP_MS));
+        }
+      })();
+    } else {
+      const recent = await store().events.find({ brandId: b.id }, { sort: "at", desc: true, limit: 15 });
+      for (const ev of recent.reverse()) send({ type: "activity", event: activityOf(ev) });
+    }
     if (b.paused) send({ type: "activity", event: { id: newId("evt"), agent: "Watcher", kind: "idle", action: "Paused", note: "Nothing is watched, made or posted until you resume.", at: now() } });
 
     const off = onActivity((ev) => {
@@ -657,6 +689,7 @@ export function contractRouter(): Router {
     }, 4000);
     const ping = setInterval(() => res.write(": ping\n\n"), 15_000);
     req.on("close", () => {
+      closed = true;
       off();
       clearInterval(poll);
       clearInterval(ping);
