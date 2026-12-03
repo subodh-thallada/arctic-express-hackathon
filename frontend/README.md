@@ -138,17 +138,35 @@ rest keeps working. The minimum for a demo is `company`, `trends`, `proposals/:i
 The canvas adds no new record types: it is drawn from the calls above, re-read after every live message. It
 is five labelled stacks, left to right, each a loose column of rows (`components/canvas/stacks.ts` lays them out):
 
-| Stack | Rows come from | A row lights up when |
+| Stack | Rows come from | Lit when |
 |---|---|---|
-| Company | `GET /api/company` (the site) and `GET /api/drops` (files; a file dragged onto the canvas is `POST /api/drops` with kind `document`, for `.md` and `.txt` its first line in `detail`) | |
-| Intelligence | `GET /api/knowledge`: voice, audience, rules and learnings, each `origin` `kairos` or `user`, `pinned` or not | |
-| Monitor | `GET /api/watches` where `on`, social networks left out (Keenable cannot read them, they are only places to post); a `site` is a Keenable Monitor, a `topic` or `competitor` a Keenable Search, a `community` a Keenable Fetch | an `activity` event from `Watcher` whose `sourceUrl` has the row's host, in the last 6 seconds |
-| Generation | proposals with status `draft`, a ready video before one still generating; `drafts[*].video` (`url`, `state`) is the tile | |
-| Distribution | `GET /api/mode` `channels`, and the Past pile: proposals `accepted`, `published` or `taken_down` | |
+| Company | `GET /api/company` (the site, its field stays editable) and `GET /api/drops` (files; a file dragged onto the canvas is `POST /api/drops` with kind `document`, for `.md` and `.txt` its first line in `detail`) | |
+| Intelligence | `GET /api/knowledge` (`kind: "finding"` for what Keenable found, `from` = `"site"` or a drop id), plus one black working row for the Keenable call in progress (the last `research_search` / `research_fetch` event while no `finding` has followed it) | the working row, always |
+| Monitor | `GET /api/watches` where `on` (social networks left out); each row's sub-line is its last `monitor_*` event: "Monitor · fired 12:41, new post" or "Monitor · last check 12:41"; `from` = the finding id that started it | its last event is `monitor_fired` |
+| Generation | ONE video: the first proposal with status `draft` (a ready one before one still generating); generating shows an indeterminate bar, ready shows Reject / Approve | |
+| Distribution | `GET /api/mode` `channels`, faint until there is a video; the Past pile: proposals `accepted`, `published` or `taken_down` | posted there |
 
-The score badge sits on the wire from Monitor to Generation and shows the score of the trend behind the lead
-video (else the best trend). Wires run row to row between neighbouring stacks; the ones that carry the trend
-are drawn in the accent.
+Under Intelligence and Monitor, the **Keenable, live** panel lists the last four Keenable calls (`research_search`,
+`research_fetch`, `monitor_checked`, `monitor_fired`), newest on top: time, method, source mark, `result`, method.
+
+### Keenable events
+
+Keenable's work reaches the canvas as `activity` events with `agent: "Keenable"` on the live stream (and in
+`GET /api/activity`). Fields beyond the usual ones: `method` (`Search` / `Fetch` / `Monitor`), `result` (one
+short line), `findingId`, `watchId`, `from`, and `note` (for a research call: the URL or query being worked on).
+
+| kind | When | Carries |
+|---|---|---|
+| `research_search` | Keenable Search over the site or a query while it reads the company | `method: "Search"`, `note` = the query, `result` = "fieldnote.example: 14 pages" |
+| `research_fetch` | Keenable Fetch of one page | `method: "Fetch"`, `note` = the page, `sourceUrl`, `result` = "…/pricing, reading" |
+| `finding` | what that call found; the knowledge item appears in `GET /api/knowledge` | `findingId`, `from: "site"` or a drop id, `result` = the finding |
+| `monitor_created` | a Keenable Monitor is started from a finding; the watch appears in `GET /api/watches` with `from` | `watchId`, `from` = the finding id, `method` |
+| `monitor_checked` | a Monitor checked and found nothing new | `watchId`, `result` |
+| `monitor_fired` | a Monitor found something new; this is what feeds a trend | `watchId`, `sourceUrl`, `result` = "New post on /releases" |
+
+The score sits between Monitor and Generation once a trend crosses 80. Wires run from each row to what it came
+from (site to findings, finding to the monitor it started, monitors to the score, the video to each channel);
+the path that fired is drawn in black.
 
 Rows can be dragged within and between stacks; where they were put is kept in `localStorage` per company.
 Hover a row for its x (remove) and pin; Backspace removes the selected row. Removing something Kairos added
@@ -184,5 +202,9 @@ production build (into `.next-gate`, so a running dev server is untouched) and t
 - The drag spring, the dot field and its wake (`components/canvas/motion/`: `webMotion.ts`, `useWebMotion.ts`,
   `DotField.client.tsx` and their tests) are copied from the many-minions project (`src/features/graph/`),
   with the owner's permission; `web.ts` stands in for its types, and a moved row keeps its offset.
+- Brand marks in `public/brand/` (Notion, Reddit, Hacker News, YouTube, X, Instagram from Simple Icons; the
+  LinkedIn path from Simple Icons, drawn in LinkedIn blue; Higgsfield and Keenable from their own sites' icons;
+  CREEM from creem.io), unaltered. The trademarks belong to their owners; they mark the services Kairos uses
+  or posts to.
 - Icons: [Lucide](https://lucide.dev) (`lucide-react`, ISC licence).
 - Fonts: Figtree and IBM Plex Mono, self-hosted through Fontsource (both SIL Open Font License).

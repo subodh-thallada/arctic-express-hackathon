@@ -26,7 +26,7 @@ export type Company = {
 
 export type Source = { url: string; title: string; site: string; date: string | null };
 
-export type AgentName = "Watcher" | "Verifier" | "Writer" | "Video" | "Publisher";
+export type AgentName = "Watcher" | "Verifier" | "Writer" | "Video" | "Publisher" | "Keenable";
 export const AGENTS: AgentName[] = ["Watcher", "Verifier", "Writer", "Video", "Publisher"];
 
 // One thing an agent did. kind "trigger" = a trend crossed the threshold.
@@ -34,13 +34,20 @@ export type ActivityEvent = {
   id: string;
   agent: AgentName;
   action: string; // "Reading", "Checking", "Writing the LinkedIn post" ...
-  kind: "read" | "think" | "score" | "refuse" | "trigger" | "make" | "ready" | "idle";
+  kind: "read" | "think" | "score" | "refuse" | "trigger" | "make" | "ready" | "idle" | KeenableKind;
   note: string; // one line of what it thinks
   sourceUrl?: string;
   trendId?: string;
   score?: number;
   at: string; // ISO time
+  // Keenable events only (agent "Keenable"); see frontend/README.md "Keenable events".
+  method?: "Search" | "Fetch" | "Monitor";
+  result?: string; // one short line: "fieldnote.example: 14 pages", "New post on /releases"
+  findingId?: string; // finding: the knowledge item it made
+  watchId?: string; // monitor_*: the watch it concerns
+  from?: string; // what it came from: "site", a drop id, or a finding id
 };
+export type KeenableKind = "research_search" | "research_fetch" | "finding" | "monitor_created" | "monitor_checked" | "monitor_fired";
 
 // How a score was made: the four parts add up to the score (max 40 / 30 / 20 / 10).
 export type ScoreParts = { sources: number; recency: number; movement: number; fit: number };
@@ -127,11 +134,12 @@ export type Watch = {
   on: boolean;
   addedByUser?: boolean;
   pinned?: boolean; // Kairos may never stop watching it
+  from?: string; // the finding that made Kairos start watching it
 };
 
 // What Kairos knows about the company (the Intelligence stack): read from the site, learned from
 // decisions, or added by the user. A pinned item is never changed or dropped by Kairos.
-export type Knowledge = { id: string; kind: "voice" | "audience" | "rule" | "learned" | "note"; text: string; origin: "kairos" | "user"; pinned?: boolean };
+export type Knowledge = { id: string; kind: "voice" | "audience" | "rule" | "learned" | "note" | "finding"; text: string; origin: "kairos" | "user"; pinned?: boolean; from?: string /* "site" or a drop id */ };
 
 // What Kairos took from a decision (accept, reject with a reason, or an edit).
 export type Learning = { id: string; text: string; from: "accept" | "reject" | "edit" | "drop" | "seed"; at: string; dropId?: string };

@@ -6,11 +6,7 @@
   overflow: hidden;
   font-family: Figtree, -apple-system, "Helvetica Neue", sans-serif;
   color: var(--ink);
-  background:
-    radial-gradient(640px 480px at 14% 8%, var(--tint-1), transparent 70%),
-    radial-gradient(720px 520px at 88% 22%, var(--tint-2), transparent 70%),
-    radial-gradient(680px 480px at 58% 100%, var(--tint-3), transparent 70%),
-    var(--field);
+  background: var(--field-glow-a), var(--field-glow-b), var(--field-bg);
   user-select: none;
 }
 .ground { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--dots); pointer-events: none; }
@@ -27,8 +23,8 @@
 
 /* corners */
 .nav { position: absolute; left: 32px; top: 32px; height: 48px; padding: 0 24px; display: flex; align-items: center; font-size: 20px; font-weight: 500; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; z-index: 20; }
-.dock { position: absolute; left: 50%; transform: translateX(-50%); bottom: 24px; height: 48px; padding: 0 12px; display: flex; align-items: center; gap: 8px; color: var(--ink); z-index: 20; }
-.zoom { position: absolute; right: 32px; bottom: 24px; height: 48px; padding: 0 12px; display: flex; align-items: center; gap: 8px; color: var(--ink); z-index: 20; }
+.dock { left: 50%; transform: translateX(-50%); bottom: 32px; }
+.zoom { right: 40px; bottom: 32px; }
 .ib { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; border: 0; background: transparent; color: inherit; cursor: pointer; transition: transform 140ms var(--ease), background 140ms var(--ease); }
 .ib:hover { background: var(--solid); }
 .ib:active { transform: scale(0.95); }
@@ -90,13 +86,13 @@
 
 /* wiring */
 .wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.wire { fill: none; stroke: var(--line); stroke-width: 1; }
-.wire[data-on] { stroke: var(--acc); stroke-width: 1.75; }
+.wire { fill: none; stroke: var(--wire); stroke-width: 1; }
+.wire[data-on] { stroke: var(--accent-line); stroke-width: 2; }
 .wire[data-draw] { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 900ms var(--ease) forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
-.ring { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
-.ring[data-on] { stroke: var(--acc); }
-.badge { position: absolute; width: 56px; height: 28px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--acc); background: var(--paper); border: 0; border-radius: 999px; box-shadow: var(--shadow-soft), 0 0 0 1px var(--acc-edge); cursor: pointer; z-index: 7; font-family: inherit; }
+.ring { fill: var(--paper); stroke: var(--ring); stroke-width: 1.5; }
+.ring[data-on] { stroke: var(--accent-line); }
+.badge { position: absolute; width: 64px; height: 32px; padding: 0; justify-content: center; gap: 5px; color: var(--accent-line); font-variant-numeric: tabular-nums; z-index: 7; }
 .badge .i { width: 13px; height: 13px; }
 .badge[data-selected] { box-shadow: var(--shadow-soft), 0 0 0 2px var(--acc), 0 0 0 6px var(--acc-soft); }
 
@@ -150,3 +146,65 @@
 .try button { border: 0; background: none; padding: 2px 4px; font: inherit; color: var(--mute); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; cursor: pointer; }
 .try button:hover { color: var(--ink); }
 .err { font-size: 13px; color: var(--mute); max-width: 520px; text-align: center; }
+
+/* One video at a time: while it is made the portrait tile shows an indeterminate bar, then the clip pops in */
+.making { background: var(--tile-gen); background-size: 220% 100%, 100% 100%; animation: shimmer 1.6s linear infinite; box-shadow: var(--edge-gen); }
+.making .caption { color: var(--mute); text-shadow: none; }
+.indet { position: absolute; left: 16px; right: 16px; top: 50%; height: 4px; border-radius: 4px; overflow: hidden; background: var(--track); }
+.indet i { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 4px; background: var(--acc); animation: indet 1.3s var(--ease) infinite; }
+@keyframes indet { from { translate: -100% 0; } to { translate: 250% 0; } }
+.popIn { animation: popIn 520ms cubic-bezier(0.34, 1.4, 0.64, 1) both; }
+@keyframes popIn { from { opacity: 0; scale: 0.9; filter: blur(4px); } to { opacity: 1; scale: 1; filter: blur(0); } }
+@media (prefers-reduced-motion: reduce) { .making, .indet i, .popIn { animation: none; } }
+
+/* Ported from the round-6 mock's layout block (swarm-final / palette-1); surfaces come from the kit. */
+.eb { position: absolute; height: 20px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.eb img { width: 16px; height: 16px; border-radius: 4px; }
+.nm { font-family: var(--font-sans); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.pulse { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pulse, var(--accent)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--pulse, var(--accent)) 24%, transparent), 0 0 0 8px color-mix(in srgb, var(--pulse, var(--accent)) 10%, transparent); animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 50% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--pulse, var(--accent)) 24%, transparent), 0 0 0 5px color-mix(in srgb, var(--pulse, var(--accent)) 6%, transparent); } }
+.waitDot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; }
+.item .r { position: relative; display: flex; align-items: center; gap: 10px; padding: 0 12px; white-space: nowrap; font-size: var(--text-body); color: var(--ink); cursor: grab; }
+.item .r .tx { flex: 1; min-width: 0; }
+.item .r .tx small { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }
+.item .r img { width: 18px; height: 18px; flex: none; }
+.item .r > .i { width: 16px; height: 16px; }
+.item .r.chip { height: 36px; font-size: 13.5px; gap: 8px; }
+.item .r.chip > .i { width: 14px; height: 14px; color: var(--muted); }
+.item .r.hov { box-shadow: inset 0 0 0 1.5px var(--accent-line), var(--shadow-card) !important; }
+.item[data-held] .r { scale: 1.03; box-shadow: var(--shadow-held); cursor: grabbing; }
+.tag { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; padding: 2px 6px; border-radius: 6px; box-shadow: inset 0 0 0 1px currentColor; opacity: 0.9; flex: none; }
+.shim { display: block; height: 4px; margin-top: 8px; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--live-ink) 25%, transparent) 0%, color-mix(in srgb, var(--live-ink) 25%, transparent) 30%, color-mix(in srgb, var(--live-ink) 95%, transparent) 46%, color-mix(in srgb, var(--live-ink) 25%, transparent) 62%, color-mix(in srgb, var(--live-ink) 25%, transparent) 100%); background-size: 250% 100%; animation: shimBar 1.4s linear infinite; }
+@keyframes shimBar { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+.ghost { height: 44px; padding: 0 12px; border-radius: var(--card-radius); border: 0; outline: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); outline-offset: -1px; background: transparent; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--faint); cursor: pointer; }
+.ghost:hover, .ghost[data-over] { color: var(--ink); outline-color: var(--muted); }
+.ghost input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--ink); outline: none; }
+.bar { position: absolute; height: 44px; padding: 0 8px; border-radius: var(--radius-pill); display: flex; align-items: center; gap: 4px; z-index: 20; }
+.bar .ib { width: 32px; height: 32px; }
+.seg { display: flex; align-items: center; height: 32px; padding: 0 3px; gap: 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); font-size: 13px; margin-left: 6px; }
+.seg button { height: 26px; padding: 0 12px; border-radius: 999px; display: flex; align-items: center; color: var(--muted); border: 0; background: transparent; font: inherit; cursor: pointer; }
+.seg .on { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 14%, transparent); }
+.feed { position: absolute; width: auto; z-index: 6; }
+.feedHead { display: flex; align-items: center; gap: 8px; }
+.feedHead .pulse { margin-left: 4px; }
+.feedRow { min-height: 32px; font-size: 14px; cursor: default; animation: feedIn 320ms var(--ease) both; }
+.feedRow img { width: 16px; height: 16px; flex: none; }
+.feedRow > .i { width: 16px; height: 16px; }
+@keyframes feedIn { from { opacity: 0; translate: 0 -6px; } to { opacity: 1; translate: 0 0; } }
+.tm { font-family: var(--font-mono); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.pb { flex: 1; justify-content: center; padding: 0; }
+.brand { position: absolute; left: 40px; top: 36px; display: flex; align-items: center; gap: 12px; z-index: 20; }
+.word2 { font-size: 22px; font-weight: 500; letter-spacing: -0.02em; color: var(--ink); }
+.div { width: 1px; height: 18px; background: var(--line-strong); }
+.now { font-size: 14px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .pulse, .shim, .feedRow { animation: none; } }
+/* The kit's glass sets position: relative; these sit on the canvas, so they win by weight */
+.root .bar, .root .feed { position: absolute; }
+.item .r[data-live] { color: var(--live-ink); }
+.item .r[data-live] .tx small { color: color-mix(in srgb, var(--live-ink) 70%, transparent); }
+.v .waitIcon { width: 22px; height: 22px; position: absolute; left: 50%; top: 45%; translate: -50% -50%; color: var(--muted); }
+/* Before its phase a stack shows what will come, faintly: dashed and quiet */
+.item .r.ghostRow { border-radius: var(--card-radius); outline: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); outline-offset: -1px; color: var(--faint); }
+.item .r.ghostRow img, .item .r.ghostRow svg { opacity: 0.45; filter: grayscale(1); }
+.ghostTile { border-radius: var(--radius); outline: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); outline-offset: -1px; }
+.ghostTile .waitIcon { width: 22px; height: 22px; position: absolute; left: 50%; top: 50%; translate: -50% -50%; color: var(--faint); }

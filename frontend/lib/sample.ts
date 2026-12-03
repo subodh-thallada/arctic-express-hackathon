@@ -6,7 +6,7 @@ import type {
 } from "./api";
 import { SAMPLE_TRENDS } from "./sample-trends";
 import { CREEM_WS, KEENABLE_WS } from "./sample-sponsors";
-import type { SampleTrend, SampleWorkspace } from "./sample-types";
+import type { SampleResearch, SampleTrend, SampleWorkspace } from "./sample-types";
 import { sampleScoreParts } from "./score";
 
 const KEY = "kairos-sample-v2";
@@ -21,9 +21,9 @@ const FIELDNOTE_WS: SampleWorkspace = {
     name: "Fieldnote",
     sells: "AI meeting notes that write the summary and the follow-ups for you",
     audience: "Small teams that live in back-to-back calls",
-    tone: "Plain, friendly, a little dry",
+    tone: "Plain, dry",
     team: "Three founders, no marketing hire",
-    competitors: ["Otter.ai", "Fireflies.ai", "Granola", "Fathom"],
+    competitors: ["Notion", "Fireflies", "Otter"],
   },
   facts: [],
   watches: [
@@ -32,6 +32,20 @@ const FIELDNOTE_WS: SampleWorkspace = {
     { id: "w-hn", label: "Hacker News front page", kind: "community", target: "https://news.ycombinator.com" },
   ],
   trends: SAMPLE_TRENDS as SampleTrend[],
+  research: {
+    steps: [
+      { method: "Search", what: "{site}", result: "{site}: 14 pages", finding: { id: "f-sells", text: "Sells AI meeting notes that write the summary and follow-ups" } },
+      { method: "Fetch", what: "{site}/pricing", result: "{site}/pricing, reading", finding: { id: "f-price", text: "Pricing: free for one seat, then per seat" } },
+      { method: "Fetch", what: "{site}/about", result: "{site}/about, reading", finding: { id: "f-team", text: "Team: three founders, no marketing hire" } },
+      { method: "Search", what: "\u201c{name} alternatives\u201d", result: "\u201c{name} alternatives\u201d: 9 results", finding: { id: "f-comp", text: "Competitors: Notion, Fireflies, Otter" } },
+      { method: "Fetch", what: "{site}/blog", result: "{site}/blog, reading", finding: { id: "f-voice", text: "Voice: plain, dry" } },
+      { method: "Search", what: "\u201c{name} reviews\u201d", result: "\u201c{name} reviews\u201d: 6 results", finding: { id: "f-aud", text: "Audience: small teams in back-to-back calls" } },
+    ],
+    monitors: [
+      { id: "m-notion", label: "notion.com/releases", kind: "site", target: "https://www.notion.com/releases", from: "f-comp", method: "Monitor" },
+      { id: "m-notetaker", label: "\u201cnotetaker launch\u201d", kind: "topic", target: "notetaker launch", from: "f-sells", method: "Search", firstCheck: "6 results, 2 new" },
+    ],
+  },
 };
 const WORKSPACES: SampleWorkspace[] = [CREEM_WS, KEENABLE_WS, FIELDNOTE_WS];
 const wsById = (id: string) => WORKSPACES.find((w) => w.id === id) ?? FIELDNOTE_WS;
@@ -50,14 +64,11 @@ type WsState = {
   replayDone: boolean;
   replayStep?: number;
   kn?: { added: Knowledge[]; removed: string[]; pinned: string[] };
+  findings?: Knowledge[]; // what Keenable found when it read the site
 };
 type State = { active: string | null; ws: Record<string, WsState> };
 
-function freshWs(w: SampleWorkspace): WsState {
-  const sites = new Map<string, Watch>();
-  w.trends.forEach((t) => t.sources.forEach((s) => {
-    if (!sites.has(s.site)) sites.set(s.site, { id: `site-${s.site}`, label: s.site, kind: "site", target: s.site, on: true });
-  }));
+function freshWs(_w: SampleWorkspace): WsState {
   return {
     company: null,
     trends: [],
@@ -68,7 +79,7 @@ function freshWs(w: SampleWorkspace): WsState {
       items: [{ id: "l-start", kind: "topup", title: "Starter credits (SAMPLE)", credits: 3, at: new Date().toISOString() }],
     },
     mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "x", "instagram", "youtube"], paused: false, focus: "", videoTiming: "first", rhythm: { count: 1, per: "day" }, follow: ["linkedin", "x"] },
-    watches: [...w.watches.map((x) => ({ ...x, on: true })), ...sites.values()],
+    watches: [], // Keenable starts the Monitors itself, from what it finds (the replay's research steps)
     learnings: [],
     replayDone: false,
   };
@@ -347,14 +358,7 @@ export function pinWatch(id: string, pinned: boolean) {
 const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40);
 function knowledge(s: WsState): Knowledge[] {
   const kn = s.kn ?? { added: [], removed: [], pinned: [] };
-  const c = s.company;
-  const read: Knowledge[] = c
-    ? [
-        { id: "k-voice", kind: "voice", text: c.tone, origin: "kairos" },
-        { id: "k-audience", kind: "audience", text: c.audience, origin: "kairos" },
-        ...(c.never ?? []).map((r): Knowledge => ({ id: `k-rule-${slug(r)}`, kind: "rule", text: r, origin: "kairos" })),
-      ]
-    : [];
+  const read = s.findings ?? [];
   const learned = s.learnings.map((l): Knowledge => ({ id: `k-${l.id}`, kind: "learned", text: l.text, origin: "kairos" }));
   return [...kn.added, ...read, ...learned].filter((k) => !kn.removed.includes(k.id)).map((k) => ({ ...k, pinned: kn.pinned.includes(k.id) }));
 }
@@ -432,7 +436,7 @@ export function replayAgain() {
   const id = activeId();
   const old = wsState(id);
   const fresh = freshWs(wsById(id));
-  r.ws[id] = { ...fresh, company: old.company, watches: old.watches, drops: old.drops, wallet: old.wallet, kn: old.kn };
+  r.ws[id] = { ...fresh, company: old.company, watches: old.watches.filter((w) => w.addedByUser), drops: old.drops, wallet: old.wallet, kn: old.kn };
   persist();
   return Promise.resolve({ ok: true });
 }
@@ -486,9 +490,83 @@ function upsertTrend(s: WsState, t: Trend) {
 // Each trend's sources are "found" one at a time; the score is recomputed from what has been
 // found so far (lib/score.ts), so the bar moves for a reason. Weak ones first, so refusals are
 // on screen before the trigger.
+// What Keenable finds on a workspace without written research: read off its company card.
+function researchFor(w: SampleWorkspace): SampleResearch {
+  if (w.research) return w.research;
+  const c = w.company;
+  const lower = (x: string) => x.charAt(0).toLowerCase() + x.slice(1).replace(/\.$/, "");
+  return {
+    steps: [
+      { method: "Search", what: "{site}", result: "{site}: 12 pages", finding: { id: "f-sells", text: `Sells ${lower(c.sells)}` } },
+      { method: "Fetch", what: "{site}/about", result: "{site}/about, reading", finding: { id: "f-team", text: `Team: ${lower(c.team ?? "small")}` } },
+      { method: "Search", what: "\u201c{name} alternatives\u201d", result: "\u201c{name} alternatives\u201d: 8 results", finding: { id: "f-comp", text: `Competitors: ${c.competitors.slice(0, 3).join(", ")}` } },
+      { method: "Fetch", what: "{site}/blog", result: "{site}/blog, reading", finding: { id: "f-voice", text: `Voice: ${lower(c.tone)}` } },
+      { method: "Search", what: "\u201c{name} reviews\u201d", result: "\u201c{name} reviews\u201d: 5 results", finding: { id: "f-aud", text: `Audience: ${lower(c.audience)}` } },
+    ],
+    monitors: w.watches.map((x) => ({ ...x, from: x.kind === "competitor" ? "f-comp" : "f-sells", method: x.kind === "community" ? ("Fetch" as const) : x.kind === "topic" ? ("Search" as const) : ("Monitor" as const) })),
+  };
+}
+const host = (u: string) => u.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+const kev = (kind: ActivityEvent["kind"], method: ActivityEvent["method"], result: string, extra: Partial<ActivityEvent> = {}) =>
+  ev("Keenable", kind, method ?? "", extra.note ?? result, { method, result, ...extra });
+
+// Keenable reads the company in front of you: a Search over the site, findings one by one, a Fetch of a
+// page, then the Monitors it starts from what it found.
+function researchSteps(w: SampleWorkspace, steps: Step[]): number {
+  const r = researchFor(w);
+  let t = 300;
+  const at = (dt: number, run: Step["run"]) => steps.push({ at: (t += dt), run });
+  const fill = (x: string, s: WsState) => x.replaceAll("{site}", host(s.company?.url ?? w.company.url)).replaceAll("{name}", s.company?.name ?? w.company.name);
+  // The longest part of the run: each call works for a while (the black row), then settles into a finding.
+  r.steps.forEach((st, i) => {
+    at(i === 0 ? 0 : 500, (emit, s) => {
+      const what = fill(st.what, s);
+      emit(kev(st.method === "Search" ? "research_search" : "research_fetch", st.method, fill(st.result, s), { sourceUrl: st.method === "Fetch" ? `https://${what}` : undefined, from: "site", note: what } as Partial<ActivityEvent>));
+    });
+    at(1700, (emit, s) => {
+      const k: Knowledge = { id: `k-${st.finding.id}`, kind: "finding", text: st.finding.text, origin: "kairos", from: "site" };
+      if (!(s.kn?.removed ?? []).includes(k.id)) s.findings = [...(s.findings ?? []).filter((x) => x.id !== k.id), k];
+      emit(kev("finding", undefined, st.finding.text, { findingId: k.id, from: "site" }));
+    });
+  });
+  r.monitors.forEach((m) =>
+    at(900, (emit, s) => {
+      if (!s.watches.some((x) => x.id === m.id)) s.watches = [...s.watches, { id: m.id, label: m.label, kind: m.kind, target: m.target, on: true, from: `k-${m.from}` }];
+      emit(kev("monitor_created", m.method, m.label, { watchId: m.id, from: `k-${m.from}` }));
+    }),
+  );
+  r.monitors.forEach((m) =>
+    at(900, (emit) => emit(kev("monitor_checked", m.method, m.firstCheck ? `${m.label}: ${m.firstCheck}` : `${m.label}: quiet`, { watchId: m.id }))),
+  );
+  return t + 800;
+}
+
+// While the replay runs, the Monitors keep checking: a quiet check every couple of seconds.
+function checkSteps(w: SampleWorkspace, steps: Step[], from: number, to: number) {
+  const ms = researchFor(w).monitors;
+  if (!ms.length) return;
+  let i = 0;
+  for (let t = from + 1200; t < to; t += 2600) {
+    const m = ms[i++ % ms.length];
+    steps.push({ at: t, run: (emit, s) => { if (s.watches.find((x) => x.id === m.id)?.on) emit(kev("monitor_checked", m.method, `${m.label}: quiet`, { watchId: m.id })); } });
+  }
+}
+
+// A source the trend script reads is what a Monitor fired on: the one that watches its site, else the
+// first Search monitor.
+function fired(s: WsState, w: SampleWorkspace, src: { site: string; url: string; title: string }) {
+  const ms = researchFor(w).monitors.filter((m) => s.watches.find((x) => x.id === m.id)?.on);
+  const own = ms.find((m) => m.kind === "site" && host(m.target).endsWith(src.site.replace(/^www\./, "")));
+  const m = own ?? ms.find((x) => x.method === "Search") ?? ms[0];
+  if (!m) return null;
+  const path = (() => { try { return new URL(src.url).pathname.split("/").filter(Boolean)[0]; } catch { return ""; } })();
+  return kev("monitor_fired", m.method, own ? `New post on /${path || ""}` : `${src.site}: 1 new result`, { watchId: m.id, sourceUrl: src.url });
+}
+
 function buildScript(w: SampleWorkspace): Step[] {
   const steps: Step[] = [];
-  let t = 400;
+  const start = researchSteps(w, steps);
+  let t = start;
   const order = [...w.trends].sort((a, b) => (a.strength === "strong" ? 1 : 0) - (b.strength === "strong" ? 1 : 0));
   order.forEach((st) => {
     st.sources.forEach((src) => {
@@ -503,6 +581,8 @@ function buildScript(w: SampleWorkspace): Step[] {
           const found = [...(prev?.sources ?? []), src as Source];
           const first = found.length === 1;
           const tag = inFocus(s, st) ? "In focus · " : "";
+          const f = fired(s, w, src);
+          if (f) emit(f);
           emit(ev(first ? "Watcher" : "Verifier", "read", first ? `Reading ${src.site}` : `Checking a second source on ${src.site}`,
             tag + (first ? `Something moved: “${st.title}”` : `Same story, independent site. ${found.length} sources now.`), { sourceUrl: src.url, trendId: st.id }));
           const parts = sampleScoreParts(found);
@@ -549,15 +629,36 @@ function buildScript(w: SampleWorkspace): Step[] {
     }
     t += st.strength === "strong" ? 9000 : 1500;
   });
+  checkSteps(w, steps, start, t);
   steps.push({ at: t, run: (emit, s) => { s.replayDone = true; emit(ev("Watcher", "idle", "Watching", "All watches checked. Next check in 10 minutes.")); } });
   return steps.sort((a, b) => a.at - b.at);
 }
 
 const VIDEO_MS = 14000; // long enough that the next clip starts before this one is done, as when several render at once
 
+// One video at a time: the next one starts only once the one before was decided, so a step that comes
+// early waits and looks again.
+const LATER = 1500;
+function later(f: (emit: (m: LiveMessage) => void, s: WsState) => void) {
+  const active = activeId();
+  setTimeout(() => {
+    if (emitNow && activeId() === active) f(emitNow, load());
+  }, LATER);
+}
+
 function videoDone(emit: (m: LiveMessage) => void, s: WsState, st: SampleTrend) {
   const p = s.proposals[`p-${st.id}`];
-  if (!p) return;
+  if (!p) {
+    if (s.trends.find((x) => x.id === st.id)?.status === "proposed") later((e, s2) => videoDone(e, s2, st));
+    return;
+  }
+  if (!Object.values(p.drafts).some((d) => d?.video?.state === "rendering")) return;
+  const left = VIDEO_MS - (Date.now() - Date.parse(p.createdAt));
+  if (left > 200) {
+    const active = activeId();
+    setTimeout(() => { if (emitNow && activeId() === active) videoDone(emitNow, load(), st); }, left);
+    return;
+  }
   s.proposals[p.id] = { ...p, drafts: renderVideo(p.drafts, "ready") };
   emit(ev("Video", "ready", "Video ready", "The clip is made. It waits for your yes. (SAMPLE)", { trendId: st.id }));
   emit({ type: "proposal", proposal: s.proposals[p.id] });
@@ -567,6 +668,7 @@ function ready(emit: (m: LiveMessage) => void, s: WsState, st: SampleTrend) {
   const pid = `p-${st.id}`;
   const cur = s.trends.find((x) => x.id === st.id);
   if (s.proposals[pid] || cur?.status !== "proposed") return; // never reset a decision made on an earlier visit
+  if (Object.values(s.proposals).some((x) => x.status === "draft")) return later((e, s2) => ready(e, s2, st));
   const c = s.company ?? withNever(wsById(activeId()).company);
   const lesson = s.learnings[0];
   const proposal: Proposal = {

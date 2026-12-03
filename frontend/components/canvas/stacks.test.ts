@@ -49,3 +49,11 @@ describe("moving an item", () => {
     expect(moved.at.site).toMatchObject({ stack: "monitor", y: 32 + 48 + 8 });
   });
 });
+
+describe("gaps", () => {
+  it("can differ after each stack, as in the mock", () => {
+    const l = lay(items, {}, labels, { company: 56 });
+    expect(l.stacks[1].x).toBe(170 + 56);
+    expect(l.stacks[2].x - (l.stacks[1].x + l.stacks[1].w)).toBe(GAP);
+  });
+});

@@ -1,8 +1,8 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Ban, Check, Eye, FileText, Hourglass, Lightbulb, MessagesSquare, Pin, Plus, Sparkles, X, Zap } from "lucide-react";
-import { api, CHANNELS, isSample, REJECT_REASONS, THRESHOLD, type Channel, type Knowledge, type Proposal, type Watch, type Workspace } from "@/lib/api";
+import { Ban, Check, FileText, Hourglass, Lightbulb, Pin, Plus, Sparkles, X } from "lucide-react";
+import { api, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace } from "@/lib/api";
 import { DotField, nextSwungId, wakeDrop } from "./motion/DotField.client";
 import { useWebMotion } from "./motion/useWebMotion";
 import { shownAt } from "./motion/webMotion";
@@ -13,6 +13,11 @@ import { SiteField } from "./SiteField";
 import { useCanvasData, type CanvasData } from "./useCanvasData";
 import { useView } from "./useView";
 import s from "./canvas.module.css";
+import glass from "@/kit/Glass.module.css";
+import card from "@/kit/DataCard.module.css";
+import pill from "@/kit/Pill.module.css";
+import eyebrow from "@/kit/Eyebrow.module.css";
+import menu from "@/kit/GlassMenu.module.css";
 
 /* The icon paths are the swarm-final mock's own, so the canvas matches it stroke for stroke. */
 const P: Record<string, ReactNode> = {
@@ -42,16 +47,38 @@ const P: Record<string, ReactNode> = {
   close: <path d="M6 6l12 12M18 6L6 18" />,
   trend: <><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></>,
   spinner: <path d="M12 3a9 9 0 109 9" strokeWidth={2} />,
+  download: <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" />,
 };
 const I = ({ n, style }: { n: keyof typeof P; style?: React.CSSProperties }) => <svg className={s.i} viewBox="0 0 24 24" style={style} aria-hidden>{P[n]}</svg>;
 
-const LABEL: Record<StackId, { icon: keyof typeof P; word: string; tag?: string }> = {
+const LABEL: Record<StackId, { icon: keyof typeof P; word: string; brand?: { src: string; name: string; live?: boolean } }> = {
   company: { icon: "building", word: "Company" },
-  intelligence: { icon: "spark", word: "Intelligence" },
+  intelligence: { icon: "spark", word: "Intelligence", brand: { src: "/brand/keenable.png", name: "Keenable", live: true } },
   monitor: { icon: "radar", word: "Monitor" },
-  generation: { icon: "clapper", word: "Generation", tag: "Higgsfield" },
+  generation: { icon: "clapper", word: "Generation", brand: { src: "/brand/higgsfield.png", name: "Higgsfield" } },
   distribution: { icon: "send", word: "Distribution" },
 };
+// The mock's stack widths and the gaps after each stack (Monitor leaves room for the score)
+const WIDE: Record<StackId, number> = { company: 216, intelligence: 280, monitor: 248, generation: 176, distribution: 176 };
+const GAPS: Partial<Record<StackId, number>> = { company: 56, intelligence: 48, monitor: 104, generation: 56 };
+const KEEN: ActivityEvent["kind"][] = ["research_search", "research_fetch", "monitor_checked", "monitor_fired"];
+const hm = (iso: string, sec = false) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(sec ? { second: "2-digit" } : {}) });
+
+// Each source and channel in its own mark and colour (public/brand/, see the README credits).
+const LINKEDIN = "M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z";
+function ChannelMark({ c }: { c: Channel }) {
+  if (c === "linkedin") return <svg width="18" height="18" fill="#0A66C2" style={{ flex: "none" }} viewBox="0 0 24 24" aria-hidden><path d={LINKEDIN} /></svg>;
+  if (c === "tiktok") return <I n="tiktok" style={{ width: 18, height: 18 }} />;
+  return <img src={`/brand/${c}.svg`} width={18} height={18} alt="" />;
+}
+function SourceMark({ w, size = 18 }: { w: { kind: Watch["kind"]; target: string }; size?: number }) {
+  const [broken, setBroken] = useState(false);
+  const h = hostOf(w.target);
+  const own = h.endsWith("notion.com") ? "notion" : h.includes("reddit.com") ? "reddit" : h.includes("ycombinator.com") ? "hackernews" : null;
+  if (own) return <img src={`/brand/${own}.svg`} width={size} height={size} alt="" />;
+  if (w.kind === "topic" || w.kind === "competitor" || !h) return <I n="search" style={{ width: size, height: size }} />;
+  return broken || h.endsWith(".example") ? <I n="globe" style={{ width: size, height: size }} /> : <img src={`https://${h}/favicon.ico`} width={size} height={size} alt="" onError={() => setBroken(true)} />;
+}
 const SHOWN_CHANNELS: Channel[] = ["linkedin", "x", "instagram", "youtube", "tiktok"];
 const FRESH_MS = 6000;
 const short = (x: string, n = 22) => {
@@ -69,18 +96,23 @@ function tw(text: string, font = "500 13px Figtree") {
   ctx.font = font;
   return Math.ceil(ctx.measureText(text).width);
 }
-const labelW = (t: string) => 24 + Math.ceil(tw(t.toUpperCase(), "400 11px 'IBM Plex Mono'") + t.length * 0.88);
 
 type Origin = "kairos" | "user" | null;
-type Row = Entry & { title: string; icon: ReactNode; dot?: "live" | "wait"; quiet?: boolean; origin?: Origin; pinned?: boolean; removable?: boolean; pinnable?: boolean; ghost?: StackId };
+type Row = Entry & {
+  title: string; icon: ReactNode; dot?: "live" | "wait"; quiet?: boolean; origin?: Origin; pinned?: boolean; removable?: boolean; pinnable?: boolean; ghost?: StackId;
+  look?: "glass" | "card" | "chip" | "live" | "ghost"; sub?: string; tag?: string; from?: string; fired?: boolean;
+};
 
-const rowW = (r: { id?: string; title: string; dot?: unknown; origin?: Origin; pinned?: boolean }) =>
-  r.id === "site" ? Math.max(200, 12 + 18 + 10 + tw(r.title) + 44) : 12 + 18 + 10 + tw(r.title) + (r.dot ? 16 : 0) + (r.origin === "kairos" || r.pinned ? 18 : 0) + 14;
-const chipW = (r: { title: string; origin?: Origin; pinned?: boolean }) => 10 + 14 + 8 + tw(r.title, "400 13px Figtree") + (r.origin === "kairos" || r.pinned ? 18 : 0) + 14;
+// A row is as wide as its stack in the mock, and wider when its text needs it: nothing is cut.
+const rowW = (r: { stack: StackId; title: string; sub?: string; dot?: unknown; tag?: string; look?: Row["look"]; pinned?: boolean }) => {
+  const text = r.look === "chip" ? tw(r.title, "400 13.5px Figtree") + (r.pinned ? 22 : 0) : Math.max(tw(r.title, "400 15px Figtree"), r.sub ? tw(r.sub, "400 12px Figtree") : 0);
+  const lead = r.tag ? 12 + tw(r.tag.toUpperCase(), "400 10px 'IBM Plex Mono'") + 12 + 10 : r.look === "chip" ? 14 + 8 : 18 + 10;
+  return Math.max(WIDE[r.stack], 12 + lead + text + (r.dot ? 18 : 0) + 12 + 2);
+};
 
 function knowledgeShown(list: Knowledge[]) {
-  // Pinned and user-added first, then what Kairos read and learned; a short list keeps it legible.
-  const score = (k: Knowledge) => (k.pinned ? 0 : k.origin === "user" ? 1 : k.kind === "voice" ? 2 : k.kind === "audience" ? 3 : k.kind === "learned" ? 4 : 5);
+  // Pinned and what the user added first, then what Keenable found, then what Kairos learned.
+  const score = (k: Knowledge) => (k.pinned ? 0 : k.origin === "user" ? 1 : k.kind === "finding" ? 2 : 3);
   return [...list].sort((a, b) => score(a) - score(b)).slice(0, 5);
 }
 const KN_ICON: Record<Knowledge["kind"], ReactNode> = {
@@ -89,61 +121,78 @@ const KN_ICON: Record<Knowledge["kind"], ReactNode> = {
   rule: <Ban className={s.i} />,
   learned: <Lightbulb className={s.i} />,
   note: <FileText className={s.i} />,
+  finding: <I n="spark" />,
 };
-function sourceIcon(w: Watch): ReactNode {
-  if (w.kind === "site") return <b>{hostOf(w.target).charAt(0).toUpperCase()}</b>;
-  if (w.kind === "community") return hostOf(w.target).includes("reddit") ? <I n="reddit" /> : <MessagesSquare className={s.i} />;
-  return <I n="search" />;
-}
 const generating = (p: Proposal) => Object.values(p.drafts).some((d) => d?.video?.state === "rendering");
-
-function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number): Row[] {
-  const out: Row[] = [];
-  const row = (r: Omit<Row, "w" | "h" | "kind"> & { kind?: Row["kind"] }) => {
-    const kind = r.kind ?? "row";
-    out.push({ ...r, kind, w: kind === "chip" ? chipW(r) : rowW(r), h: kind === "chip" ? 32 : r.ghost ? 40 : 48 } as Row);
-  };
-  row({ id: "site", stack: "company", title: hostOf(d.company.url) || d.company.name, icon: <I n="globe" /> });
-  for (const f of sc.files) row({ id: `file:${f.id}`, stack: "company", title: short(f.name, 26), icon: <I n="file" />, origin: "user", removable: true });
-  row({ id: "+company", stack: "company", title: "Add a file or a note", icon: <Plus className={s.i} />, ghost: "company" });
-
-  for (const k of knowledgeShown(d.knowledge)) row({ id: `k:${k.id}`, stack: "intelligence", kind: "chip", title: short(k.text, 20), icon: KN_ICON[k.kind], origin: k.origin, pinned: k.pinned, removable: true, pinnable: true });
-  row({ id: "+intelligence", stack: "intelligence", title: "Tell Kairos", icon: <Plus className={s.i} />, ghost: "intelligence" });
-
-  const support = new Set((sc.trend?.sources ?? []).map((x) => hostOf(x.url)));
-  const readNow = new Set(d.activity.filter((e) => e.agent === "Watcher" && e.sourceUrl && now - Date.parse(e.at) < FRESH_MS).map((e) => hostOf(e.sourceUrl!)));
-  for (const w of sc.sources) {
-    const h = hostOf(w.target);
-    const on = support.has(h) || readNow.has(h);
-    row({ id: `src:${w.id}`, stack: "monitor", title: short(w.kind === "site" ? h : w.label, 26), icon: sourceIcon(w), dot: on ? "live" : "wait", quiet: !on, origin: w.addedByUser ? "user" : "kairos", pinned: w.pinned, removable: true, pinnable: true });
-  }
-  row({ id: "+monitor", stack: "monitor", title: "Watch a site or topic", icon: <Plus className={s.i} />, ghost: "monitor" });
-
-  const ready = sc.drafts.filter((p) => !generating(p)).slice(0, 1);
-  const gens = sc.drafts.filter(generating).slice(0, 2);
-  for (const p of ready) out.push({ id: `vid:${p.id}`, stack: "generation", kind: "ready", ...READY, title: p.title, icon: null });
-  for (const p of gens) out.push({ id: `vid:${p.id}`, stack: "generation", kind: "tile", w: 80, h: 144, title: p.title, icon: null });
-  if (!ready.length && !gens.length) out.push({ id: "waiting", stack: "generation", kind: "tile", w: 80, h: 144, title: "Waiting for a trend over 80", icon: null });
-
-  const postedOn = new Set(sc.posted.flatMap((p) => (p.published ?? []).map((x) => x.channel)));
-  const pinnedCh = new Set(d.mode?.pinned ?? []);
-  for (const c of SHOWN_CHANNELS.filter((c) => d.mode?.channels.includes(c))) {
-    row({ id: `ch:${c}`, stack: "distribution", title: c === "instagram" ? "Instagram" : CHANNELS.find((x) => x.id === c)?.label ?? c, icon: <I n={c as keyof typeof P} />, dot: postedOn.has(c) ? "live" : "wait", pinned: pinnedCh.has(c), removable: true, pinnable: true });
-  }
-  row({ id: "+distribution", stack: "distribution", title: "Add a channel", icon: <Plus className={s.i} />, ghost: "distribution" });
-  out.push({ id: "past", stack: "distribution", kind: "past", w: 132, h: 24 + 8 + 84, title: "Past", icon: null });
-  return out;
-}
-
 type Wire = { id: string; d: string; on?: boolean; a: [number, number]; b: [number, number]; draw?: string };
 const curve = (a: [number, number], b: [number, number]) => {
   const k = Math.max(24, (b[0] - a[0]) / 2);
   return `M${a[0]},${a[1]} C${a[0] + k},${a[1]} ${b[0] - k},${b[1]} ${b[0]},${b[1]}`;
 };
 
+// The Monitor row's live line, from the last Keenable event about it.
+function monitorLine(w: Watch, events: ActivityEvent[]): { line: string; fired: boolean } {
+  const e = [...events].reverse().find((x) => x.agent === "Keenable" && x.watchId === w.id && x.kind.startsWith("monitor_"));
+  if (!e) return { line: "Monitor · starting", fired: false };
+  if (e.kind === "monitor_fired") return { line: `Monitor · fired ${hm(e.at)}, ${/^New post/.test(e.result ?? "") ? "new post" : "new result"}`, fired: true };
+  if (e.kind === "monitor_checked") return { line: `Monitor · last check ${hm(e.at)}`, fired: false };
+  return { line: "Monitor · starting", fired: false };
+}
+
+function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number): Row[] {
+  const out: Row[] = [];
+  const row = (r: Omit<Row, "w" | "h" | "kind"> & { kind?: Row["kind"]; h?: number }) => {
+    const kind = r.kind ?? "row";
+    const h = r.h ?? (r.look === "chip" ? 36 : r.sub || r.look === "live" ? 56 : 44);
+    out.push({ ...r, kind, w: rowW(r as Row), h } as Row);
+  };
+  row({ id: "site", stack: "company", look: "glass", title: hostOf(d.company.url) || d.company.name, icon: <I n="globe" /> });
+  for (const f of sc.files) row({ id: `file:${f.id}`, stack: "company", look: "card", title: f.name, icon: <I n="file" />, origin: "user", removable: true });
+  row({ id: "+company", stack: "company", title: "drop .md", icon: <I n="plus" />, ghost: "company" });
+
+  for (const k of knowledgeShown(d.knowledge)) {
+    const from = !k.from ? undefined : k.from === "site" ? "site" : `file:${k.from}`;
+    row({ id: `k:${k.id}`, stack: "intelligence", look: "chip", title: k.text, icon: KN_ICON[k.kind], origin: k.origin, pinned: k.pinned, removable: true, pinnable: true, from });
+  }
+  // The page Keenable is reading right now: one live row with its method, while it works.
+  const keen = d.activity.filter((e) => e.agent === "Keenable");
+  const last = keen[keen.length - 1];
+  if (last && (last.kind === "research_search" || last.kind === "research_fetch") && now - Date.parse(last.at) < 15000)
+    row({ id: `work:${last.id}`, stack: "intelligence", look: "live", tag: last.method, title: last.note || (last.result ?? "").replace(/, reading$/, ""), icon: null, from: "site" });
+  row({ id: "+intelligence", stack: "intelligence", title: "add", icon: <I n="plus" />, ghost: "intelligence" });
+
+  for (const w of sc.sources) {
+    const { line, fired } = monitorLine(w, d.activity);
+    row({ id: `src:${w.id}`, stack: "monitor", look: "card", title: w.kind === "site" ? w.label || hostOf(w.target) : w.label, sub: line, icon: <SourceMark w={w} />, dot: fired ? "live" : undefined, fired, origin: w.addedByUser ? "user" : "kairos", pinned: w.pinned, removable: true, pinnable: true, from: w.from ? `k:${w.from}` : undefined });
+  }
+  row({ id: "+monitor", stack: "monitor", title: "add", icon: <I n="plus" />, ghost: "monitor" });
+
+  // One video at a time: generating, or finished and waiting for a yes, in the same portrait place.
+  const lead = sc.drafts[0];
+  if (lead) out.push({ id: `vid:${lead.id}`, stack: "generation", kind: "ready", ...READY, title: lead.title, icon: null });
+  else out.push({ id: "waiting", stack: "generation", kind: "tile", w: 176, h: 224, title: "Waiting for a trend over 80", icon: null });
+
+  const postedOn = new Set(sc.posted.flatMap((p) => (p.published ?? []).map((x) => x.channel)));
+  const pinnedCh = new Set(d.mode?.pinned ?? []);
+  const ghostCh = !sc.drafts.length && !sc.posted.length;
+  for (const c of SHOWN_CHANNELS.filter((c) => d.mode?.channels.includes(c))) {
+    row({ id: `ch:${c}`, stack: "distribution", look: ghostCh ? "ghost" : "card", title: CHANNELS.find((x) => x.id === c)?.label.replace(/ Reels?$/, "") ?? c, icon: <ChannelMark c={c} />, dot: postedOn.has(c) ? "live" : "wait", pinned: pinnedCh.has(c), removable: true, pinnable: true });
+  }
+  row({ id: "+distribution", stack: "distribution", title: "add", icon: <I n="plus" />, ghost: "distribution" });
+  out.push({ id: "past", stack: "distribution", kind: "past", w: 132, h: 20 + 8 + 84, title: "Past", icon: null });
+  return out;
+}
+
+
 export function Canvas() {
   const fromStart = useSearchParams().get("build") === "1";
   const [building, setBuilding] = useState(fromStart);
+  // The staggered build is for the first moments only; rows that arrive later pop in at once.
+  useEffect(() => {
+    if (!building) return;
+    const id = setTimeout(() => setBuilding(false), 2500);
+    return () => clearTimeout(id);
+  }, [building]);
   const { data, state, error, reload, replay, relisten } = useCanvasData();
   const box = useRef<HTMLDivElement>(null);
   const { view, setView, fit, zoomCenter, panHandlers } = useView(box);
@@ -207,8 +256,8 @@ export function Canvas() {
   const rows = useMemo(() => (data && scene ? entriesFor(data, scene, now) : []), [data, scene, now, fontsReady]); // eslint-disable-line react-hooks/exhaustive-deps
   const laid: Laid | null = useMemo(() => {
     if (!rows.length) return null;
-    const labels = Object.fromEntries(STACKS.map((id) => [id, labelW(LABEL[id].word + (LABEL[id].tag ? ` ${LABEL[id].tag}` : ""))])) as Record<StackId, number>;
-    return lay(rows, moves, labels);
+    const labels = Object.fromEntries(STACKS.map((id) => [id, WIDE[id]])) as Record<StackId, number>;
+    return lay(rows, moves, labels, GAPS);
   }, [rows, moves]);
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
 
@@ -404,33 +453,36 @@ export function Canvas() {
     );
   if (!data || !scene || !laid) return <div className={s.root} aria-busy />;
 
-  // Wiring, row to row: it shows which source fed the trend, which video it made and where it went.
-  const R = (b: { x: number; y: number; w: number; h: number }): [number, number] => [b.x + b.w, b.y + Math.min(b.h, 48) / 2];
-  const L = (b: { x: number; y: number; w: number; h: number }): [number, number] => [b.x, b.y + Math.min(b.h, 48) / 2];
+  // Wiring, row to row, as in the mock: each row to what it came from; the firing path is drawn in black.
+  const mid = (b: { y: number; h: number }) => b.y + b.h / 2;
+  const R = (b: { x: number; y: number; w: number; h: number }): [number, number] => [b.x + b.w, mid(b)];
+  const L = (b: { x: number; y: number; w: number; h: number }): [number, number] => [b.x, mid(b)];
   const list = (st: StackId) => laid.order[st].filter((e) => !(e as Row).ghost && e.kind !== "past").map((e) => ({ id: e.id, b: shown(e.id), row: e as Row }));
-  const company = list("company"), know = list("intelligence"), mon = list("monitor"), gen = list("generation"), dist = list("distribution");
-  const monStack = laid.stacks.find((x) => x.id === "monitor")!, genStack = laid.stacks.find((x) => x.id === "generation")!;
-  const badge = scene.trend && scene.trend.score >= THRESHOLD.propose ? { x: (monStack.x + monStack.w + genStack.x) / 2, y: TOP + 24 } : null;
+  const all = new Map([...STACKS.flatMap((st) => list(st))].map((x) => [x.id, x]));
+  const mon = list("monitor"), gen = list("generation"), dist = list("distribution");
+  const monStack = laid.stacks.find((x) => x.id === "monitor")!;
+  const firstMon = mon[0];
+  const badge = scene.trend && scene.trend.score >= THRESHOLD.propose && firstMon ? { x: monStack.x + monStack.w + 20, y: firstMon.b.y + 28 - 16 } : null;
   const wires: Wire[] = [];
   const wire = (id: string, a: [number, number], b: [number, number], on?: boolean, draw?: string) => wires.push({ id, d: curve(a, b), a, b, on, draw });
-  for (const c of company) for (const k of know) wire(`${c.id}>${k.id}`, R(c.b), L(k.b));
-  const merge: [number, number] = [monStack.x - 24, mon.length ? (L(mon[0].b)[1] + L(mon[mon.length - 1].b)[1]) / 2 : TOP + 24];
-  for (const k of know) wire(`${k.id}>merge`, R(k.b), merge);
-  for (const m of mon) wire(`merge>${m.id}`, merge, L(m.b));
-  const readyTile = gen.find((g) => g.row.kind === "ready");
-  for (const m of mon) {
-    const on = m.row.dot === "live" && !!badge && !m.row.quiet;
-    if (badge) wire(`${m.id}>badge`, R(m.b), [badge.x - 28, badge.y], on, on ? scene.trend!.id : undefined);
-    else for (const g of gen) wire(`${m.id}>${g.id}`, R(m.b), [g.b.x, g.b.y + 24]);
+  for (const x of all.values()) {
+    const from = x.row.from && all.get(x.row.from);
+    if (from) wire(`${from.id}>${x.id}`, R(from.b), L(x.b), x.row.look === "live", x.row.look === "live" ? x.id : undefined);
   }
-  if (badge) for (const g of gen) wire(`badge>${g.id}`, [badge.x + 28, badge.y], [g.b.x, g.b.y + 24], g === readyTile, g === readyTile ? scene.trend!.id : undefined);
-  const from = readyTile ?? gen[0];
-  if (from) for (const c of dist) wire(`${from.id}>${c.id}`, [from.b.x + from.b.w, from.b.y + 24], L(c.b), c.row.dot === "live");
-  const pastB = shown("past");
-  const lastCh = dist[dist.length - 1];
-  const pastWire: Wire | null = lastCh ? { id: "past", d: `M${lastCh.b.x + 24},${lastCh.b.y + 48} L${pastB.x + 24},${pastB.y}`, a: [lastCh.b.x + 24, lastCh.b.y + 48], b: [pastB.x + 24, pastB.y], on: scene.posted.length > 0 } : null;
+  const tile = gen[0];
+  const tileIn: [number, number] | null = tile ? [tile.b.x, tile.b.y + 28] : null;
+  for (const m of mon) {
+    const on = !!m.row.fired && !!badge;
+    if (badge) wire(`${m.id}>badge`, R(m.b), [badge.x, badge.y + 16], on, on ? scene.trend!.id : undefined);
+    else if (tileIn) wire(`${m.id}>tile`, R(m.b), tileIn);
+  }
+  if (badge && tileIn) wires.push({ id: "badge>tile", d: `M${badge.x + 64},${tileIn[1]} H${tileIn[0]}`, a: [badge.x + 64, tileIn[1]], b: tileIn, on: true, draw: scene.trend!.id });
+  if (tile) for (const c of dist) wire(`${tile.id}>${c.id}`, [tile.b.x + tile.b.w, tile.b.y + 112], L(c.b), c.row.dot === "live");
+  const pastWire: Wire | null = null;
 
   const stackAt = (st: StackId) => STACKS.indexOf(st);
+  const intel = laid.stacks.find((x) => x.id === "intelligence")!;
+  const feedAt = { x: intel.x, y: Math.max(intel.h, monStack.h) + 24, w: monStack.x + monStack.w - intel.x };
   const delay = (r: Entry) => (building ? { animationDelay: `${stackAt(r.stack) * 140 + laid.order[r.stack].indexOf(r) * 60}ms` } : undefined);
   const wiresAt = STACKS.length * 140 + 300;
   const pop = selected ? popFor(selected) : null;
@@ -464,14 +516,14 @@ export function Canvas() {
       const n = scene.posted.filter((p) => p.published?.some((x) => x.channel === c)).length;
       return <><b>{byId.get(id)?.title}</b><span className={s.quiet}>{n ? `${n} posted here` : "Nothing posted here yet"}</span></>;
     }
-    if (id === "past") return scene.posted.length ? scene.posted.map((p) => <span key={p.id}>{p.title}{isSample ? " · sample" : ""}</span>) : <span className={s.quiet}>Approved videos land here.</span>;
+    if (id === "past") return scene.posted.length ? scene.posted.map((p) => <span key={p.id}>{p.title}</span>) : <span className={s.quiet}>Approved videos land here.</span>;
     if (id === "waiting") return <span className={s.quiet}>A video starts when a trend crosses 80.</span>;
     return null;
   }
 
   const popAt = (() => {
     if (!selected) return null;
-    if (selected === "badge" && badge) return { x: badge.x - 148, y: badge.y + 24 };
+    if (selected === "badge" && badge) return { x: badge.x - 116, y: badge.y + 40 };
     const b = laid.at[selected] && shown(selected);
     return b ? { x: b.x, y: b.y + b.h + 12 } : null;
   })();
@@ -511,13 +563,18 @@ export function Canvas() {
             ))}
           </svg>
 
-          {laid.stacks.map((st) => (
-            <div key={st.id} className={`${s.t} ${s.mono} ${building ? s.in : ""}`} style={{ left: st.x, top: 0, ...(building ? { animationDelay: `${stackAt(st.id) * 140}ms` } : {}) }}>
-              <I n={LABEL[st.id].icon} />
-              {LABEL[st.id].word}
-              {LABEL[st.id].tag && <em>{LABEL[st.id].tag}</em>}
-            </div>
-          ))}
+          {laid.stacks.map((st) => {
+            const l = LABEL[st.id];
+            return (
+              <div key={st.id} className={`${s.eb} ${eyebrow.eyebrow} ${building ? s.in : ""}`} style={{ left: st.x, top: 0, ...(building ? { animationDelay: `${stackAt(st.id) * 140}ms` } : {}) }}>
+                <I n={l.icon} />
+                {l.word}
+                {l.brand && <img src={l.brand.src} width={16} height={16} alt="" />}
+                {l.brand && <span className={s.nm}>{l.brand.name}</span>}
+                {l.brand?.live && <span className={s.pulse} aria-label="live" />}
+              </div>
+            );
+          })}
 
           {rows.map((r) => {
             const b = r.ghost ? laid.at[r.id] : shown(r.id);
@@ -537,19 +594,20 @@ export function Canvas() {
               <div key={r.id} className={cls} style={style} data-card data-row={r.id} data-held={motion.holding === r.id || undefined} data-selected={selected === r.id || undefined} onPointerDown={hold}>
                 {r.id === "site" && <SiteField url={data.company.url} busy={starting} onSubmit={(u) => void start(u)} />}
                 {r.kind === "row" && r.id !== "site" && (
-                  <div className={`${s.g} ${s.n}`} style={{ width: b.w }}>
+                  <div
+                    className={[s.r, r.look === "live" ? `${glass.glass} ${glass.live}` : r.look === "ghost" ? s.ghostRow : card.card, r.look === "chip" && s.chip, selected === r.id && s.hov].filter(Boolean).join(" ")}
+                    style={{ width: b.w, height: r.h, borderRadius: r.look === "chip" ? 999 : undefined }}
+                    data-live={r.look === "live" || undefined}
+                  >
+                    {r.tag && <span className={s.tag}>{r.tag}</span>}
                     {r.icon}
-                    <span className={r.quiet ? s.quiet : undefined}>{r.title}</span>
-                    <Marks r={r} />
-                    {r.dot && <div className={r.dot === "live" ? s.live : s.wait} />}
-                    <Acts r={r} onRemove={() => void remove(r.id)} onPin={() => void pin(r.id)} />
-                  </div>
-                )}
-                {r.kind === "chip" && (
-                  <div className={`${s.g} ${s.c}`}>
-                    {r.icon}
-                    {r.title}
-                    <Marks r={r} />
+                    <span className={s.tx}>
+                      {r.title}
+                      {r.sub && <small>{r.sub}</small>}
+                      {r.look === "live" && <i className={s.shim} />}
+                    </span>
+                    {r.pinned && <Pin className={s.i} />}
+                    {r.dot && <span className={r.dot === "live" ? s.pulse : s.waitDot} />}
                     <Acts r={r} onRemove={() => void remove(r.id)} onPin={() => void pin(r.id)} />
                   </div>
                 )}
@@ -558,17 +616,17 @@ export function Canvas() {
                   return <ReadyTile p={p} late={building ? wiresAt + 600 : 0} onDone={reload} />;
                 })()}
                 {r.kind === "tile" && (
-                  <div className={`${s.v} ${s.gen}`} data-idle={r.id === "waiting" || undefined} title={r.title}>
-                    {r.id === "waiting" ? <Hourglass className={s.i} /> : <I n="spinner" />}
+                  <div className={`${s.thumb} ${s.ghostTile}`} title={r.title}>
+                    <Hourglass className={s.waitIcon} />
                   </div>
                 )}
                 {r.kind === "past" && (
                   <>
-                    <div className={`${s.t} ${s.mono}`} style={{ position: "relative" }}><I n="layers" />Past</div>
+                    <div className={`${s.eb} ${eyebrow.eyebrow}`} style={{ position: "relative" }}><I n="layers" />Past</div>
                     <div className={s.pile} data-empty={scene.posted.length === 0 || undefined} style={{ marginTop: 8 }}>
-                      <i style={{ left: 6, transform: "rotate(-9deg)", background: "linear-gradient(170deg,#B9BACB,#55566E)" }} />
-                      <i style={{ left: 40, top: 6, transform: "rotate(2deg)", background: "linear-gradient(170deg,#D6D7E2,#7C7D96)" }} />
-                      <i style={{ left: 74, transform: "rotate(10deg)", background: "linear-gradient(170deg,#C5C6D4,#3C3D54)" }} />
+                      <i style={{ left: 6, transform: "rotate(-9deg)", background: "var(--past-1)" }} />
+                      <i style={{ left: 40, top: 6, transform: "rotate(2deg)", background: "var(--past-2)" }} />
+                      <i style={{ left: 74, transform: "rotate(10deg)", background: "var(--past-3)" }} />
                     </div>
                   </>
                 )}
@@ -577,11 +635,13 @@ export function Canvas() {
           })}
 
           {badge && (
-            <button type="button" className={`${s.badge} ${building ? s.in : ""}`} data-card data-selected={selected === "badge" || undefined} style={{ left: badge.x - 28, top: badge.y - 14, ...(building ? { animationDelay: `${wiresAt}ms` } : {}) }} onClick={() => setSelected((c) => (c === "badge" ? null : "badge"))} title={scene.trend!.title}>
+            <button type="button" className={`${pill.pill} ${pill.glass} ${s.badge} ${building ? s.in : ""}`} data-card data-selected={selected === "badge" || undefined} style={{ left: badge.x, top: badge.y, ...(building ? { animationDelay: `${wiresAt}ms` } : {}) }} onClick={() => setSelected((c) => (c === "badge" ? null : "badge"))} title={scene.trend!.title}>
               <I n="trend" />
               {scene.trend!.score}
             </button>
           )}
+
+          <Feed events={data.activity} at={feedAt} watches={data.watches} />
 
           {pop && popAt && (
             <div className={`${s.g} ${s.pop}`} style={{ left: popAt.x, top: popAt.y }} data-ui onPointerDown={(e) => e.stopPropagation()}>
@@ -591,38 +651,40 @@ export function Canvas() {
         </div>
       </div>
 
-      <span className={`${s.g} ${s.pill} ${s.nav}`} data-ui>Kairos</span>
+      <div className={s.brand} data-ui>
+        <span className={s.word2}>Kairos</span>
+      </div>
 
-      <nav className={`${s.g} ${s.pill} ${s.dock}`} aria-label="Tools" data-ui>
+      <nav className={`${glass.glass} ${s.bar} ${s.dock}`} aria-label="Tools" data-ui>
         <button type="button" className={s.ib} title="Watch a site or topic (or drag onto the canvas)" aria-label="Watch a site or topic" draggable onDragStart={(e) => e.dataTransfer.setData("application/x-kairos-block", "source")} onClick={() => setTyping("monitor")}><I n="globe" /></button>
         <button type="button" className={s.ib} title="Add a file" aria-label="Add a file" onClick={() => fileInput.current?.click()}><I n="fileplus" /></button>
-        <span className={s.sep} />
-        {data.mode && (
-          <button
-            type="button"
-            className={s.ib}
-            aria-pressed={data.mode.mode === "autopilot"}
-            title={data.mode.mode === "autopilot" ? `Autopilot: Kairos posts on its own, up to ${data.mode.dailyBudget} a day. Click for Review.` : "Review: you approve each video. Click for Autopilot."}
-            aria-label={data.mode.mode === "autopilot" ? "Autopilot on" : "Review"}
-            onClick={() => void api.setMode({ ...data.mode!, mode: data.mode!.mode === "autopilot" ? "approve" : "autopilot" }).then(reload)}
-          >
-            {data.mode.mode === "autopilot" ? <Zap className={s.i} /> : <Eye className={s.i} />}
-          </button>
-        )}
-        <span className={s.sep} />
         <button type="button" className={s.ib} title="Replay the day (demo)" aria-label="Replay the day" onClick={() => { fitted.current = false; void replay(); }}><I n="replay" /></button>
+        {data.mode && (
+          <div className={s.seg} role="radiogroup" aria-label="Who says yes">
+            {(["approve", "autopilot"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={data.mode!.mode === m}
+                className={data.mode!.mode === m ? s.on : undefined}
+                title={m === "autopilot" ? `Kairos posts on its own, up to ${data.mode!.dailyBudget} a day` : "You approve each video"}
+                onClick={() => void api.setMode({ ...data.mode!, mode: m }).then(reload)}
+              >
+                {m === "approve" ? "Review" : "Autopilot"}
+              </button>
+            ))}
+          </div>
+        )}
         <input ref={fileInput} type="file" multiple hidden onChange={(e) => e.target.files && void addFiles(e.target.files)} />
       </nav>
 
-      <div className={`${s.g} ${s.pill} ${s.zoom}`} data-ui>
+      <div className={`${glass.glass} ${s.bar} ${s.zoom}`} data-ui>
         <button type="button" className={s.ib} onClick={() => zoomCenter(1 / 1.2)} aria-label="Zoom out" title="Zoom out"><I n="minus" /></button>
         <button type="button" className={s.ib} onClick={() => zoomCenter(1.2)} aria-label="Zoom in" title="Zoom in"><I n="plus" /></button>
         <button type="button" className={s.ib} onClick={() => fit(bounds, 96)} aria-label="Fit to view" title="Fit to view"><I n="fit" /></button>
       </div>
 
-      {isSample && (
-        <button type="button" className={`${s.cap} ${s.mono}`} data-ui onClick={() => { api.resetSample(); window.location.assign("/"); }} title="Everything here is sample data. Click to start over.">Sample data</button>
-      )}
       {toast && <div className={`${s.g} ${s.pill} ${s.toast}`} role="status"><Check className={s.i} />{toast}</div>}
       <span hidden>{String(setView === null)}</span>
     </div>
@@ -694,12 +756,19 @@ function ReadyTile({ p, late, onDone }: { p: Proposal; late: number; onDone: () 
     setBusy(true);
     f().then(onDone).finally(() => setBusy(false));
   };
+  if (generating(p))
+    return (
+      <div className={s.ready}>
+        <div className={`${s.v} ${s.thumb} ${s.making}`} title={p.title}>
+          <div className={s.indet} aria-hidden><i /></div>
+        </div>
+        <div className={s.br} style={{ visibility: "hidden" }} aria-hidden><span className={`${s.btn} ${s.q}`}>Reject</span></div>
+      </div>
+    );
   return (
     <div className={s.ready}>
-      <div className={`${s.v} ${s.thumb}`}>
+      <div className={`${s.v} ${s.thumb} ${s.popIn}`}>
         {v?.url ? <video src={v.url} muted loop playsInline autoPlay /> : <Art />}
-        {isSample && !v?.url && <span className={`${s.sampleTag} ${s.mono}`}>Sample</span>}
-        <div className={s.caption}>{p.title}</div>
       </div>
       <div className={`${s.br} ${late ? s.lateIn : ""}`} style={late ? { animationDelay: `${late}ms` } : undefined}>
         {rejecting ? (
@@ -708,8 +777,8 @@ function ReadyTile({ p, late, onDone }: { p: Proposal; late: number; onDone: () 
           </div>
         ) : (
           <>
-            <button type="button" className={`${s.btn} ${s.q}`} disabled={busy} onClick={() => setRejecting(true)} title="Rejecting is free"><I n="close" />Reject</button>
-            <button type="button" className={`${s.btn} ${s.a}`} disabled={busy} onClick={() => run(() => api.accept(p.id))} title={`Approve and post. ${p.priceCredits} credit, charged through CREEM only on a yes.`}><I n="check" />Approve</button>
+            <button type="button" className={`${pill.pill} ${pill.glass} ${s.pb}`} disabled={busy} onClick={() => setRejecting(true)} title="Rejecting is free"><I n="close" style={{ width: 14, height: 14 }} />Reject</button>
+            <button type="button" className={`${pill.pill} ${pill.white} ${s.pb}`} disabled={busy} onClick={() => run(() => api.accept(p.id))} title={`Approve and post. ${p.priceCredits} credit, charged through CREEM only on a yes.`}><I n="check" style={{ width: 14, height: 14 }} />Approve</button>
           </>
         )}
       </div>
@@ -719,19 +788,62 @@ function ReadyTile({ p, late, onDone }: { p: Proposal; late: number; onDone: () 
 
 // The mock's own placeholder art for a clip that has no file yet (sample mode), in its quiet greys.
 function Art() {
+  // The round-6 mock's picture for a clip with no file yet: a notes page over a dusk field, a play button.
   return (
     <svg viewBox="0 0 176 224" preserveAspectRatio="xMidYMid slice" aria-hidden>
       <defs>
         <linearGradient id="k-sky" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stopColor="#33344A" /><stop offset=".5" stopColor="#6B6C86" /><stop offset=".85" stopColor="#B4B5C8" /><stop offset="1" stopColor="#DCDCE6" /></linearGradient>
         <radialGradient id="k-sun" cx=".5" cy=".5" r=".5"><stop offset="0" stopColor="#fff" stopOpacity=".9" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient>
+        <linearGradient id="k-pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#EEEEF4" /></linearGradient>
       </defs>
       <rect width="176" height="224" fill="url(#k-sky)" />
       <circle cx="136" cy="160" r="84" fill="url(#k-sun)" />
       <path d="M0 178C36 162 68 188 104 174S152 160 176 170V224H0z" fill="#2A2B40" opacity=".55" />
       <path d="M0 196C40 182 74 206 112 194S158 182 176 190V224H0z" fill="#1B1C2C" opacity=".8" />
-      <circle cx="88" cy="100" r="20" fill="#fff" fillOpacity=".94" />
-      <path d="M83 92v16l13-8z" fill="#15162C" />
+      <g transform="rotate(-6 88 92)">
+        <rect x="40" y="36" width="96" height="108" rx="10" fill="url(#k-pg)" />
+        <circle cx="54" cy="52" r="4" fill="#15162C" />
+        <rect x="62" y="49" width="40" height="6" rx="3" fill="#15162C" />
+        <rect x="50" y="66" width="76" height="4" rx="2" fill="#CDCEDC" />
+        <rect x="50" y="76" width="60" height="4" rx="2" fill="#CDCEDC" />
+        <rect x="50" y="90" width="76" height="26" rx="6" fill="#15162C" opacity=".07" />
+        <g fill="#6E7191">
+          <rect x="60" y="99" width="3" height="8" rx="1.5" /><rect x="68" y="95" width="3" height="16" rx="1.5" /><rect x="76" y="98" width="3" height="10" rx="1.5" /><rect x="84" y="94" width="3" height="18" rx="1.5" /><rect x="92" y="99" width="3" height="8" rx="1.5" /><rect x="100" y="96" width="3" height="14" rx="1.5" /><rect x="108" y="99" width="3" height="8" rx="1.5" />
+        </g>
+        <rect x="50" y="126" width="48" height="4" rx="2" fill="#CDCEDC" />
+      </g>
+      <rect x="16" y="196" width="72" height="6" rx="3" fill="#fff" />
+      <rect x="16" y="208" width="44" height="4" rx="2" fill="#fff" fillOpacity=".6" />
+      <circle cx="88" cy="112" r="20" fill="#fff" fillOpacity=".94" />
+      <path d="M83 104v16l13-8z" fill="#15162C" />
     </svg>
+  );
+}
+
+// What Keenable is doing, live: its last four calls, newest on top.
+function Feed({ events, at, watches }: { events: ActivityEvent[]; at: { x: number; y: number; w: number }; watches: Watch[] }) {
+  const last = events.filter((e) => e.agent === "Keenable" && KEEN.includes(e.kind)).slice(-4).reverse();
+  if (!last.length) return null;
+  const icon = (m?: string) => (m === "Monitor" ? "radar" : m === "Fetch" ? "download" : "search");
+  return (
+    <div className={`${glass.glass} ${menu.menu} ${s.feed}`} style={{ left: at.x, top: at.y, width: at.w }} data-ui>
+      <div className={menu.head}>
+        <span className={s.feedHead}><img src="/brand/keenable.png" width={16} height={16} alt="" />Keenable, live<span className={s.pulse} /></span>
+        <span className={menu.counter}>last {last.length}</span>
+      </div>
+      {last.map((e) => {
+        const w = e.watchId ? watches.find((x) => x.id === e.watchId) : undefined;
+        return (
+          <div key={e.id} className={`${menu.row} ${s.feedRow}`}>
+            <span className={s.tm}>{hm(e.at, true)}</span>
+            <span className={menu.icon}><I n={icon(e.method)} /></span>
+            {w ? <SourceMark w={w} size={16} /> : e.sourceUrl ? <I n="globe" /> : <I n="search" />}
+            <span className={menu.label}>{e.result}</span>
+            <span className={menu.value}>{e.method}</span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

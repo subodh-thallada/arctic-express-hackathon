@@ -29,7 +29,7 @@ function arrange(items: Entry[], moves: Record<string, Move>) {
   return order;
 }
 
-export function lay(items: Entry[], moves: Record<string, Move>, labels: Record<StackId, number>): Laid {
+export function lay(items: Entry[], moves: Record<string, Move>, labels: Record<StackId, number>, gaps: Partial<Record<StackId, number>> = {}): Laid {
   const order = arrange(items, moves);
   const at: Record<string, Box> = {};
   const stacks: Laid["stacks"] = [];
@@ -56,7 +56,7 @@ export function lay(items: Entry[], moves: Record<string, Move>, labels: Record<
     });
     const h = Math.max(TOP, y - STEP, ...across.map((e) => TOP + e.h));
     stacks.push({ id, x, w, h });
-    x += w + GAP;
+    x += w + (gaps[id] ?? GAP);
   }
   const wires = stacks.slice(0, -1).map((s, i) => ({ from: s.id, to: stacks[i + 1].id, x1: s.x + s.w, x2: stacks[i + 1].x, y: TOP + SLOT / 2 }));
   return { stacks, at, order, wires };
