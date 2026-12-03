@@ -6,8 +6,8 @@
   overflow: hidden;
   font-family: Figtree, -apple-system, "Helvetica Neue", sans-serif;
   color: var(--ink);
-  /* The page is white; the field is the window's (components/shell). */
-  background: var(--paper);
+  /* The page is flat grey; the window on it is white (components/shell). */
+  background: var(--page);
   user-select: none;
 }
 .board { position: absolute; inset: 0; touch-action: none; cursor: default; }
@@ -153,7 +153,7 @@
 .wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 /* A wire draws itself once, from the row it comes from to the row it reaches (pathLength 1). The black of a
    live wire is a second line drawn over the grey when it goes live. */
-.wire { fill: none; stroke: var(--wire); stroke-width: 0.75; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 480ms var(--ease-in-out), stroke 420ms var(--ease), stroke-width 420ms var(--ease); }
+.wire { fill: none; stroke: var(--wire); stroke-width: 1; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 480ms var(--ease-in-out), stroke 420ms var(--ease), stroke-width 420ms var(--ease); }
 .wireOn { fill: none; stroke: var(--accent-line); stroke-width: 1.5; stroke-linecap: round; opacity: 0.88; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 520ms var(--ease-in-out); }
 /* The decision travels: monitor to score first, then score to video. */
 .wireOn[data-to="tile"] { transition-delay: 360ms; }
@@ -277,6 +277,9 @@
 .item .r { --glass-fill: var(--row-fill); --glass-rim: var(--row-rim); --glass-shadow: var(--row-shadow); --glass-blur: var(--row-blur); border-radius: var(--row-radius); }
 .item .r[data-live] { --glass-fill-live: var(--work-fill); --glass-rim: var(--work-rim); --glass-blur: var(--work-blur); border-radius: 999px; }
 .item .r.ghostRow, .item .ghost, .item .ghostTile { --glass-fill: var(--ghost-fill); --glass-rim: var(--ghost-rim); --glass-shadow: var(--ghost-shadow); --glass-blur: var(--ghost-blur); }
+/* An empty slot has no fill and a dashed line, so empty reads as empty and filled reads as white. An outline,
+   so the slot keeps its size. */
+.item .r.ghostRow, .item .ghost, .item .ghostTile, .patterns[data-empty] { outline: 1px dashed var(--slot-line); outline-offset: -1px; }
 .site { --glass: var(--row-fill); --glass-rim: var(--row-rim); --glass-shadow: var(--row-shadow); --glass-blur-rich: var(--row-blur); }
 .feed { --glass-fill: var(--panel-fill); --glass-rim: var(--panel-rim); --glass-shadow: var(--panel-shadow); --glass-blur: var(--panel-blur); }
 .bar { --glass-fill: var(--bar-fill); --glass-rim: var(--bar-rim); --glass-shadow: var(--bar-shadow); --glass-blur: var(--bar-blur); }

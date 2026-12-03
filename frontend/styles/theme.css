@@ -272,3 +272,66 @@
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-loop: cubic-bezier(0.45, 0, 0.55, 1);
 }
+
+/* 4. "Many Minions, light" (the team's pick, option B of round6/colours-sheet, 2026-12-03). It replaces the
+   glass of block 2b by redefining the same tokens: a flat grey page and side panel, one white window, white
+   nodes with a hairline and one short shadow, empty slots dashed with no fill. No blur, no grain, no gradient.
+   The only colour left is the logo, the brand marks and the status dots. */
+:root {
+  --page: #f3f4f6;
+  --window: #ffffff;
+  --window-line: #e6e8ec;
+  --node-line: #e2e5ea;
+  --slot-line: #d5d9e0;
+  --node-fill: linear-gradient(#ffffff, #ffffff);
+  --node-rim: linear-gradient(var(--node-line), var(--node-line));
+  --node-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+  --clear: linear-gradient(transparent, transparent);
+
+  --ink: #0c1f2e;
+  --muted: #6b7785;
+  --faint: #8a95a1;
+  --label-ink: #8a95a1;
+  --ghost-ink: #6b7785;
+  --accent: #15181d;
+  --accent-alt: #15181d;
+  --accent-line: #111318;
+  --primary-fill: #15181d;
+
+  --field: var(--node-fill);
+  --field-grain: none;
+  --glass-fill: var(--node-fill);
+  --glass-rim: var(--node-rim);
+  --glass-shadow: var(--node-shadow);
+  --glass-blur: none;
+  --glass-blur-rich: none;
+  --row-fill: var(--node-fill);
+  --row-rim: var(--node-rim);
+  --row-shadow: var(--node-shadow);
+  --row-blur: none;
+  --panel-fill: var(--node-fill);
+  --panel-rim: var(--node-rim);
+  --panel-shadow: var(--node-shadow);
+  --panel-blur: none;
+  --bar-fill: var(--node-fill);
+  --bar-rim: var(--node-rim);
+  --bar-shadow: var(--node-shadow), 0 4px 12px rgba(15, 23, 42, .04);
+  --bar-blur: none;
+  --ghost-fill: var(--clear);
+  --ghost-rim: var(--clear);
+  --ghost-shadow: none;
+  --ghost-blur: none;
+  --edge: 0 0 0 1px var(--node-line);
+  --lift: var(--node-shadow);
+  --card-edge: var(--node-line);
+  --shadow-card: var(--node-shadow);
+  --tile-rest: var(--node-fill);
+  --tile-gen: var(--node-fill);
+  --wire: #cdd2d9;
+  --wire-ghost: #cdd2d9;
+  --ring: #cdd2d9;
+  --handle-shadow: none;
+
+  --shell-fill: var(--page);
+  --shell-line: var(--window-line);
+}

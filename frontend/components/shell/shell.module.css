@@ -1,5 +1,6 @@
-/* The side panel and the places in the window, after the team's mock (round6/subscription-4): a white page,
-   a panel with no surface of its own, and one inset window. Flat: hairlines, no shadows. Every colour is a
+/* The side panel and the places in the window, after the team's mock (round6/subscription-4) in the colours
+   of option B (styles/theme.css, block 4): a flat grey page, a panel with no surface of its own on it, and
+   one white inset window. Flat: hairlines, one short shadow under a node. Every colour is a
    token in styles/theme.css. The panel snaps open and shut; what glides is the canvas in the window. */
 .side { position: absolute; left: 0; top: 0; bottom: 0; width: 244px; z-index: 50; display: flex; flex-direction: column; padding: 28px 14px 14px 16px; color: var(--brand-ink); font-family: Figtree, -apple-system, "Helvetica Neue", sans-serif; }
 .side[data-shut] { width: 64px; padding: 20px 10px 14px; }
@@ -17,13 +18,13 @@
 .item { display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--shell-ink-2); font: inherit; font-size: 14.5px; font-weight: 500; text-align: left; cursor: pointer; transition: transform 140ms var(--ease), background 140ms var(--ease), color 140ms var(--ease); }
 .side[data-shut] .item { justify-content: center; padding: 0; }
 .item svg { flex: none; width: 17px; height: 17px; stroke-width: 1.8; }
-.item[aria-current] { background: var(--shell-fill); color: var(--brand-ink); font-weight: 600; }
+.item[aria-current] { background: var(--paper); color: var(--brand-ink); font-weight: 600; }
 .item:active { transform: scale(0.97); }
 .foot { margin-top: auto; gap: 0; }
 .item[data-inert] { height: 31px; color: var(--shell-mute); font-size: 13.5px; font-weight: 400; cursor: default; }
 .item[data-inert]:active { transform: none; }
 
-.plan { display: block; margin-top: 10px; padding: 14px; border: 1px solid var(--shell-line); border-radius: 14px; background: var(--shell-fill); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: transform 160ms var(--ease), border-color 160ms var(--ease); }
+.plan { display: block; margin-top: 10px; padding: 14px; border: 1px solid var(--shell-line); border-radius: 14px; background: var(--paper); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: transform 160ms var(--ease), border-color 160ms var(--ease); }
 .plan:active { transform: scale(0.98); }
 .plan small { display: block; font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--shell-faint); }
 .plan b { display: block; margin: 4px 0 2px; font-size: 16px; font-weight: 700; }
@@ -38,18 +39,18 @@
 .more { flex: none; width: 17px; height: 17px; color: var(--shell-faint); }
 
 @media (hover: hover) and (pointer: fine) {
-  .item:not([aria-current]):not([data-inert]):hover, .toggle:hover { background: var(--shell-fill); }
+  .item:not([aria-current]):not([data-inert]):hover, .toggle:hover { background: color-mix(in srgb, var(--paper) 60%, transparent); }
   .item[data-inert]:hover { color: var(--shell-ink-2); }
   .plan:hover { border-color: var(--shell-line-strong); }
 }
 
 /* The one window: everything a place shows is inside it, the canvas with its dock and zoom too. Not named
    "frame": styles/palette.css gives any class of that name white ink. */
-.win { position: absolute; inset: 12px 12px 12px var(--side, 0px); display: flex; flex-direction: column; border: 1px solid var(--shell-line); border-radius: 20px; overflow: hidden; background: var(--field-grain), var(--field-bg); }
+.win { position: absolute; inset: 12px 12px 12px var(--side, 0px); display: flex; flex-direction: column; border: 1px solid var(--window-line); border-radius: 20px; overflow: hidden; background: var(--window); }
 .stage { position: relative; flex: 1; min-height: 0; }
 
 /* A place beside the canvas: it covers the canvas, which keeps running underneath. */
-.page { position: absolute; inset: 0; z-index: 40; overflow: auto; background: var(--shell-fill); color: var(--brand-ink); user-select: text; }
+.page { position: absolute; inset: 0; z-index: 40; overflow: auto; background: var(--window); color: var(--brand-ink); user-select: text; }
 /* A page's title, once: top left, with its context on the same line at the right. */
 .pageHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 16px; min-height: 48px; }
 .pageHead h1 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
@@ -59,7 +60,7 @@
 /* Subscription: white cards on the window's grey, flat, a hairline each. Class names avoid the ones
    styles/palette.css recolours (card, chip, value, selected, ...). */
 .sub { max-width: 1120px; padding: 16px 32px 48px; }
-.cur { display: flex; align-items: center; gap: 36px; margin-top: 20px; padding: 22px 26px; border: 1px solid var(--shell-line); border-radius: 20px; background: var(--paper); }
+.cur { display: flex; align-items: center; gap: 36px; margin-top: 20px; padding: 22px 26px; border: 1px solid var(--node-line); border-radius: 20px; background: var(--paper); box-shadow: var(--node-shadow); }
 .cur small, .acts h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--shell-faint); }
 .curMain { flex: 1; min-width: 0; }
 .curMain b { display: block; margin-top: 5px; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
@@ -73,17 +74,17 @@
 .btn:disabled:active, .btn[data-inert]:active { transform: none; }
 .btn[data-inert] { cursor: default; }
 .btn[data-quiet] { border-color: transparent; background: none; color: var(--shell-mute); }
-.btnInk { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.btnInk { border-color: var(--accent); background: var(--accent); color: var(--paper); }
 .testStep { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 12px 12px 12px 18px; border: 1px dashed var(--shell-line-strong); border-radius: 16px; font-size: 13.5px; color: var(--shell-ink-2); transition: opacity 200ms var(--ease); }
 .testStep > span { flex: 1; }
 @starting-style { .testStep { opacity: 0; } }
 .subError { margin: 10px 4px 0; font-size: 13.5px; color: var(--shell-ink-2); }
 
 .tiers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
-.tier { display: flex; flex-direction: column; padding: 24px; border: 1px solid var(--shell-line); border-radius: 20px; background: var(--paper); }
-.tier[data-on] { outline: 2px solid var(--ink); outline-offset: -1px; }
+.tier { display: flex; flex-direction: column; padding: 24px; border: 1px solid var(--node-line); border-radius: 20px; background: var(--paper); box-shadow: var(--node-shadow); }
+.tier[data-on] { outline: 2px solid var(--accent); outline-offset: -1px; }
 .tier h3 { display: flex; align-items: center; justify-content: space-between; margin: 0; font-size: 17px; font-weight: 600; }
-.tag { padding: 4px 8px; border-radius: 7px; background: var(--ink); color: var(--paper); font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; }
+.tag { padding: 4px 8px; border-radius: 7px; background: var(--accent); color: var(--paper); font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-size: 10.5px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; }
 .price { margin: 14px 0 2px; font-size: 38px; line-height: 44px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .price span { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--shell-mute); }
 .forWho { margin: 0 0 14px; font-size: 13.5px; color: var(--shell-mute); }
