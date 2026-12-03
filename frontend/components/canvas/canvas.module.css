@@ -26,6 +26,18 @@
 .nav { position: absolute; left: 32px; top: 32px; height: 48px; padding: 0 24px; display: flex; align-items: center; font-size: 20px; font-weight: 500; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; z-index: 20; }
 .dock { left: 50%; transform: translateX(-50%); bottom: 32px; }
 .zoom { right: 40px; bottom: 32px; }
+/* The dock does one job at a time in one row. Its faces swap inside the same pill at the same height: the
+   new one fades in out of a slight blur, which hides that two things changed places. */
+.face { display: flex; align-items: center; gap: 2px; height: 100%; white-space: nowrap; transition: opacity 200ms var(--ease), filter 200ms var(--ease); }
+.face[data-say] { gap: 4px; padding: 0 0 0 10px; font-size: 13px; }
+.sayDot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ink); margin-right: 6px; }
+.say { font-weight: 500; color: var(--ink); margin-right: 8px; }
+.quiet, .yes { height: 28px; padding: 0 11px; border: 0; border-radius: 999px; font: inherit; cursor: pointer; transition: transform 140ms var(--ease), background 140ms var(--ease), color 140ms var(--ease), opacity 140ms var(--ease); }
+.quiet { background: transparent; color: var(--muted); }
+.yes { background: var(--approve); color: var(--on-acc); font-weight: 500; padding: 0 13px; }
+.quiet:active, .yes:active { transform: scale(0.97); }
+.quiet:disabled, .yes:disabled { opacity: 0.5; cursor: default; }
+@media (hover: hover) and (pointer: fine) { .quiet:hover:not(:disabled) { background: var(--solid); color: var(--ink); } }
 .ib { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; border: 0; background: transparent; color: inherit; cursor: pointer; transition: transform 140ms var(--ease), background 140ms var(--ease); }
 .ib:hover { background: var(--solid); }
 .ib:active { transform: scale(0.95); }
@@ -153,9 +165,20 @@
 .empty { position: absolute; inset: 0; display: grid; place-items: center; z-index: 5; }
 .emptyIn { display: flex; flex-direction: column; align-items: center; gap: 22px; margin-top: -6vh; }
 .word { font-size: 44px; font-weight: 500; letter-spacing: -0.035em; color: var(--ink); }
-.try { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--mute); }
-.try button { border: 0; background: none; padding: 2px 4px; font: inherit; color: var(--mute); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; cursor: pointer; }
-.try button:hover { color: var(--ink); }
+/* Two companies to try: the website field's own row at about 70 %, stacked under it on its left edge and
+   at its width. Quiet until the pointer is on one; gone once a company is running. */
+.eg { position: absolute; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); transition: opacity 160ms var(--ease), visibility 0s; }
+.eg[data-off] { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 160ms var(--ease), visibility 0s 160ms; }
+.egChip { --glass-fill: var(--row-fill); --glass-rim: var(--row-rim); --glass-shadow: var(--ghost-shadow); --glass-blur: var(--row-blur); height: 31px; width: 100%; padding: 0 9px; border: 0; border-radius: calc(var(--row-radius) * 0.7); display: flex; align-items: center; gap: 7px; font: inherit; font-weight: 500; color: var(--muted); cursor: pointer; transition: transform 140ms var(--ease), opacity 220ms var(--ease), translate 220ms var(--ease), color 140ms var(--ease), box-shadow 180ms var(--ease); }
+.egChip + .egChip { transition-delay: 0ms, 50ms, 50ms, 0ms, 0ms; }
+.egChip img { width: 13px; height: 13px; flex: none; border-radius: 3px; object-fit: contain; }
+.egChip::before { opacity: 0.55; transition: opacity 180ms var(--ease); }
+.egChip:active { transform: scale(0.97); }
+.egChip:disabled { cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .egChip:hover:not(:disabled) { color: var(--ink); --glass-shadow: var(--row-shadow); }
+  .egChip:hover:not(:disabled)::before { opacity: 1; }
+}
 .err { font-size: 13px; color: var(--mute); max-width: 520px; text-align: center; }
 
 /* One video at a time: while it is made the portrait tile is quiet and only its bar moves; then the clip
@@ -271,6 +294,8 @@
    replay; .world[data-armed] is set a moment after the canvas opens, so what is already there on load does
    not draw or settle, it is simply there. */
 @starting-style {
+  .face { opacity: 0; filter: blur(3px); }
+  .egChip { opacity: 0; translate: 0 6px; }
   .item, .feed, .slot { opacity: 0; translate: 0 6px; }
   .badge, .pop { opacity: 0; scale: 0.97; }
   .pb { opacity: 0; translate: 0 6px; }
@@ -284,3 +309,19 @@
 /* The question on the drop row: it reads as asked, with a quiet way past it */
 .ghost[data-ask] { outline-color: var(--ink); color: var(--ink); }
 .skip { margin-left: auto; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; padding: 2px 6px; }
+
+/* Reduced motion keeps the fades, which say what appeared, and drops everything that travels. */
+@media (prefers-reduced-motion: reduce) {
+  .item, .feed, .slot, .pb, .egChip { transition-property: opacity; }
+  .face { transition-property: opacity; }
+  .wire, .wireOn { transition: none; }
+  .spark, .world[data-fan] .waitDot::after { animation: none; }
+  .board[data-glide] .world { transition: none; }
+}
+
+/* The yes and the no for a finished video are asked once, in the dock; the pair under the tile would ask twice. */
+.ready .br { display: none; }
+
+/* A row may end in a few small marks (the channels a posting plan covers): they sit at the right edge, quiet. */
+.item .r .marks { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
+.item .r .marks img, .item .r .marks svg { width: 13px; height: 13px; }

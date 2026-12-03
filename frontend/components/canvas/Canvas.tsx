@@ -137,6 +137,7 @@ const KN_ICON: Record<Knowledge["kind"], ReactNode> = {
   note: <FileText className={s.i} />,
   finding: <I n="spark" />,
 };
+const EG_MARK: Record<string, string> = { "creem.io": "/brand/creem.svg", "keenable.ai": "/brand/keenable.png" };
 const generating = (p: Proposal) => Object.values(p.drafts).some((d) => d?.video?.state === "rendering");
 type Wire = { id: string; d: string; on?: boolean; a: [number, number]; b: [number, number]; draw?: string; ghost?: boolean };
 // What a wire runs to ("k", "work", "src", "badge", "tile", "ch"): the stylesheet times its drawing by it.
@@ -320,6 +321,9 @@ export function Canvas() {
     return () => clearTimeout(id);
   }, [shownOnce]);
   const working = rows.some((r) => r.look === "live");
+  // What the dock is busy with: Kairos's open question, else a finished video waiting for its yes.
+  const asking = [...(data?.activity ?? [])].reverse().find((e) => e.kind === "ask_opened" || e.kind === "ask_resolved")?.kind === "ask_opened";
+  const readyVid = scene?.drafts[0] && !generating(scene.drafts[0]) ? scene.drafts[0] : undefined;
   // A video that was waiting and is now approved: the moment the fan-out to the channels plays, once.
   const [fan, setFan] = useState(0);
   const waiting = useRef<Set<string>>(new Set());
@@ -675,11 +679,17 @@ export function Canvas() {
             );
           })}
 
-          {!data.company.url && (() => {
+          {(() => {
+            // Two companies to try, as small rows under the field; they fade once a company is running.
             const co = laid.stacks.find((x) => x.id === "company")!;
             return (
-              <div className={s.try} style={{ position: "absolute", left: co.x + 4, top: co.h + 12 }} data-ui>
-                {startError ? <span role="alert">{startError}</span> : examples.length > 0 && <>try {examples.filter((w) => w.id !== "fieldnote").slice(0, 2).map((w) => <button key={w.id} type="button" disabled={starting} onClick={() => void start(w.url, w)}>{hostOf(w.url)}</button>)}</>}
+              <div className={s.eg} style={{ left: co.x, top: TOP + 48 + 8, width: co.w }} data-off={data.company.url ? "" : undefined} data-ui>
+                {startError ? <span role="alert">{startError}</span> : examples.filter((w) => w.id !== "fieldnote").slice(0, 2).map((w) => (
+                  <button key={w.id} type="button" className={`${glass.glass} ${s.egChip}`} disabled={starting || !!data.company.url} onClick={() => void start(w.url, w)}>
+                    {EG_MARK[hostOf(w.url)] && <img src={EG_MARK[hostOf(w.url)]} alt="" />}
+                    <span>{hostOf(w.url)}</span>
+                  </button>
+                ))}
               </div>
             );
           })()}
@@ -764,26 +774,27 @@ export function Canvas() {
       </div>
 
       <nav className={`${glass.glass} ${s.bar} ${s.dock}`} aria-label="Tools" data-ui>
-        <button type="button" className={s.ib} title="Watch a site or topic (or drag onto the canvas)" aria-label="Watch a site or topic" draggable onDragStart={(e) => e.dataTransfer.setData("application/x-kairos-block", "source")} onClick={() => setTyping("monitor")}><I n="globe" /></button>
-        <button type="button" className={s.ib} title="Add a file" aria-label="Add a file" onClick={() => fileInput.current?.click()}><I n="fileplus" /></button>
-        <button type="button" className={s.ib} title="Replay the day (demo)" aria-label="Replay the day" onClick={() => { fitted.current = false; void replay(); }}><I n="replay" /></button>
-        {data.mode && (
-          <div className={s.seg} role="radiogroup" aria-label="Who says yes">
-            {(["approve", "autopilot"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="radio"
-                aria-checked={data.mode!.mode === m}
-                className={data.mode!.mode === m ? s.on : undefined}
-                title={m === "autopilot" ? `Kairos posts on its own, up to ${data.mode!.dailyBudget} a day` : "You approve each video"}
-                onClick={() => void api.setMode({ ...data.mode!, mode: m }).then(reload)}
-              >
-                {m === "approve" ? "Review" : "Autopilot"}
-              </button>
-            ))}
-          </div>
-        )}
+        <DockFace key={readyVid?.id ?? "none"} asking={asking} video={readyVid} onDone={reload}>
+            <button type="button" className={s.ib} title="Add a file" aria-label="Add a file" onClick={() => fileInput.current?.click()}><I n="fileplus" /></button>
+            <button type="button" className={s.ib} title="Replay the day (demo)" aria-label="Replay the day" onClick={() => { fitted.current = false; void replay(); }}><I n="replay" /></button>
+            {data.mode && (
+              <div className={s.seg} role="radiogroup" aria-label="Who says yes">
+                {(["approve", "autopilot"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={data.mode!.mode === m}
+                    className={data.mode!.mode === m ? s.on : undefined}
+                    title={m === "autopilot" ? `Kairos posts on its own, up to ${data.mode!.dailyBudget} a day` : "You approve each video"}
+                    onClick={() => void api.setMode({ ...data.mode!, mode: m }).then(reload)}
+                  >
+                    {m === "approve" ? "Review" : "Autopilot"}
+                  </button>
+                ))}
+              </div>
+            )}
+        </DockFace>
         <input ref={fileInput} type="file" multiple hidden onChange={(e) => e.target.files && void addFiles(e.target.files)} />
       </nav>
 
@@ -812,6 +823,42 @@ function Acts({ r, onRemove, onPin }: { r: Row; onRemove: () => void; onPin: () 
       {r.removable && <button type="button" className={s.act} onClick={onRemove} title="Remove" aria-label="Remove"><X className={s.i} /></button>}
     </span>
   );
+}
+
+// The dock does one job at a time in one row: its tools, or Kairos's question, or the video's yes. The
+// faces are keyed, so each swap mounts fresh and the stylesheet cross-fades it in at the same height.
+function DockFace({ asking, video, onDone, children }: { asking: boolean; video?: Proposal; onDone: () => void; children: ReactNode }) {
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState(false);
+  const run = (f: () => Promise<unknown>) => {
+    setBusy(true);
+    f().then(onDone).finally(() => setBusy(false));
+  };
+  if (asking)
+    return (
+      <div key="ask" className={s.face} data-say="">
+        <span className={s.sayDot} aria-hidden />
+        <span className={s.say}>Add a file?</span>
+        <button type="button" className={s.quiet} onClick={() => void api.continueReplay()}>Skip</button>
+      </div>
+    );
+  if (video && why)
+    return (
+      <div key="why" className={s.face} data-say="">
+        <span className={s.sayDot} aria-hidden />
+        {REJECT_REASONS.slice(0, 3).map((r) => <button key={r} type="button" className={s.quiet} disabled={busy} onClick={() => run(() => api.reject(video.id, r))}>{r}</button>)}
+      </div>
+    );
+  if (video)
+    return (
+      <div key="ready" className={s.face} data-say="">
+        <span className={s.sayDot} aria-hidden />
+        <span className={s.say}>Video ready</span>
+        <button type="button" className={s.quiet} disabled={busy} onClick={() => setWhy(true)} title="Rejecting is free">Reject</button>
+        <button type="button" className={s.yes} disabled={busy} onClick={() => run(() => api.accept(video.id))} title={`Approve and post. ${video.priceCredits} credit, charged through CREEM only on a yes.`}>Approve</button>
+      </div>
+    );
+  return <div key="idle" className={s.face}>{children}</div>;
 }
 
 function Ghost({ row, w, open, onOpen, onClose, onAdd, onFiles }: { row: Row; w: number; open: boolean; onOpen: () => void; onClose: () => void; onAdd: (t: string) => void; onFiles: (f: FileList) => void }) {
