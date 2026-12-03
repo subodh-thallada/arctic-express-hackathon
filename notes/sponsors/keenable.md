@@ -117,3 +117,11 @@ VERIFIED (https://docs.keenable.ai/changelog.md). Newest first:
 - 2026-11-17/18: Monitors. Watch the web for new pages on a topic, or watch one page. Signed webhooks, 10-minute schedules, `output_schema`. MCP tools `create_monitor`, `list_monitors`, `get_monitor_results` and `delete_monitor`. Free for now, up to 100 monitors.
 - Sep 2026: SELECT listed as a Claude connector and an OpenAI plugin. Search and fetch available on Baseten.
 - Freshest features to use: Monitors with webhooks, Time Machine, agent skills, `objective` ranking.
+
+## Event-day facts (VERIFIED 2026-12-03, https://artifacts.keenable.ai/arctic/ and the Keenable × CREEM deck; full list in notes/HACKATHON.md)
+
+- Credits: $300 per builder (75,000 searches or fetches), code ARCTIC27 at app.keenable.ai → Billing → Promo code, no card, valid until 6 Dec 23:59 Helsinki. The deck says the winning team gets $10,000 in Keenable credits.
+- After the credits: $4 per 1,000 requests ($1 per 1,000 on dedicated capacity, 100+ RPS); 100,000 free requests a month per organisation; a search and a fetch are one request each.
+- Presenter and contact: George Trushevskiy, Founding GTM, george@keenable.ai.
+- Deck ideas with CREEM: research on a meter (credits per report), a Monitors watcher billed as a subscription, SELECT tables sold on a storefront, two MCPs in one agent.
+- Setup: `brew install keenableai/tap/keenable-cli`, `keenable login`, `keenable configure-mcp --all`; MCP at api.keenable.ai/mcp; Codex/Cursor need their own web search turned off.
