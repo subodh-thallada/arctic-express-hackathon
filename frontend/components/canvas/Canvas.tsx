@@ -893,7 +893,7 @@ export function Canvas() {
             />
           )}
 
-          <Feed key={`${data.company.url}|${data.activity[0]?.id ?? ""}`} events={data.activity} at={feedAt} watches={data.watches} working={working} company={data.company} />
+          <Feed key={data.company.url} events={data.activity} at={feedAt} watches={data.watches} working={working} company={data.company} />
           {refAt && !!data.company.url && <RefNode at={refAt} found={refFound} />}
           <Patterns at={{ x: intel.x, y: -PAT_ROOM, w: monStack.x + monStack.w - intel.x }} watches={data.watches} />
 
@@ -1138,7 +1138,8 @@ function PastCard({ c }: { c: LibraryClip }) {
 
 // The tile while its clip is being made: who is making it and for how long so far. The time is the real time
 // since the tile appeared; the total is not known, so the bar claims no percentage.
-function Making({ title }: { title: string }) {
+// `step` is what Higgsfield is doing right now (167): it stands where "Generating" does.
+function Making({ title, step }: { title: string; step?: string }) {
   const [sec, setSec] = useState(0);
   useEffect(() => {
     const from = Date.now();
@@ -1148,7 +1149,7 @@ function Making({ title }: { title: string }) {
   return (
     <div className={`${s.v} ${s.thumb} ${s.making}`} title={title} data-making="">
       <img className={s.makingMark} src={LABEL.generation.brand?.src} alt="" />
-      <span className={s.makingText}>Generating · {Math.floor(sec / 60)}:{String(sec % 60).padStart(2, "0")}</span>
+      <span className={s.makingText}>{step ?? "Generating"} · {Math.floor(sec / 60)}:{String(sec % 60).padStart(2, "0")}</span>
       <div className={s.indet} aria-hidden><i /></div>
     </div>
   );
@@ -1174,7 +1175,7 @@ function ReadyTile({ p, late, onDone }: { p: Proposal; late: number; onDone: () 
   if (generating(p))
     return (
       <div className={s.ready}>
-        <Making title={p.title} />
+        <Making title={p.title} step={v?.label && v.label.length < 30 ? v.label : undefined} />
         <div className={s.br} style={{ visibility: "hidden" }} aria-hidden><span className={`${s.btn} ${s.q}`}>Reject</span></div>
       </div>
     );
@@ -1483,10 +1484,30 @@ function Feed({ events, at, watches, working, company }: { events: ActivityEvent
   // rests on what it read; Monitor checks live in the Monitor rows.
   const calls = events.filter((e) => e.kind === "research_search" || e.kind === "research_fetch");
   const answered = new Set(events.filter((e) => e.kind === "finding").map((e) => e.findingId));
-  const done = calls.length > 0 && calls.every((e) => answered.has(e.findingId));
+  // One panel, one look (166): a finished crawl stays finished and still, through later events and reloads.
+  const saved = `feedrun-${hostOf(company.url)}`;
+  const kept = useMemo(() => {
+    try {
+      const x = JSON.parse(sessionStorage.getItem(saved) ?? "null") as { lines: CrawlLine[]; pages: number; searches: number; sites: string[] } | null;
+      return x;
+    } catch {
+      return null;
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [ended, setEnded] = useState(!!kept);
+  const done = ended || (calls.length > 0 && calls.every((e) => answered.has(e.findingId)));
   const crawling = calls.length > 0 && !done;
-  const [crawl, setCrawl] = useState<CrawlLine[]>([]);
-  const [count, setCount] = useState({ pages: 0, searches: 0, sites: new Set<string>() });
+  const [crawl, setCrawl] = useState<CrawlLine[]>(kept?.lines ?? []);
+  const [count, setCount] = useState({ pages: kept?.pages ?? 0, searches: kept?.searches ?? 0, sites: new Set<string>(kept?.sites ?? []) });
+  useEffect(() => {
+    if (!done || ended) return;
+    setEnded(true);
+    try {
+      sessionStorage.setItem(saved, JSON.stringify({ lines: crawl, pages: count.pages, searches: count.searches, sites: [...count.sites] }));
+    } catch {
+      /* private mode */
+    }
+  }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!crawling || !company.url) return;
     const host = hostOf(company.url);
@@ -1511,7 +1532,7 @@ function Feed({ events, at, watches, working, company }: { events: ActivityEvent
     return () => clearTimeout(t);
   }, [crawling, company.url]); // eslint-disable-line react-hooks/exhaustive-deps
   const real = events.filter((e) => e.agent === "Keenable" && e.kind === "finding").slice(-(FEED_ROWS + 1)).reverse();
-  const last = crawl.length && calls.length ? crawl.map((l) => ({ id: `c${l.id}`, at: new Date(l.at).toISOString(), method: l.method, link: l.target, result: l.result, sourceUrl: l.method === "Fetch" ? l.target : undefined, watchId: undefined as string | undefined })) : real.map((e) => ({ ...e, link: undefined as string | undefined }));
+  const last = crawl.length ? crawl.map((l) => ({ id: `c${l.id}`, at: new Date(l.at).toISOString(), method: l.method, link: l.target, result: l.result, sourceUrl: l.method === "Fetch" ? l.target : undefined, watchId: undefined as string | undefined })) : real.map((e) => ({ ...e, link: undefined as string | undefined }));
   const markOf = (link: string) => (/ycombinator/.test(link) ? "/brand/hackernews.svg" : /reddit/.test(link) ? "/brand/reddit.svg" : null);
   const strip = useRef<HTMLDivElement>(null);
   const top = last[0]?.id;

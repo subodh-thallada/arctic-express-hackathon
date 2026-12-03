@@ -519,6 +519,7 @@ export function reset() {
   mem = { active: null, ws: {} };
   try {
     sessionStorage.removeItem(KEY);
+    Object.keys(sessionStorage).filter((k) => k.startsWith("feedrun-")).forEach((k) => sessionStorage.removeItem(k));
     Object.keys(localStorage).filter((k) => k.startsWith("kairos-")).forEach((k) => localStorage.removeItem(k));
   } catch {
     /* private mode */
@@ -712,7 +713,11 @@ type Flow = { ws: string; pending: Pending | null; watching: boolean; busy: bool
 let flow: Flow | null = null;
 let stepMode = false;
 let listener: ((m: LiveMessage) => void) | null = null;
-const VIDEO_MS = 6000; // the sample clip takes a few seconds to make
+// The video chain's beats, slow enough to read each one (167): the trend passes 80, the reference
+// appears, its wire lights, then the clip is made under three changing labels.
+const BEAT = { reference: 1500, generate: 3000, video: 12000 };
+const VIDEO_MS = BEAT.video;
+const MAKING = ["Writing the script", "Rendering scenes", "Adding captions"];
 const POST_GAP = 900; // the fan-out: one channel after another
 
 const LOG_MAX = 160;
@@ -876,13 +881,25 @@ function judge(f: Flow, w: SampleWorkspace, d: SampleDecision, st?: SampleTrend)
     // Before it generates, Keenable finds the reference video the new one is made from (163).
     const ref = storyFor(w).fires?.reference;
     if (ref) emit(ev("Keenable", "reference_found", `${ref.handle} · ${ref.name}`, ref.url, { trendId: id, sourceUrl: ref.url }));
-    later(f, ref ? 2000 : 600, () => {
+    later(f, ref ? BEAT.generate : 600, () => {
       ready(load(), st);
+      MAKING.forEach((label, i) => later(f, (i * VIDEO_MS) / MAKING.length, () => makingLabel(`p-${st.id}`, label)));
       later(f, VIDEO_MS, () => videoDone(f, load(), st));
     });
   };
-  if (auto) later(f, 800, () => go(true));
+  if (auto) later(f, BEAT.reference, () => go(true));
   else f.pending = { kind: "decision", id: eid, go };
+}
+
+// What the generating tile says it is doing right now.
+function makingLabel(pid: string, label: string) {
+  const s = load();
+  const p = s.proposals[pid];
+  if (!p || p.status !== "draft") return;
+  const drafts = Object.fromEntries(Object.entries(p.drafts).map(([k, d]) => [k, d?.video?.state === "rendering" ? { ...d, video: { ...d.video, label } } : d]));
+  s.proposals[pid] = { ...p, drafts };
+  persist();
+  emit({ type: "proposal", proposal: s.proposals[pid] });
 }
 
 // Stop 7: Higgsfield makes the clip (generating), then stop 8: it waits for a yes, or posts by itself.
