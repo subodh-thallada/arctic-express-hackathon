@@ -86,9 +86,9 @@ export function StartUrl() {
           </section>
 
           <svg className={s.connector} viewBox="0 0 640 64" width="640" height="64" aria-hidden>
-            <path d="M320 0 C320 40 192 24 192 64" fill="none" stroke="#4a4a4a" strokeWidth="2" strokeDasharray="7 7" strokeLinecap="round" />
-            <circle cx="320" cy="0" r="6" fill="#e9e9e9" stroke="#4a4a4a" strokeWidth="2" />
-            <circle cx="192" cy="64" r="6" fill="#e9e9e9" stroke="#4a4a4a" strokeWidth="2" />
+            <path d="M320 0 C320 40 192 24 192 64" fill="none" stroke="rgba(18,19,23,.35)" strokeWidth="2" strokeDasharray="7 7" strokeLinecap="round" />
+            <circle cx="320" cy="0" r="6" fill="#fff" stroke="rgba(18,19,23,.35)" strokeWidth="2" />
+            <circle cx="192" cy="64" r="6" fill="#fff" stroke="rgba(18,19,23,.35)" strokeWidth="2" />
           </svg>
           <div className={s.chips} aria-hidden>
             <div className={`${s.startChip} ${s.glassLight} ${s.mono}`}>Company</div>
