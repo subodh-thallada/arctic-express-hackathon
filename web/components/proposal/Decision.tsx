@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckoutSheet } from "@/components/plan/CheckoutSheet";
 import { notifyWallet } from "@/components/Shell";
-import { api, REJECT_REASONS, type Channel, type Proposal, type Wallet } from "@/lib/api";
+import { api, REJECT_REASONS, type Channel, type Proposal, type Wallet, type Charge } from "@/lib/api";
 import { channelLabel } from "./DraftPanel";
 import { plural, readError } from "./readError";
 import s from "./proposal.module.css";
@@ -34,6 +34,8 @@ export function Decision({ proposal, channel, wallet, onChange, onWallet, onClos
   const [external, setExternal] = useState(false);
   const [confirmTake, setConfirmTake] = useState(false);
   const [delta, setDelta] = useState<number | null>(null);
+  // Only a real backend returns a charge; sample mode has none, so no transaction is ever invented.
+  const [charge, setCharge] = useState<Charge | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<"ok" | "fail" | null>(null);
 
@@ -106,7 +108,9 @@ export function Decision({ proposal, channel, wallet, onChange, onWallet, onClos
       return;
     }
     void run("accept", async () => {
-      const { proposal: p, wallet: w } = await api.accept(proposal.id);
+      const r = await api.accept(proposal.id);
+      const { proposal: p, wallet: w } = r;
+      setCharge(("charge" in r ? (r.charge as Charge | undefined) : undefined) ?? null);
       onChange(p);
       onWallet(w);
       setDelta(price);
@@ -260,6 +264,9 @@ export function Decision({ proposal, channel, wallet, onChange, onWallet, onClos
           {credits !== null && <span className={s.num}> · {credits} left</span>}
           {delta !== null && <span className={s.delta} aria-hidden>−{delta}</span>}
         </p>
+        {charge && (
+          <p className={s.num}>Charged through CREEM · {charge.transactionId}{charge.test ? " (test)" : ""}</p>
+        )}
         {postedList}
         {channel && (
           <div className={s.actions}>

@@ -90,8 +90,12 @@ export type LedgerItem = {
   credits: number; // signed: top-up positive, accept negative, reject 0
   proposalId?: string;
   reason?: string; // rejected: the one-click reason
+  transactionId?: string; // the CREEM transaction behind a debit or top-up; never set in sample mode
   at: string;
 };
+
+// What a real Accept charged. Sample mode never returns it, so no fake transaction is ever shown.
+export type Charge = { provider: "creem"; transactionId: string; test: boolean };
 
 export type Wallet = { plan: string; credits: number; items: LedgerItem[] };
 
@@ -166,7 +170,7 @@ export const api = {
   getTrends: () => (isSample ? sample.getTrends() : call<Trend[]>("/api/trends")),
   getProposal: (id: string) => (isSample ? sample.getProposal(id) : call<Proposal>(`/api/proposals/${id}`)),
   accept: (id: string) =>
-    isSample ? sample.accept(id) : call<{ proposal: Proposal; wallet: Wallet }>(`/api/proposals/${id}/accept`, {}),
+    isSample ? sample.accept(id) : call<{ proposal: Proposal; wallet: Wallet; charge?: Charge }>(`/api/proposals/${id}/accept`, {}),
   reject: (id: string, reason: string) =>
     isSample ? sample.reject(id, reason) : call<Proposal>(`/api/proposals/${id}/reject`, { reason }),
   editDraft: (id: string, channel: Channel, text: string) =>

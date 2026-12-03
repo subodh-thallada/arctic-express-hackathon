@@ -1,74 +1,142 @@
-# web/: the frontend
+# web/: the Kairos frontend
 
-Kairos in three places on a left rail:
+Kairos watches a startup's market, scores what moves, and makes a pack (posts and a short video) that waits
+for one yes. The frontend is three tabs on a left rail:
 
-- **Pipeline** (`/`): the agent strip with one NOW line, the watch list as chips, and every trend as a row in one of four
-  stages (Waiting for you, Watching, Posted, Declined; `lib/stages.ts`). A pack opens as a panel beside the list
-  (`/?p=<proposalId>`; `/proposal/<id>` redirects there). The vertical line on the scores is the proposing score.
-- **Company** (`/company`): three steps, 1 Company (paste a site, guardrails), 2 What we watch, 3 How we post (Review or
-  Autopilot with its limits, video timing). On the first run, before a company is saved, this is the whole screen.
-- **Plan** (`/plan`): credits, history, top-up.
+| Tab | Route | What it does |
+|---|---|---|
+| Start | `/start` (and `/` on the first run) | One box for the website URL, "Start from" examples, then the company steps: company, what we watch, how we post, the drop |
+| Agents | `/` | The five agents as a live strip with one NOW line, the watch list, the focus line, every trend as a row in four stages (Waiting for you, Watching, Posted, Declined) with the Kairos line at 80, and the pack as a panel beside the list (`/?p=<proposalId>`) |
+| Knowledge graph | `/intelligence` (`?t=<trendId>` focuses one trend) | Agents, sources, trends and packs as a graph, from the same events and records |
+
+Plan and mode opens as a drawer from the credit row at the foot of the rail (`/plan` also works, and is
+where a CREEM checkout returns to).
+
+## Run it
 
 ```bash
 npm --prefix web install
-npm --prefix web run dev        # http://localhost:3000, sample data
+npm --prefix web run dev                                            # http://localhost:3000, built-in sample data
+NEXT_PUBLIC_API_BASE=http://localhost:8000 npm --prefix web run dev # against your backend
 ```
-
-## Sample mode or the real backend
-
-Every screen gets its data from one file, `web/lib/api.ts`. One switch decides where it comes from:
 
 | `NEXT_PUBLIC_API_BASE` | What runs |
 |---|---|
-| empty (default) | Built-in sample data (`lib/sample.ts`) and a scripted live replay. State lives in this browser's localStorage; "Sample data · reset" in the top bar starts it over; that is the one sample label. Three ready workspaces (CREEM, Keenable, Fieldnote) use real, dated source pages. |
-| e.g. `http://localhost:8000` | Every call goes to the backend below. Nothing else changes. |
+| empty (default) | Sample data (`lib/sample.ts`) and a scripted live replay, kept in this browser's localStorage. "Sample data · reset" in the top bar starts it over. Three ready workspaces (CREEM, Keenable, Fieldnote) use real, dated source pages. |
+| a URL | Every call goes to that backend; nothing else changes. If it does not answer, the app shows "The backend is not answering" with the reason and a Try again button, not a crash. |
 
-```bash
-NEXT_PUBLIC_API_BASE=http://localhost:8000 npm --prefix web run dev
+The backend must allow the frontend origin (CORS). All calls are JSON; `GET` without a body, `POST` with one.
+
+## The contract
+
+`web/lib/api.ts` is the contract: every type the screens read, and the one `api` object every screen calls.
+A non-2xx answer is shown to the user as is (its text), so send plain sentences ("Not enough credits.").
+
+| Call | Method and path | Request | Response |
+|---|---|---|---|
+| read a site | `POST /api/company/read` | `{ "url": string }` | `Company` |
+| save the company | `POST /api/company` | `Company` | `Company` |
+| current company | `GET /api/company` | | `Company \| null` (null = first run, the app shows Start) |
+| trends | `GET /api/trends` | | `Trend[]` |
+| one pack | `GET /api/proposals/:id` | | `Proposal` |
+| accept | `POST /api/proposals/:id/accept` | `{}` | `{ proposal: Proposal, wallet: Wallet, charge?: Charge }`; idempotent |
+| reject | `POST /api/proposals/:id/reject` | `{ "reason": string }` | `Proposal` (costs nothing) |
+| edit a draft | `POST /api/proposals/:id/edit` | `{ "channel": Channel, "text": string }` | `Proposal` |
+| publish | `POST /api/proposals/:id/publish` | `{ "channel": Channel }` | `Proposal` with `published[]` (`link: null` = copy and open) |
+| take down | `POST /api/proposals/:id/takedown` | `{}` | `Proposal` with status `taken_down` |
+| wallet | `GET /api/wallet` | | `Wallet` |
+| top up | `POST /api/wallet/topup` | `{}` | `{ checkoutUrl: string, test: boolean }`; the app opens `checkoutUrl` (CREEM). Send the buyer back to `/plan?checkout=done`. |
+| mode | `GET /api/mode`, `POST /api/mode` | `Mode` | `Mode` |
+| watch list | `GET /api/watches`; `POST /api/watches/:id` `{ on }`; `POST /api/watches` `{ target }` | | `Watch[]` |
+| learnings | `GET /api/learnings` | | `Learning[]` |
+| the drop | `GET /api/drops`; `POST /api/drops` `{ kind, name, detail? }`; `POST /api/drops/:id/remove` | | `Drop[]` |
+| missed | `GET /api/missed` | | `Missed[]` (the last 30 days, before the user joined) |
+| past events | `GET /api/activity` | | `ActivityEvent[]`, oldest first (the graph draws what already happened) |
+| workspaces | `GET /api/workspaces`; `POST /api/workspaces/select` `{ id }` | | `{ active: string, list: Workspace[] }` (return `{"active":"","list":[]}` if you have one) |
+| live | `GET /api/live` (Server-Sent Events) | | one `LiveMessage` JSON per `data:` line |
+
+### Examples (from the sample data)
+
+`Company`:
+```json
+{"url": "https://www.creem.io", "name": "CREEM", "sells": "Merchant of record for SaaS and AI products: payments, tax, invoices, refunds and payouts, with credit wallets, usage meters and subscriptions built in.", "audience": "SaaS and AI startups that sell software online and want billing that fits usage and credits.", "tone": "Developer-direct, short sentences, plain numbers over adjectives.", "team": "Payments team based in Tallinn; raised a EUR 5M seed in September 2026.", "competitors": ["Paddle", "Lemon Squeezy", "Polar", "Stripe Managed Payments"], "never": ["Name a competitor without a source", "Use a real person's face, voice or name", "Reuse anyone's footage, music or words"]}
 ```
 
-## What the backend must serve
+`Trend`, one that became a pack, and one Kairos declined (sources cut to one here):
+```json
+{"id": "c-lemon-squeezy-winddown", "title": "Lemon Squeezy winds down and its sellers have to move", "kind": "competitor", "score": 90, "parts": {"sources": 40, "recency": 20, "movement": 20, "fit": 10}, "why": "Five sites since Nov 16, and the vendor's timeline opens its move tool on Dec 2. Fits: sellers on a closing merchant of record must pick a new one by March 31.", "status": "proposed", "sources": [{"url": "https://techstartups.com/2026/11/16/stripe-shuts-down-lemon-squeezy-just-two-years-after-acquisition-giving-businesses-until-march-2027-to-migrate", "title": "Stripe shuts down Lemon Squeezy just two years after acquisition, giving businesses until March 2027 to migrate", "site": "techstartups.com", "date": "2026-11-16"}], "updatedAt": "2026-12-03T11:42:17.733Z", "proposalId": "p-c-lemon-squeezy-winddown"}
+{"id": "c-stripe-managed-payments", "title": "Stripe becomes a merchant of record with Managed Payments", "kind": "competitor", "score": 40, "parts": {"sources": 20, "recency": 0, "movement": 10, "fit": 10}, "why": "Two sources, from February and August. Old news now; the live part of this story is the Lemon Squeezy wind-down.", "status": "refused", "sources": [{"url": "https://docs.stripe.com/changelog/clover/2026-02-25/managed-payments", "title": "Introduces Managed Payments, Stripe's merchant of record solution", "site": "docs.stripe.com", "date": "2026-02-25"}], "updatedAt": "2026-12-03T11:42:08.733Z", "reason": "Date is in the past"}
+```
 
-JSON in, JSON out; the TypeScript types in `lib/api.ts` are the contract (`Company`, `Trend`, `Proposal`,
-`Wallet`, `Mode`, `ActivityEvent`, `LiveMessage`). CORS must allow the frontend origin.
+`Proposal` (draft texts cut here):
+```json
+{"id": "p-c-lemon-squeezy-winddown", "trendId": "c-lemon-squeezy-winddown", "title": "Lemon Squeezy winds down and its sellers have to move", "why": "Five sites since Nov 16, and the vendor's timeline opens its move tool on Dec 2. Fits: sellers on a closing merchant of record must pick a new one by March 31.", "score": 90, "sources": [{"url": "https://techstartups.com/2026/11/16/stripe-shuts-down-lemon-squeezy-just-two-years-after-acquisition-giving-businesses-until-march-2027-to-migrate", "title": "Stripe shuts down Lemon Squeezy just two years after acquisition, giving businesses until March 2027 to migrate", "site": "techstartups.com", "date": "2026-11-16"}], "drafts": {"linkedin": {"text": "Lemon Squeezy stops processing payments on March 31, 2027, and new store sign-ups are alre…"}, "x": {"text": "Lemon Squeezy stops processing payments on March 31, 2027. Moving? Check who is the legal …"}, "tiktok": {"text": "Your payment provider is closing in March. Here is the short version of what to do next.", "video": {"url": null, "state": "still", "label": "Still preview (SAMPLE). The video is made when you accept, so a no costs nothing."}}}, "priceCredits": 1, "status": "draft", "createdAt": "2026-12-03T11:42:22.935Z", "learnedFrom": "Tone from your company card: developer-direct, short sentences, plain numbers over adjectives."}
+```
 
-| Call | Route | Returns |
-|---|---|---|
-| read a site | `POST /api/company/read` `{url}` | `Company` |
-| save the profile | `POST /api/company` `Company` | `Company` |
-| current profile | `GET /api/company` | `Company \| null` |
-| trends | `GET /api/trends` | `Trend[]` |
-| one proposal | `GET /api/proposals/:id` | `Proposal` |
-| accept | `POST /api/proposals/:id/accept` | `{proposal, wallet}`; idempotent; a non-2xx with a plain message (e.g. not enough credits) is shown as is |
-| reject | `POST /api/proposals/:id/reject` `{reason}` | `Proposal` (costs nothing) |
-| edit text | `POST /api/proposals/:id/edit` `{channel, text}` | `Proposal` |
-| publish | `POST /api/proposals/:id/publish` `{channel}` | `Proposal` with `published[]` (`link` null = copy-and-open) |
-| wallet | `GET /api/wallet` | `Wallet` |
-| top up | `POST /api/wallet/topup` | `{checkoutUrl, test}`; the page redirects to `checkoutUrl` (CREEM). Send the buyer back to `/plan?checkout=done`. |
-| mode | `GET /api/mode`, `POST /api/mode` `Mode` | `Mode` (`paused`, `focus`, `videoTiming` "on_accept" or "first") |
-| take down | `POST /api/proposals/:id/takedown` | `Proposal` with status `taken_down` (Autopilot posts) |
-| watch list | `GET /api/watches`, `POST /api/watches/:id` `{on}`, `POST /api/watches` `{target}` | `Watch[]` |
-| learnings | `GET /api/learnings` | `Learning[]` |
-| the drop | `GET /api/drops`, `POST /api/drops` `{kind,name,detail?}`, `POST /api/drops/:id/remove` | `Drop[]` |
-| missed | `GET /api/missed` | `Missed[]` (the last 30 days, before the user joined) |
-| workspaces | `GET /api/workspaces`, `POST /api/workspaces/select` `{id}` | `{active, list}` (may be empty) |
-| live | `GET /api/live` (Server-Sent Events) | one `LiveMessage` JSON per `data:` line |
+`Wallet`, `Mode`, `Watch`:
+```json
+{"plan": "Pay per yes", "credits": 3, "items": [{"id": "l-start", "kind": "topup", "title": "Starter credits (SAMPLE)", "credits": 3, "at": "2026-12-03T11:41:57.685Z"}]}
+{"mode": "approve", "dailyBudget": 2, "channels": ["linkedin", "x"], "paused": false, "focus": "", "videoTiming": "on_accept"}
+{"id": "paddle-changelog", "label": "Paddle developer changelog", "kind": "competitor", "target": "https://developer.paddle.com/changelog", "on": true}
+```
 
-Live stream messages, in any order:
+### The live stream
+
+`GET /api/live` sends one JSON per `data:` line, in any order; a malformed line is skipped.
 
 ```json
-{"type":"activity","event":{"id":"e1","agent":"Watcher","kind":"read","action":"Reading notion.com","note":"Something moved","sourceUrl":"https://…","trendId":"t1","at":"2026-12-03T12:00:00Z"}}
-{"type":"trend","trend":{"id":"t1","title":"…","kind":"competitor","score":86,"status":"proposed","sources":[…],"proposalId":"p1","updatedAt":"…"}}
-{"type":"proposal","proposal":{…}}
+{"type":"activity","event":{"id":"e1","agent":"Watcher","kind":"read","action":"Reading techstartups.com","note":"Something moved: “Lemon Squeezy winds down and its sellers have to move”","sourceUrl":"https://techstartups.com/…","trendId":"c-lemon-squeezy-winddown","at":"2026-12-03T11:40:02Z"}}
+{"type":"activity","event":{"id":"e2","agent":"Verifier","kind":"trigger","action":"Trend confirmed","note":"Five sites since Nov 16 …","trendId":"c-lemon-squeezy-winddown","score":90,"at":"2026-12-03T11:40:09Z"}}
+{"type":"trend","trend":{ …Trend… }}
+{"type":"proposal","proposal":{ …Proposal… }}
 ```
 
-A trend may carry `parts` (sources, recency, movement, fit; max 40/30/20/10): the row then shows how the score was
-made. Without `parts` it shows the total and the reason only; the screen never computes them itself.
+- `agent` is one of `Watcher`, `Verifier`, `Writer`, `Video`, `Publisher`; `kind` one of `read`, `think`, `score`,
+  `refuse`, `trigger` (a trend crossed the line), `make`, `ready`, `idle`.
+- Send a `trend` message whenever a score or status changes, and a `proposal` message when a pack is created or
+  changes (accepted by Autopilot, published, clip ready). The Agents tab and the graph only draw what arrives.
+- On connect, send the current trends and packs first, so a fresh page is complete.
 
-`agent` is one of Watcher, Verifier, Writer, Video, Publisher. `kind` "trigger" marks the moment a trend
-crosses the threshold. The backend owns the score and the status; the screen only draws them
-(`THRESHOLD` in `api.ts` places the marks on the bar).
+### Score parts and the CREEM lines
+
+- **Score parts.** `Trend.parts` = `{ sources, recency, movement, fit }` with maxima 40 / 30 / 20 / 10 (`PART_MAX`),
+  adding up to `score`. With `parts` the row shows how the score was made; without it only the total and `why` or
+  `reason`. The frontend never computes parts itself.
+- **Accept.** Return `charge: { "provider": "creem", "transactionId": "…", "test": true|false }` when credits
+  were debited, and put the same `transactionId` on the matching `LedgerItem`. Sample mode never sends one, so no
+  invented transaction id is ever shown.
+- **Top-up.** Return the CREEM checkout URL in `checkoutUrl` (with `test: true` in test mode); after payment the
+  webhook credits the wallet and CREEM sends the buyer to `/plan?checkout=done`, where the balance is re-read.
+
+### Optional fields (a partial backend still renders)
+
+| Type | Optional | Without it |
+|---|---|---|
+| `Company` | `never` | an empty guardrail list |
+| `Trend` | `reason`, `why`, `parts`, `proposalId` | no breakdown; the row has no pack to open |
+| `Source` | `date` (`null`) | "no date" |
+| `Proposal` | `rejectReason`, `learnedFrom`, `autopilot`, `published` | the lines are left out |
+| `Draft` | `video` (and `video.url`, `video.state`) | a text post only; a labelled placeholder for the clip |
+| `Mode` | `paused`, `focus`, `videoTiming` | not paused, no focus, video on accept |
+| `LedgerItem` | `proposalId`, `reason`, `transactionId` | plain rows |
+| `ActivityEvent` | `sourceUrl`, `trendId`, `score` | no link, not tied to a row |
+
+Endpoints you have not built yet: the screen that needs them shows its error state with your message; the
+rest keeps working. The minimum for a demo is `company`, `trends`, `proposals/:id` (+ accept, reject),
+`wallet`, `mode` and `live`.
 
 ## Checks
 
-`scripts/gate.sh` runs the register check, the unit tests (`lib/*.test.ts`, `components/plan/ledger.test.ts`), a production build and the typecheck.
+`scripts/gate.sh` runs the register check, the unit tests (`lib/*.test.ts`, `components/**/*.test.ts`), a
+production build (into `.next-gate`, so a running dev server is untouched) and the typecheck.
+
+## Credits
+
+The app shell and its UI patterns are adapted from the team member's own earlier project many-minions
+(its public repository), with the owner's permission: the left product rail (search with a ⌘K hint, the tabs,
+the foot utility rows and the small status card), the rounded main surface, the warm grey light tokens, the
+button sizes and motion values, and the Start page composition (headline, one composer box with chips on its
+lower edge and a round send button, the light under it, "Start from" below). These were rewritten in this
+codebase from that repository's `src/components/layout/ProductChrome.*`, `src/app/globals.css` and
+`src/features/operations/Work.module.css`; no file was copied whole, and no logo, product name, commerce copy,
+keys or config were taken.
