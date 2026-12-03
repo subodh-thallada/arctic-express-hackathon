@@ -87,7 +87,8 @@ const short = (x: string, n = 22) => {
   const t = x.split(/[.,;:(]/)[0].trim() || x.trim();
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
-const READY = { w: 176, h: 224 + 8 + 36 };
+const TILE = { w: 180, h: 228 };
+const READY = { w: TILE.w, h: TILE.h + 8 + 36 };
 
 // Text widths, so a stack is exactly as wide as its widest row (the mock's fit-content).
 let ctx: CanvasRenderingContext2D | null = null;
@@ -173,7 +174,7 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
   // One video at a time: generating, or finished and waiting for a yes, in the same portrait place.
   const lead = sc.drafts[0];
   if (lead) out.push({ id: `vid:${lead.id}`, stack: "generation", kind: "ready", ...READY, title: lead.title, icon: null });
-  else out.push({ id: "waiting", stack: "generation", kind: "tile", w: 176, h: 224, title: "Waiting for a trend over 80", icon: null });
+  else out.push({ id: "waiting", stack: "generation", kind: "tile", ...TILE, title: "Waiting for a trend over 80", icon: null });
 
   const postedOn = new Set(sc.posted.flatMap((p) => (p.published ?? []).map((x) => x.channel)));
   const pinnedCh = new Set(d.mode?.pinned ?? []);
@@ -489,7 +490,7 @@ export function Canvas() {
     else if (tileIn) wire(`${m.id}>tile`, R(m.b), tileIn);
   }
   if (badge && tileIn) wires.push({ id: "badge>tile", d: `M${badge.x + 64},${tileIn[1]} H${tileIn[0]}`, a: [badge.x + 64, tileIn[1]], b: tileIn, on: true, draw: scene.trend!.id });
-  if (tile) for (const c of dist) wire(`${tile.id}>${c.id}`, [tile.b.x + tile.b.w, tile.b.y + 112], L(c.b), c.row.dot === "live");
+  if (tile) for (const c of dist) wire(`${tile.id}>${c.id}`, [tile.b.x + tile.b.w, tile.b.y + TILE.h / 2], L(c.b), c.row.dot === "live");
   const pastWire: Wire | null = null;
 
   const stackAt = (st: StackId) => STACKS.indexOf(st);
@@ -516,7 +517,7 @@ export function Canvas() {
     }
     if (id === "badge" && scene.trend) {
       const t = scene.trend;
-      return <><span className={s.mono}>Trend · {t.score} / 100</span><b>{t.title}</b><div className={s.bar}><i style={{ width: `${t.score}%` }} /><s style={{ left: `${THRESHOLD.propose}%` }} /></div>{t.why && <span className={s.quiet}>{t.why}</span>}{t.sources.slice(0, 3).map((x) => <a key={x.url} href={x.url} target="_blank" rel="noreferrer">{x.site || hostOf(x.url)}</a>)}</>;
+      return <><span className={s.mono}>Trend · {t.score} / 100</span><b>{t.title}</b><div className={s.meter}><i style={{ width: `${t.score}%` }} /><s style={{ left: `${THRESHOLD.propose}%` }} /></div>{t.why && <span className={s.quiet}>{t.why}</span>}{t.sources.slice(0, 3).map((x) => <a key={x.url} href={x.url} target="_blank" rel="noreferrer">{x.site || hostOf(x.url)}</a>)}</>;
     }
     if (id.startsWith("vid:")) {
       const p = scene.drafts.find((x) => `vid:${x.id}` === id);
@@ -612,13 +613,13 @@ export function Canvas() {
                 {r.kind === "row" && r.id !== "site" && (
                   <div
                     className={[s.r, r.look === "live" ? `${glass.glass} ${glass.live}` : r.look === "ghost" ? s.ghostRow : card.card, r.look === "chip" && s.chip, selected === r.id && s.hov].filter(Boolean).join(" ")}
-                    style={{ width: b.w, height: r.h, borderRadius: r.look === "chip" ? 999 : undefined }}
+                    style={{ width: b.w, height: r.h, borderRadius: r.look === "chip" ? (r.h > 36 ? 18 : 999) : undefined }}
                     data-live={r.look === "live" || undefined}
                   >
                     {r.tag && <span className={s.tag}>{r.tag}</span>}
                     {r.icon}
                     <span className={s.tx} title={r.hint}>
-                      {r.title}
+                      <span className={s.ti} data-one={r.h <= (r.look === "chip" ? 36 : r.sub || r.look === "live" ? 56 : 44) ? "" : undefined}>{r.title}</span>
                       {r.sub && <small>{r.sub}</small>}
                       {r.look === "live" && <i className={s.shim} />}
                     </span>
