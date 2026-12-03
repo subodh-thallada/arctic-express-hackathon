@@ -25,9 +25,9 @@ const base = {
 
 describe("pickScene", () => {
   const s = pickScene(base, now);
-  it("shows three sources: what the user added, then what an agent just read", () => {
-    expect(s.sources.map((x) => x.id)).toEqual(["mine", "d", "a"]);
-    expect(s.moreSources).toBe(2);
+  it("shows five sources: what the user added, then what an agent just read", () => {
+    expect(s.sources.map((x) => x.id)).toEqual(["mine", "d", "a", "b", "c"]);
+    expect(s.moreSources).toBe(0);
   });
   it("leads with the trend whose video waits for a yes", () => {
     expect(s.trend?.id).toBe("hot");
@@ -61,6 +61,10 @@ describe("pickScene", () => {
   it("puts a ready video before a newer one still generating", () => {
     const gen = { ...p("p3", "hot", "draft", "2026-12-03T11:55:00Z"), drafts: { tiktok: { text: "", video: { url: null, label: "", state: "rendering" as const } } } };
     expect(pickScene({ ...base, proposals: [gen, p("p2", "older", "draft", "2026-12-03T11:51:00Z")] }, now).pack?.id).toBe("p2");
+  });
+  it("lists the pages read under each source, newest first, at most two", () => {
+    const many = pickScene({ ...base, activity: ["x", "y", "z", "y"].map((n, i) => ({ id: `e${i}`, agent: "Watcher", action: "", kind: "read", note: "", sourceUrl: `https://d.com/${n}`, at: `2026-12-03T11:5${i}:00Z` }) as ActivityEvent) }, now);
+    expect(many.pages.d).toEqual(["https://d.com/y", "https://d.com/z"]);
   });
   it("counts the distinct pages the agents read", () => expect(s.pagesRead).toBe(1));
   it("with nothing waiting, falls back to the best trend and no video", () => {

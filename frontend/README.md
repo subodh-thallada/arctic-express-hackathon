@@ -132,21 +132,32 @@ rest keeps working. The minimum for a demo is `company`, `trends`, `proposals/:i
 
 ## How the canvas reads the data
 
-The canvas adds no new record types: it is drawn from the calls above, re-read after every live message.
+The canvas adds no new record types: it is drawn from the calls above, re-read after every live message. It
+is five labelled stacks, left to right, each a loose column of rows (`components/canvas/stacks.ts` lays them out):
 
-| Card | Comes from | Lights up when |
+| Stack | Rows come from | A row lights up when |
 |---|---|---|
-| Company | `GET /api/company` (edits and rules go back through `POST /api/company`, rules in `never[]`) | |
-| Source (three shown, the rest behind "N more") | `GET /api/watches` where `on`; a `site` is a Keenable Monitor, a `topic` or `competitor` a Keenable Search, a `community` a Keenable Fetch | an `activity` event from `Watcher` whose `sourceUrl` has the source's host, in the last 6 seconds |
-| Trend | `GET /api/trends`: the trend of the newest draft proposal, else the highest score | an event from `Verifier` |
-| Declined | the most recently updated trend with status `refused` | |
-| Video | that trend's proposal while its status is `draft`; `drafts[*].video` (`url`, `state`) is the picture | an event from `Writer` or `Video` |
-| Past videos | proposals with status `accepted`, `published` or `taken_down` | an event from `Publisher` |
-| Learned | `GET /api/learnings`, newest three | |
-| File | `GET /api/drops` (a file dragged onto the canvas is `POST /api/drops` with kind `document`; for `.md` and `.txt` its first line goes in `detail`) | |
+| Company | `GET /api/company` (the site) and `GET /api/drops` (files; a file dragged onto the canvas is `POST /api/drops` with kind `document`, for `.md` and `.txt` its first line in `detail`) | |
+| Intelligence | `GET /api/knowledge`: voice, audience, rules and learnings, each `origin` `kairos` or `user`, `pinned` or not | |
+| Monitor | `GET /api/watches` where `on`, social networks left out (Keenable cannot read them, they are only places to post); a `site` is a Keenable Monitor, a `topic` or `competitor` a Keenable Search, a `community` a Keenable Fetch | an `activity` event from `Watcher` whose `sourceUrl` has the row's host, in the last 6 seconds |
+| Generation | proposals with status `draft`, a ready video before one still generating; `drafts[*].video` (`url`, `state`) is the tile | |
+| Distribution | `GET /api/mode` `channels`, and the Past pile: proposals `accepted`, `published` or `taken_down` | |
 
-Wires follow the columns: company to each source, each source to the trend, trend to the declined one and to
-the video, video to past videos, and files and learnings back to the company. A wire is lit while either end is.
+The score badge sits on the wire from Monitor to Generation and shows the score of the trend behind the lead
+video (else the best trend). Wires run row to row between neighbouring stacks; the ones that carry the trend
+are drawn in the accent.
+
+Rows can be dragged within and between stacks; where they were put is kept in `localStorage` per company.
+Hover a row for its x (remove) and pin; Backspace removes the selected row. Removing something Kairos added
+shows "Learned: Kairos will not bring it back". The calls behind this:
+
+| Call | Body | Does |
+|---|---|---|
+| `POST /api/watches/:id/pin` | `{"pinned": true}` | Kairos may never switch the source off |
+| `GET /api/knowledge` | | `[{id, kind: "voice"\|"audience"\|"rule"\|"learned"\|"note", text, origin: "kairos"\|"user", pinned?}]` |
+| `POST /api/knowledge` | `{"text": "..."}` | adds a user item (a text starting with never/no/don't is a rule) |
+| `POST /api/knowledge/:id/remove` | | removes it; for an item Kairos added, Kairos learns not to bring it back |
+| `POST /api/knowledge/:id/pin` | `{"pinned": true}` | Kairos may never change or drop it |
 
 When a new draft proposal appears, the canvas fires a browser event `kairos:proposal-ready` with the proposal
 as `detail`. Nothing listens to it yet; it is the hook for a notification later.
@@ -159,5 +170,10 @@ production build (into `.next-gate`, so a running dev server is untouched) and t
 ## Credits
 
 - The look follows the team's own design mocks (round 6) and the reference images in `notes/inspo/kairos-refs/`.
+- The UI kit in `kit/` and the tokens in `styles/` are copied from the team's own Big Berlin Hack project
+  (body-explained, `web/src/kit/` and `web/src/styles/`); only imports were adapted.
+- The drag spring, the dot field and its wake (`components/canvas/motion/`: `webMotion.ts`, `useWebMotion.ts`,
+  `DotField.client.tsx` and their tests) are copied from the many-minions project (`src/features/graph/`),
+  with the owner's permission; `web.ts` stands in for its types, and a moved row keeps its offset.
 - Icons: [Lucide](https://lucide.dev) (`lucide-react`, ISC licence).
 - Fonts: Figtree and IBM Plex Mono, self-hosted through Fontsource (both SIL Open Font License).

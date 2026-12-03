@@ -112,6 +112,7 @@ export type Mode = {
   // How often to post: Kairos picks the best moment inside it, and makes an evergreen piece if nothing moves.
   rhythm?: { count: number; per: "day" | "week" };
   follow?: Channel[]; // platform trend pages to follow (Instagram, TikTok, YouTube, LinkedIn, X)
+  pinned?: Channel[]; // channels Kairos may never stop posting to
 };
 
 // A trend from before the user joined: what Kairos would have done (Start, "What you missed").
@@ -125,7 +126,12 @@ export type Watch = {
   target: string; // a URL or a search phrase
   on: boolean;
   addedByUser?: boolean;
+  pinned?: boolean; // Kairos may never stop watching it
 };
+
+// What Kairos knows about the company (the Intelligence stack): read from the site, learned from
+// decisions, or added by the user. A pinned item is never changed or dropped by Kairos.
+export type Knowledge = { id: string; kind: "voice" | "audience" | "rule" | "learned" | "note"; text: string; origin: "kairos" | "user"; pinned?: boolean };
 
 // What Kairos took from a decision (accept, reject with a reason, or an edit).
 export type Learning = { id: string; text: string; from: "accept" | "reject" | "edit" | "drop" | "seed"; at: string; dropId?: string };
@@ -192,6 +198,11 @@ export const api = {
   getWatches: () => (isSample ? sample.getWatches() : call<Watch[]>("/api/watches")),
   setWatch: (id: string, on: boolean) => (isSample ? sample.setWatch(id, on) : call<Watch[]>(`/api/watches/${id}`, { on })),
   addWatch: (target: string) => (isSample ? sample.addWatch(target) : call<Watch[]>("/api/watches", { target })),
+  pinWatch: (id: string, pinned: boolean) => (isSample ? sample.pinWatch(id, pinned) : call<Watch[]>(`/api/watches/${id}/pin`, { pinned })),
+  getKnowledge: () => (isSample ? sample.getKnowledge() : call<Knowledge[]>("/api/knowledge")),
+  addKnowledge: (text: string) => (isSample ? sample.addKnowledge(text) : call<Knowledge[]>("/api/knowledge", { text })),
+  removeKnowledge: (id: string) => (isSample ? sample.removeKnowledge(id) : call<Knowledge[]>(`/api/knowledge/${id}/remove`, {})),
+  pinKnowledge: (id: string, pinned: boolean) => (isSample ? sample.pinKnowledge(id, pinned) : call<Knowledge[]>(`/api/knowledge/${id}/pin`, { pinned })),
   getDrops: () => (isSample ? sample.getDrops() : call<Drop[]>("/api/drops")),
   addDrop: (d: { kind: DropKind; name: string; detail?: string }) => (isSample ? sample.addDrop(d) : call<Drop[]>("/api/drops", d)),
   removeDrop: (id: string) => (isSample ? sample.removeDrop(id) : call<Drop[]>(`/api/drops/${id}/remove`, {})),

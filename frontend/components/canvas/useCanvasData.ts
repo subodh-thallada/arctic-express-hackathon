@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type ActivityEvent, type Company, type Drop, type Learning, type Mode, type Proposal, type Trend, type Wallet, type Watch } from "@/lib/api";
+import { api, type ActivityEvent, type Company, type Drop, type Knowledge, type Learning, type Mode, type Proposal, type Trend, type Wallet, type Watch } from "@/lib/api";
 
 export type CanvasData = {
   company: Company;
@@ -12,6 +12,7 @@ export type CanvasData = {
   activity: ActivityEvent[];
   wallet: Wallet | null;
   mode: Mode | null;
+  knowledge: Knowledge[];
 };
 
 // One read of everything the canvas draws; the live stream only says "something changed", and a
@@ -19,7 +20,7 @@ export type CanvasData = {
 async function readAll(): Promise<CanvasData | null> {
   const company = await api.getCompany();
   if (!company) return null; // the demo starts from an empty website box
-  const [watches, trends, learnings, drops, activity, wallet, mode] = await Promise.all([
+  const [watches, trends, learnings, drops, activity, wallet, mode, knowledge] = await Promise.all([
     api.getWatches(),
     api.getTrends(),
     api.getLearnings(),
@@ -27,10 +28,11 @@ async function readAll(): Promise<CanvasData | null> {
     api.getActivity().catch(() => [] as ActivityEvent[]),
     api.getWallet().catch(() => null),
     api.getMode().catch(() => null),
+    api.getKnowledge().catch(() => [] as Knowledge[]),
   ]);
   const ids = trends.map((t) => t.proposalId).filter((x): x is string => !!x);
   const proposals = (await Promise.all(ids.map((id) => api.getProposal(id).catch(() => null)))).filter((p): p is Proposal => !!p);
-  return { company, watches, trends, proposals, learnings, drops, activity, wallet, mode };
+  return { company, watches, trends, proposals, learnings, drops, activity, wallet, mode, knowledge };
 }
 
 // Fired once per new pack that waits for a yes. Nothing listens yet; a notch can, later.

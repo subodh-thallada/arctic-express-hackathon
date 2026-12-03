@@ -1,6 +1,5 @@
-// What the canvas shows at once. The design keeps it to a few cards (company, three sources,
-// the check, one trend, one declined, the video, past videos, learned), so this picks the ones that
-// matter right now from the full data.
+// What the canvas shows at once: a few dots per group, so this picks the ones that matter right
+// now from the full data.
 import type { ActivityEvent, Drop, Learning, Proposal, Trend, Watch } from "@/lib/api";
 
 export type SceneInput = { watches: Watch[]; trends: Trend[]; proposals: Proposal[]; learnings: Learning[]; drops: Drop[]; activity: ActivityEvent[] };
@@ -17,6 +16,10 @@ export type Scene = {
   file: Drop | null;
   lastPosted: Proposal | null;
   pagesRead: number;
+  drafts: Proposal[];
+  posted: Proposal[];
+  files: Drop[];
+  pages: Record<string, string[]>;
 };
 
 // Keenable reads the open web; these networks cannot be read, only posted to.
@@ -25,6 +28,8 @@ const postOnly = (w: Watch) => w.kind === "site" && POST_ONLY.some((h) => hostOf
 
 const POSTED: Proposal["status"][] = ["accepted", "published", "taken_down"];
 const SHOWN = 3;
+const SOURCES = 5; // the discs Kairos is watching, on screen at once
+const PAGES = 2; // pages read shown under each source
 const WEEK = 7 * 24 * 3600 * 1000;
 
 export function hostOf(u: string): string {
@@ -47,7 +52,7 @@ export function pickScene(d: SceneInput, now: number): Scene {
   const readAt = (w: Watch) => lastRead.get(hostOf(w.target)) ?? "";
   const added = on.filter((w) => w.addedByUser).reverse();
   const rest = on.filter((w) => !w.addedByUser).map((w, i) => ({ w, i })).sort((a, b) => readAt(b.w).localeCompare(readAt(a.w)) || a.i - b.i).map((x) => x.w);
-  const sources = [...added, ...rest].slice(0, SHOWN);
+  const sources = [...added, ...rest].slice(0, SOURCES);
 
   // A video that is ready for a yes comes before a newer one still generating.
   const generating = (p: Proposal) => Object.values(p.drafts).some((x) => x?.video?.state === "rendering");
@@ -77,5 +82,12 @@ export function pickScene(d: SceneInput, now: number): Scene {
     file: files[files.length - 1] ?? null,
     lastPosted: [...posted].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null,
     pagesRead: new Set(d.activity.filter((e) => e.sourceUrl).map((e) => e.sourceUrl)).size,
+    drafts: drafts.slice(0, SHOWN),
+    posted: [...posted].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, SHOWN),
+    files: files.slice(-SHOWN),
+    pages: Object.fromEntries(sources.map((w) => {
+      const read = d.activity.filter((e) => e.agent === "Watcher" && e.sourceUrl && hostOf(e.sourceUrl) === hostOf(w.target)).map((e) => e.sourceUrl!).reverse();
+      return [w.id, [...new Set(read)].slice(0, PAGES)];
+    })),
   };
 }

@@ -1,0 +1,62 @@
+import { Fragment, type HTMLAttributes, type ReactNode } from "react";
+import { LIGHT, lightProps } from "./light";
+import glassStyles from "./Glass.module.css";
+import menu from "./GlassMenu.module.css";
+import styles from "./GlassList.module.css";
+
+export type GlassListRow = {
+  id: string;
+  icon?: ReactNode;
+  label: string;
+  /** Shown on the right. */
+  value?: string;
+  /** A second, quieter line under the label. */
+  note?: string;
+  /** Draws a hairline above the row. */
+  apart?: boolean;
+};
+
+export type GlassListProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
+  title: string;
+  /** Faint mono text on the right of the header: a count. */
+  counter?: string;
+  /** What the card is about, as its own line under the header: a name. It is a title, not a row. */
+  lead?: string;
+  rows?: GlassListRow[];
+  /** The row under the pointer, or null when it has left the rows. */
+  onRowHover?: (id: string | null) => void;
+  /** Anything that is not a row, under the rows: a picture, a strip of them. */
+  children?: ReactNode;
+};
+
+// The home menu's card with nothing to press: the same glass, header and rows (it wears GlassMenu's own
+// sheet, so the two cannot drift apart), for panels that only tell. One card style across the stage.
+// Nothing here is a button, so nothing moves or fills like one. Under the pointer the glass catches the
+// stage's shared light (light.ts); a row at most darkens its text.
+export function GlassList({ title, counter, lead, rows = [], onRowHover, children, className, ...rest }: GlassListProps) {
+  return (
+    <div className={[glassStyles.glass, menu.menu, styles.list, LIGHT, className].filter(Boolean).join(" ")} role="group" aria-label={title} {...lightProps} {...rest}>
+      <div className={menu.head}>
+        <span>{title}</span>
+        {counter && <span className={menu.counter}>{counter}</span>}
+      </div>
+      {lead && <p className={styles.lead}>{lead}</p>}
+      <div className={styles.rows} onPointerLeave={() => onRowHover?.(null)}>
+        {rows.map((row) => (
+          <Fragment key={row.id}>
+            {row.apart && <hr className={menu.rule} />}
+            <div className={[menu.row, styles.row, row.note ? styles.tall : !row.icon && styles.plain].filter(Boolean).join(" ")} onPointerEnter={(e) => { if (e.pointerType === "mouse") onRowHover?.(row.id); }}>
+              {row.icon && <span className={menu.icon} aria-hidden="true">{row.icon}</span>}
+              <span className={[menu.label, styles.label].join(" ")} title={row.note ? undefined : row.label}>
+                {row.label}
+                {row.note && <span className={styles.note}>{row.note}</span>}
+              </span>
+              {row.value && <span className={[menu.value, styles.value].join(" ")} title={row.value}>{row.value}</span>}
+            </div>
+          </Fragment>
+        ))}
+      </div>
+      {children}
+    </div>
+  );
+}

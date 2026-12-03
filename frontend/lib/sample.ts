@@ -2,7 +2,7 @@
 // Keenable, and the invented Fieldnote); state lives in this browser only (localStorage). The live
 // screen replays a script built from real, verified source pages.
 import type {
-  ActivityEvent, AgentName, Channel, Company, Draft, Drop, DropKind, Learning, LiveMessage, Missed, Mode, Proposal, Source, Trend, Wallet, Watch, Workspace,
+  Knowledge, ActivityEvent, AgentName, Channel, Company, Draft, Drop, DropKind, Learning, LiveMessage, Missed, Mode, Proposal, Source, Trend, Wallet, Watch, Workspace,
 } from "./api";
 import { SAMPLE_TRENDS } from "./sample-trends";
 import { CREEM_WS, KEENABLE_WS } from "./sample-sponsors";
@@ -49,6 +49,7 @@ type WsState = {
   log?: ActivityEvent[]; // the last agent events, oldest first, for the graph and its replay
   replayDone: boolean;
   replayStep?: number;
+  kn?: { added: Knowledge[]; removed: string[]; pinned: string[] };
 };
 type State = { active: string | null; ws: Record<string, WsState> };
 
@@ -66,7 +67,7 @@ function freshWs(w: SampleWorkspace): WsState {
       credits: 3,
       items: [{ id: "l-start", kind: "topup", title: "Starter credits (SAMPLE)", credits: 3, at: new Date().toISOString() }],
     },
-    mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "x"], paused: false, focus: "", videoTiming: "first", rhythm: { count: 1, per: "day" }, follow: ["linkedin", "x"] },
+    mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "x", "instagram", "youtube"], paused: false, focus: "", videoTiming: "first", rhythm: { count: 1, per: "day" }, follow: ["linkedin", "x"] },
     watches: [...w.watches.map((x) => ({ ...x, on: true })), ...sites.values()],
     learnings: [],
     replayDone: false,
@@ -334,6 +335,56 @@ export function addWatch(target: string) {
   return wait(s.watches, 300);
 }
 
+export function pinWatch(id: string, pinned: boolean) {
+  const s = load();
+  s.watches = s.watches.map((w) => (w.id === id ? { ...w, pinned } : w));
+  persist();
+  return wait(s.watches, 80);
+}
+
+// ---- What Kairos knows ---------------------------------------------------------------------
+
+const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40);
+function knowledge(s: WsState): Knowledge[] {
+  const kn = s.kn ?? { added: [], removed: [], pinned: [] };
+  const c = s.company;
+  const read: Knowledge[] = c
+    ? [
+        { id: "k-voice", kind: "voice", text: c.tone, origin: "kairos" },
+        { id: "k-audience", kind: "audience", text: c.audience, origin: "kairos" },
+        ...(c.never ?? []).map((r): Knowledge => ({ id: `k-rule-${slug(r)}`, kind: "rule", text: r, origin: "kairos" })),
+      ]
+    : [];
+  const learned = s.learnings.map((l): Knowledge => ({ id: `k-${l.id}`, kind: "learned", text: l.text, origin: "kairos" }));
+  return [...kn.added, ...read, ...learned].filter((k) => !kn.removed.includes(k.id)).map((k) => ({ ...k, pinned: kn.pinned.includes(k.id) }));
+}
+const kn = (s: WsState) => (s.kn ??= { added: [], removed: [], pinned: [] });
+export function getKnowledge() {
+  return wait(knowledge(load()), 0);
+}
+export function addKnowledge(text: string) {
+  const s = load();
+  const t = text.trim();
+  if (!t) return Promise.reject(new Error("Type what Kairos should know."));
+  kn(s).added.unshift({ id: `k-u-${Date.now()}`, kind: /^(never|no|don't|do not)\b/i.test(t) ? "rule" : "note", text: t, origin: "user" });
+  persist();
+  return wait(knowledge(s), 120);
+}
+export function removeKnowledge(id: string) {
+  const s = load();
+  kn(s).removed.push(id);
+  kn(s).added = kn(s).added.filter((k) => k.id !== id);
+  persist();
+  return wait(knowledge(s), 120);
+}
+export function pinKnowledge(id: string, pinned: boolean) {
+  const s = load();
+  const list = kn(s).pinned.filter((x) => x !== id);
+  kn(s).pinned = pinned ? [...list, id] : list;
+  persist();
+  return wait(knowledge(s), 80);
+}
+
 // ---- Wallet and mode -----------------------------------------------------------------
 
 export function getWallet() {
@@ -381,7 +432,7 @@ export function replayAgain() {
   const id = activeId();
   const old = wsState(id);
   const fresh = freshWs(wsById(id));
-  r.ws[id] = { ...fresh, company: old.company, watches: old.watches, drops: old.drops, wallet: old.wallet };
+  r.ws[id] = { ...fresh, company: old.company, watches: old.watches, drops: old.drops, wallet: old.wallet, kn: old.kn };
   persist();
   return Promise.resolve({ ok: true });
 }
@@ -502,7 +553,7 @@ function buildScript(w: SampleWorkspace): Step[] {
   return steps.sort((a, b) => a.at - b.at);
 }
 
-const VIDEO_MS = 6000;
+const VIDEO_MS = 14000; // long enough that the next clip starts before this one is done, as when several render at once
 
 function videoDone(emit: (m: LiveMessage) => void, s: WsState, st: SampleTrend) {
   const p = s.proposals[`p-${st.id}`];
