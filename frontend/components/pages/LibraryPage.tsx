@@ -9,13 +9,20 @@ import { ChannelMark, Player } from "@/components/canvas/Canvas";
 import type { CanvasData } from "@/components/canvas/useCanvasData";
 import { shortDate, type LibraryClip } from "@/lib/library";
 import { libraryClips } from "./library";
+import { PageHeader } from "./PageHeader";
+
+const TABS = ["All", "This run"] as const;
 
 export function LibraryPage({ data }: { data: CanvasData | null }) {
-  const clips = libraryClips(data?.proposals ?? [], data?.activity ?? []);
+  const [tab, setTab] = useState<(typeof TABS)[number]>("All");
+  const all = libraryClips(data?.proposals ?? [], data?.activity ?? []);
+  // "This run" is what Kairos posted since the website went in: the clips that carry a channel.
+  const clips = tab === "All" ? all : all.filter((c) => c.channels?.length);
   return (
-    <section aria-label="Library" style={{ display: "flex", flexDirection: "column", gap: 24, maxWidth: 1120, margin: "0 auto", padding: "48px 24px" }}>
-      <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>Library <span style={{ fontWeight: 400, opacity: 0.5 }}>{clips.length} videos</span></h1>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 24 }}>
+    <section aria-label="Library" style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 1120, padding: "16px 28px 48px" }}>
+      <PageHeader title="Library" count={`${all.length} videos`} tabs={TABS} tab={tab} onTab={setTab} />
+      {!clips.length && <p style={{ margin: "8px 4px", opacity: 0.55 }}>Nothing posted in this run yet. A video joins here once it is approved.</p>}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 24, padding: "0 4px" }}>
         {clips.map((c) => <Clip key={c.id} c={c} />)}
       </div>
     </section>

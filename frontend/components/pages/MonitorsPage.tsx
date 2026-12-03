@@ -1,44 +1,48 @@
 "use client";
-// MONITORS, a page of the side panel (168): the Monitors the canvas shows, each with its target, how often it
-// is checked and what the last check found, the Intelligence row it was started from, and the trend bars.
-// Same data as the canvas; no new backend.
-import glass from "@/kit/Glass.module.css";
-import eyebrow from "@/kit/Eyebrow.module.css";
+// MONITORS, a page of the side panel (168): the Monitors the canvas shows as calm rows, each with how often it
+// is checked and what the last check found, and where it came from; a second tab holds the trend bars. The
+// shape borrows the slim header and status rows of the earlier shell (169). Same data as the canvas.
+import { useState } from "react";
 import s from "@/components/canvas/canvas.module.css";
 import { monitorLine, SourceMark, TrendRows } from "@/components/canvas/Canvas";
 import type { CanvasData } from "@/components/canvas/useCanvasData";
 import { EVERY, plainTarget, sourceRow } from "./monitors";
+import { PageHeader } from "./PageHeader";
+
+const TABS = ["Monitors", "Trending"] as const;
+const mono = { fontFamily: "var(--font-mono, ui-monospace, monospace)", fontSize: 12 } as const;
 
 export function MonitorsPage({ data }: { data: CanvasData | null }) {
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Monitors");
   const on = (data?.watches ?? []).filter((w) => w.on);
   return (
-    <section aria-label="Monitors" style={{ display: "flex", flexDirection: "column", gap: 24, maxWidth: 880, margin: "0 auto", padding: "48px 24px" }}>
-      <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>Monitors</h1>
-      {!on.length && <p style={{ margin: 0, opacity: 0.6 }}>No Monitors yet. Kairos sets them up after it reads your website.</p>}
-      {!!on.length && (
-        <div className={glass.glass} style={{ display: "flex", flexDirection: "column", padding: "4px 0" }}>
-          {on.map((w, i) => {
-            const { line, fired } = monitorLine(w, data?.activity ?? []);
-            const from = sourceRow(w, data?.knowledge ?? []);
-            return (
-              <div key={w.id} style={{ display: "grid", gridTemplateColumns: "24px minmax(0, 1fr) auto", alignItems: "center", columnGap: 14, padding: "14px 20px", borderTop: i ? "1px solid var(--hairline)" : undefined }}>
-                <SourceMark w={w} size={20} />
-                <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
-                  <b style={{ fontWeight: 500 }}>{w.label}</b>
-                  <span style={{ fontFamily: "var(--font-mono, ui-monospace, monospace)", fontSize: 12, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{plainTarget(w)}</span>
-                  {from && <small style={{ opacity: 0.6 }}>from Intelligence · {from}</small>}
-                </div>
-                <span style={{ fontSize: 12, textAlign: "right", fontWeight: fired ? 600 : 400, opacity: fired ? 1 : 0.6 }}>{EVERY} · {line}</span>
-              </div>
-            );
-          })}
+    <section aria-label="Monitors" style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 960, padding: "16px 28px 48px" }}>
+      <PageHeader title="Monitors" count={on.length ? String(on.length) : undefined} tabs={TABS} tab={tab} onTab={setTab} />
+      {tab === "Monitors" && !on.length && <p style={{ margin: "8px 4px", opacity: 0.55 }}>No Monitors yet. Kairos sets them up after it reads your website.</p>}
+      {tab === "Monitors" && on.map((w) => {
+        const { line, fired } = monitorLine(w, data?.activity ?? []);
+        const from = sourceRow(w, data?.knowledge ?? []);
+        return (
+          <div key={w.id} style={{ display: "grid", gridTemplateColumns: "20px minmax(0, 1fr)", columnGap: 12, rowGap: 4, padding: "12px 4px", borderBottom: "1px solid var(--hairline)" }}>
+            <SourceMark w={w} size={18} />
+            <div style={{ display: "flex", alignItems: "baseline", gap: 10, minWidth: 0 }}>
+              <b style={{ fontWeight: 500, whiteSpace: "nowrap" }}>{w.label}</b>
+              <span style={{ fontSize: 12, whiteSpace: "nowrap", fontWeight: fired ? 600 : 400, opacity: fired ? 0.9 : 0.5 }}>{EVERY} · {line}</span>
+            </div>
+            <span />
+            <span style={{ display: "flex", gap: 10, minWidth: 0, opacity: 0.5, fontSize: 12 }}>
+              <span style={{ ...mono, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{plainTarget(w)}</span>
+              {from && <span style={{ whiteSpace: "nowrap" }}>from {from}</span>}
+            </span>
+          </div>
+        );
+      })}
+      {tab === "Trending" && (
+        <div className={s.patterns} style={{ position: "relative", display: "flex", flexDirection: "column", background: "none", boxShadow: "none" }} data-empty={on.some((w) => w.heat !== undefined) ? undefined : ""}>
+          <div className={s.patHead}><b>Trending in your market</b><span className={s.patSub}>Kairos makes a video when one gets hot enough</span></div>
+          <TrendRows watches={data?.watches ?? []} />
         </div>
       )}
-      <div className={`${glass.glass} ${s.patterns}`} style={{ position: "relative", display: "flex", flexDirection: "column" }} data-empty={on.some((w) => w.heat !== undefined) ? undefined : ""}>
-        <div className={s.patHead}><b>Trending in your market</b><span className={s.patSub}>Kairos makes a video when one gets hot enough</span></div>
-        <TrendRows watches={data?.watches ?? []} />
-      </div>
-      <span className={eyebrow.eyebrow} style={{ opacity: 0.5 }}>Checked by Keenable Monitors</span>
     </section>
   );
 }
