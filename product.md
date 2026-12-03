@@ -80,6 +80,16 @@ The product must be easy, minimal, and understood in seconds. Four screens, noth
 
 **Look:** minimal, a lot of space, one accent colour. Design sources: [notes/inspo/DESIGN.md](notes/inspo/DESIGN.md) and the team's earlier hackathon design files in notes/inspo/.
 
+## What makes it safe and simple to hand over
+
+- **What you missed.** The moment you paste your website, before you pay, Kairos shows the last 30 days in your market: what moved, which competitor reacted, and that you did not. You see the problem on your own company first. (Depends on finding dated past events; stronger if Keenable enables past page versions.)
+- **Guardrails you set once.** A short "never" list for the company: topics to stay away from, words not to use, competitors not to name, claims that need your approval. Every agent obeys it, in both modes.
+- **Tell the agents what to focus on.** One line on the dashboard in plain words, such as "this week, focus on pricing news" or "ignore funding rounds". The agents change what they watch, and you see the lanes react.
+- **One trend, one pack.** A trend produces a matched set in one go: the LinkedIn post, the X post and the short video, the same message in each channel's style. One yes accepts the pack.
+- **The overnight brief.** When you open Kairos, one card says what happened while you were away: what moved, what was made, what was declined and why, what is waiting for your yes.
+- **Pause everything.** One switch on the dashboard stops all agents at once.
+- **Take it back.** Every post Autopilot made is listed with "take down".
+
 ## The confidence score
 
 Our own code, built from what Keenable returns and what we store: independent sources (up to 40), how recent (up to 30), movement between our own readings (up to 20), fit to the company (up to 10). Under 50: declined, with the reason shown. 50 to 79: proposed. 80 and over: "act now", and postable in Autopilot. The two thresholds are starting values, not calibrated.
