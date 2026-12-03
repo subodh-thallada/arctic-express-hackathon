@@ -133,7 +133,13 @@ export async function collectCompetitorPosts(brand: Brand): Promise<Signal[]> {
   const jobs = brand.competitors.slice(0, 5).flatMap((c) => brand.channels.map((ch) => ({ c, ch })));
   const results = await mapLimit(jobs, 4, ({ c, ch }) =>
     keenable
-      .search(`"${c.name}"`, { site: CHANNEL_SITE[ch], maxResults: 5, publishedAfter: "14d", snippetMaxLength: 800 })
+      .search(`"${c.name}"`, {
+        site: CHANNEL_SITE[ch],
+        maxResults: 5,
+        publishedAfter: "14d",
+        snippetMaxLength: 800,
+        objective: `Posts published by ${c.name}${c.website ? ` (${c.website})` : ""} or about its product, a competitor of ${brand.name}`,
+      })
       .then((rs) => rs.map((r) => fromSearch(r, `${c.name} on ${ch}`, "competitor_post", c.name))),
   );
   return saveSignals(brand.id, results.flatMap((r) => r ?? []));
@@ -233,17 +239,18 @@ async function scoreFit(brand: Brand, trends: Trend[]): Promise<Map<string, FitO
 }
 
 interface ViralOut {
-  items: { id: string; score: number; mechanism: string }[];
+  items: { id: string; relevant: boolean; score: number; mechanism: string }[];
 }
 
 async function judgeCompetitorPosts(brand: Brand, posts: Signal[]): Promise<Map<string, ViralOut["items"][number]>> {
   if (!posts.length) return new Map();
+  const lines = posts.map(
+    (p) => `${p.id} | ${p.platform} | ${p.competitor} | published ${p.publishedAt ?? "?"} | ${p.title} | ${truncate(p.snippet, 400)}`,
+  );
   const res = await callStructured<ViralOut>({
     tier: "fast",
     system: VIRAL_SYSTEM,
-    user: posts
-      .map((p) => `${p.id} | ${p.platform} | ${p.competitor} | published ${p.publishedAt ?? "?"} | ${p.title} | ${truncate(p.snippet, 400)}`)
-      .join("\n"),
+    user: `Competitors of ${brand.name} (${brand.oneLiner}): ${brand.competitors.map((c) => c.name).join(", ")}.\n\n${lines.join("\n")}`,
     toolName: "submit_virality",
     schema: VIRAL_SCHEMA,
     maxTokens: 3000,
@@ -260,7 +267,22 @@ export interface ScanReport {
   errors: string[];
 }
 
-export async function scanBrand(brandId: string, opts: { competitors?: boolean } = {}): Promise<ScanReport> {
+/** One scan per brand at a time, whoever asks (scheduler, API, webhook): two at once would propose the same trend twice. */
+const inFlight = new Map<string, Promise<ScanReport>>();
+
+export function scanBrand(brandId: string, opts: { competitors?: boolean } = {}): Promise<ScanReport> {
+  const running = inFlight.get(brandId);
+  if (running) return running;
+  const job = runScan(brandId, opts).finally(() => inFlight.delete(brandId));
+  inFlight.set(brandId, job);
+  return job;
+}
+
+export function isScanning(brandId: string): boolean {
+  return inFlight.has(brandId);
+}
+
+async function runScan(brandId: string, opts: { competitors?: boolean }): Promise<ScanReport> {
   const brand = await store().brands.get(brandId);
   if (!brand) throw new Error("brand not found");
   const report: ScanReport = { brandId, newSignals: 0, newCompetitorPosts: 0, confirmedTrends: 0, proposals: [], errors: [] };
@@ -284,7 +306,7 @@ export async function scanBrand(brandId: string, opts: { competitors?: boolean }
   // Confirmed trends that fit the brand and have no proposal yet.
   const open = (await store().trends.find({ brandId, status: "confirmed" })).filter((t) => !t.proposalId);
   report.confirmedTrends = open.length;
-  const unscored = open.filter((t) => t.fitScore === undefined);
+  const unscored = open.filter((t) => t.fitScore == null);
   const fits = (await step("fit", () => scoreFit(brand, unscored))) ?? new Map();
   for (const t of unscored) {
     const f = fits.get(t.id);
@@ -306,11 +328,16 @@ export async function scanBrand(brandId: string, opts: { competitors?: boolean }
 
   // Competitor posts that are taking off.
   const posts = (await store().signals.find({ brandId, kind: "competitor_post" }, { sort: "observedAt", desc: true, limit: 60 })).filter((p) => !p.used);
-  const unjudged = posts.filter((p) => p.mechanism === undefined).slice(0, 25);
+  const unjudged = posts.filter((p) => p.mechanism == null).slice(0, 40);
   const judged = (await step("virality", () => judgeCompetitorPosts(brand, unjudged))) ?? new Map();
   for (const p of unjudged) {
     const j = judged.get(p.id);
     if (!j) continue;
+    if (!j.relevant) {
+      // The search matched the name, but the post is neither by nor about the competitor: never remix it.
+      await store().signals.update(p.id, { viralScore: 0, mechanism: "", used: true });
+      continue;
+    }
     // Heuristic from visible counts, or the analyst's read discounted because it cannot see the counters.
     const score = Math.max(p.viralScore ?? 0, j.score * 0.9);
     await store().signals.update(p.id, { viralScore: score, mechanism: j.mechanism });

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { checkPackage } from "../src/agency/create";
+import { checkPackage, normalizePackage } from "../src/agency/create";
 import { captionFor } from "../src/agency/distribute";
 import { normalizeWebsite } from "../src/agency/onboard";
 import { verifyWebhook as verifyCreem } from "../src/integrations/creem";
@@ -89,6 +89,20 @@ describe("content package validation", () => {
   it("asks for missing channels", () => expect(checkPackage(ok, ["x", "tiktok"])).toMatch(/tiktok/));
   it("enforces X length", () => expect(checkPackage({ ...ok, x: { post: "a".repeat(281), thread: [] } }, ["x"])).toMatch(/280/));
   it("needs a hook", () => expect(checkPackage({ ...ok, hook: " " }, [])).toMatch(/hook/));
+  it("accepts a missing video block when the image prompt can stand in", () => {
+    expect(checkPackage({ ...ok, video: undefined }, ["x"])).toBeNull();
+  });
+});
+
+describe("normalizePackage", () => {
+  it("fills video settings from the image prompt and clamps duration", () => {
+    const n = normalizePackage({ hook: "h", imagePrompt: "a lake at dawn", video: { prompt: "", durationSeconds: 40 } });
+    expect(n.video).toEqual({ prompt: "a lake at dawn", aspectRatio: "9:16", durationSeconds: 15 });
+  });
+  it("keeps a valid video block", () => {
+    const v = { prompt: "p", aspectRatio: "16:9", durationSeconds: 6 };
+    expect(normalizePackage({ hook: "h", imagePrompt: "i", video: v }).video).toEqual(v);
+  });
 });
 
 describe("captions per network", () => {

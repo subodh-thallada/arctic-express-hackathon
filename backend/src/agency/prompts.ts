@@ -90,7 +90,8 @@ export const FIT_SCHEMA = {
 export const VIRAL_SYSTEM = `You are a social media analyst. For each competitor post, judge how likely it is to go viral on its
 network in the next days from what the text shows: hook strength, format (carousel, list, contrarian take, founder story,
 demo video, meme), topic heat, and any engagement counts. Score 0 to 1. Also say what makes it work in one line, so a
-different brand can borrow the mechanism without copying the words.`;
+different brand can borrow the mechanism without copying the words. Set relevant to false when the post is neither
+published by the named competitor nor about its product or market: search matches on a name are often wrong.`;
 
 export const VIRAL_SCHEMA = {
   type: "object",
@@ -99,8 +100,8 @@ export const VIRAL_SCHEMA = {
       type: "array",
       items: {
         type: "object",
-        properties: { id: { type: "string" }, score: { type: "number" }, mechanism: { type: "string" } },
-        required: ["id", "score", "mechanism"],
+        properties: { id: { type: "string" }, relevant: { type: "boolean" }, score: { type: "number" }, mechanism: { type: "string" } },
+        required: ["id", "relevant", "score", "mechanism"],
       },
     },
   },

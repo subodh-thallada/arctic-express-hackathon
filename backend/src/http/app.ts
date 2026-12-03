@@ -5,7 +5,7 @@ import { balance, checkout, ensureCatalog, getCatalog, type Sku } from "../agenc
 import { createProposal } from "../agency/create";
 import { completeOnboarding, createBrand, ensureWatches, removeWatches, type OnboardInput } from "../agency/onboard";
 import { acceptProposal, rejectProposal } from "../agency/proposals";
-import { scanBrand } from "../agency/scan";
+import { isScanning, scanBrand } from "../agency/scan";
 import { schedulerState } from "../agency/scheduler";
 import { startRender } from "../agency/media";
 import { publishProposal } from "../agency/distribute";
@@ -159,8 +159,9 @@ export function createApp() {
   api.post("/brands/:id/scan", async (req, res) => {
     const b = await mustBrand(req.params.id);
     if (b.status !== "active") throw new HttpError(409, `brand is ${b.status}`);
-    const started = background(`scan:${b.id}`, () => scanBrand(b.id, { competitors: req.body?.competitors !== false }));
-    res.status(202).json({ started, message: started ? "scan started; follow /api/events" : "a scan is already running" });
+    if (isScanning(b.id)) return void res.status(202).json({ started: false, message: "a scan is already running; follow /api/events" });
+    background(`scan:${b.id}`, () => scanBrand(b.id, { competitors: req.body?.competitors !== false }));
+    res.status(202).json({ started: true, message: "scan started; follow /api/events" });
   });
 
   api.post("/brands/:id/onboard", async (req, res) => {

@@ -132,17 +132,19 @@ export function memoryStore(): Store {
   return { kind: "memory", ...repos, close: async () => {} };
 }
 
-export async function mongoStore(uri: string, dbName: string): Promise<Store> {
-  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10_000 });
+export async function mongoStore(uri: string, dbName: string, prefix = ""): Promise<Store> {
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10_000, ignoreUndefined: true });
   await client.connect();
   const db: Db = client.db(dbName);
-  const repos = Object.fromEntries(NAMES.map((n) => [n, new MongoRepo(db.collection(n))])) as unknown as Omit<Store, "kind" | "close">;
+  const col = (n: string) => db.collection(prefix + n);
+  const repos = Object.fromEntries(NAMES.map((n) => [n, new MongoRepo(col(n))])) as unknown as Omit<Store, "kind" | "close">;
+  // Indexes only speed things up; a database user without createIndex rights still gets a working store.
   await Promise.all([
-    db.collection("signals").createIndex({ brandId: 1, url: 1 }),
-    db.collection("signals").createIndex({ brandId: 1, observedAt: -1 }),
-    db.collection("proposals").createIndex({ brandId: 1, createdAt: -1 }),
-    db.collection("events").createIndex({ at: -1 }),
-  ]);
+    col("signals").createIndex({ brandId: 1, url: 1 }),
+    col("signals").createIndex({ brandId: 1, observedAt: -1 }),
+    col("proposals").createIndex({ brandId: 1, createdAt: -1 }),
+    col("events").createIndex({ at: -1 }),
+  ]).catch((err) => console.warn("[store] indexes not created:", (err as Error).message));
   return { kind: "mongo", ...repos, close: () => client.close() };
 }
 
@@ -150,7 +152,7 @@ let _store: Store | null = null;
 
 export async function openStore(): Promise<Store> {
   if (_store) return _store;
-  _store = config.mongo.uri ? await mongoStore(config.mongo.uri, config.mongo.db) : memoryStore();
+  _store = config.mongo.uri ? await mongoStore(config.mongo.uri, config.mongo.db, config.mongo.prefix) : memoryStore();
   return _store;
 }
 

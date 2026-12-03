@@ -195,6 +195,10 @@ export const config = {
     get db() {
       return str("MONGODB_DB", "adagency");
     },
+    /** Collection name prefix, for a database user scoped to a shared database. */
+    get prefix() {
+      return str("MONGODB_PREFIX");
+    },
   },
 
   agency: {

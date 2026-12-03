@@ -29,12 +29,25 @@ function evidenceOf(signals: Signal[]): Evidence[] {
   return signals.slice(0, 8).map((s) => ({ title: s.title, url: s.url, host: s.host, publishedAt: s.publishedAt, note: truncate(s.snippet, 200) }));
 }
 
+/**
+ * Fill the video settings when the model left them out (Verda's writer did on 2026-12-03): the cover image prompt is a
+ * fair stand-in for the clip, and the duration is clamped to what Seedance accepts.
+ */
+export function normalizePackage(data: unknown): ContentPackage {
+  const c = data as ContentPackage;
+  const v: Partial<ContentPackage["video"]> = c.video ?? {};
+  const prompt = v.prompt?.trim() || c.imagePrompt?.trim() || "";
+  const aspectRatio = v.aspectRatio && ["9:16", "16:9", "1:1"].includes(v.aspectRatio) ? v.aspectRatio : "9:16";
+  const durationSeconds = Math.max(4, Math.min(15, Math.round(Number(v.durationSeconds) || 5)));
+  return { ...c, imagePrompt: c.imagePrompt?.trim() || prompt, video: { prompt, aspectRatio, durationSeconds } };
+}
+
 /** Validation the model is asked to fix rather than us silently trimming. */
 export function checkPackage(data: unknown, channels: string[]): string | null {
-  const c = data as Partial<ContentPackage>;
+  const c = normalizePackage(data);
   if (!c.hook?.trim()) return "hook is empty";
-  if (!c.video?.prompt?.trim()) return "video.prompt is empty";
-  for (const ch of channels) if (!(c as Record<string, unknown>)[ch]) return `missing the ${ch} section`;
+  if (!c.video.prompt) return "video.prompt and imagePrompt are both empty";
+  for (const ch of channels) if (!(c as unknown as Record<string, unknown>)[ch]) return `missing the ${ch} section`;
   if (c.x && c.x.post.length > 280) return `x.post is ${c.x.post.length} characters; the limit is 280`;
   const long = c.x?.thread?.find((t) => t.length > 280);
   if (long) return `an x.thread post is ${long.length} characters; each must be under 280`;
@@ -95,7 +108,7 @@ export async function createProposal(brand: Brand, moment: Moment): Promise<Prop
     maxTokens: 6000,
     validate: (d) => checkPackage(d, brand.channels),
   });
-  const content = res.data;
+  const content = normalizePackage(res.data);
   const media: MediaJob[] = [
     { provider: "higgsfield", kind: "image", status: "not_started", prompt: content.imagePrompt || content.video.prompt, updatedAt: now() },
     { provider: "higgsfield", kind: "video", status: "not_started", prompt: content.video.prompt, updatedAt: now() },
