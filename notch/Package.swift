@@ -28,6 +28,8 @@ let package = Package(
             name: "NotchApp",
             dependencies: [.product(name: "NookApp", package: "opennook")],
             path: "Sources/NotchApp",
+            // The brand marks the panel shows, byte for byte as their owners serve them (SOURCES.md).
+            resources: [.copy("Resources/Brands")],
             swiftSettings: strictConcurrency
         ),
         .executableTarget(

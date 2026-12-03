@@ -31,20 +31,29 @@ enum NotchAppearance {
     }
 }
 
-/// What the chrome paints behind the notch: Dark Liquid Glass shaded flat with the notch's black,
-/// collapsed and open, so the panel reads as one black surface around the camera. One glass view
-/// throughout, changing only its shading, so expanding never rebuilds the material mid-spring.
+/// What the chrome paints behind the notch: Dark Liquid Glass shaded with the notch's black. One
+/// glass view throughout, changing only its shading, so expanding never rebuilds the material
+/// mid-spring. Collapsed it is flat black, the notch itself; open, the black holds past the
+/// sentence and thins a little at the very bottom, so the indigo glow (`EdgeGlow`) lies over a
+/// glassy edge as in the reference.
 enum NotchBackdrop {
     static let locations: [CGFloat] = [0, 0.5, 0.93, 1]
+    static let openOpacities: [Double] = [1, 1, 0.82, 0.7]
 
-    static func glass(base: Color) -> NookBackdrop {
+    static func glass(base: Color, open: Bool = false) -> NookBackdrop {
         .liquidGlass(
             .init(
                 tint: nil,
                 // Zero: the pre-Tahoe approximation draws a sheen over the shading, which would sit
                 // a white highlight on what should be flat notch black.
                 highlightStrength: 0,
-                shading: .init(gradient: Gradient(stops: locations.map { .init(color: base, location: $0) }))
+                shading: .init(
+                    gradient: Gradient(
+                        stops: zip(locations, openOpacities).map { location, opacity in
+                            .init(color: open ? base.opacity(opacity) : base, location: location)
+                        }
+                    )
+                )
             )
         )
     }
@@ -62,7 +71,7 @@ enum NotchBackdrop {
                         state: context.state
                     )
                 }
-                return glass(base: .black)
+                return glass(base: .black, open: context.isExpanded)
             },
             companionBackdrop: { _ in nil }
         )

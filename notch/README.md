@@ -16,53 +16,63 @@ terminal. Tests: `swift test`.
 
 ## What it shows
 
-Five steps, each an SF Symbol: company, intelligence, monitor, generation, distribution.
+The look is the many-minions expanded notch in the team's reference and the design sheet
+(`notch-states.html`, slimmed by a quarter): a black panel that merges with the hardware notch and
+melts into a violet-to-indigo glow along its foot. It opens with the first state and stays open.
 
-- **Collapsed:** the five step icons left of the camera, the active one lit and breathing. Right of
-  the camera, the glyph of a source being read (for a moment), then a progress ring with its count
-  while generating, a play sign for a ready video, a check once posted.
-- **Expanded** (hover, click, a file dragged over it, or a video turning ready): the five steps
-  larger with one short line each ("reading notion.com", "trend 84", "generating 2 of 3", "posted to
-  LinkedIn" with the channel's glyph), the video's thumbnail when one is ready with small Approve,
-  Reject and Open icon buttons, and the **Drop context** zone.
+- **Full panel** (508 wide, about 132 tall): the company's logo on a white tile (the source being
+  read while researching, the news's subject from the decision on), one headline in news words
+  ("Polar shipped usage billing. It is getting traction."), a sub-line with the mark of who does
+  the work (Keenable, Higgsfield) and what Kairos does about it, the marks of what is read or
+  watched top right with a small caption (the live counter, "2 of 3 set", "needs 80"), and one
+  row with the six timeline discs (research, monitors, watching, decision, video, posted: done
+  tinted, current ringed in violet with a pulsing halo, the rest dim) and the pills.
+- **Pills inside the panel**, on the timeline's row (the reference floats them under the panel;
+  the standing instruction is every button inside the notch, `KairosPanel.pillsInside`): Drop
+  context and Open while working, the verdict in a decision, Reject and the filled violet Approve
+  on a ready video, Open once posted.
+- **Watching** slims the panel to one line: logo, "All quiet", a tiny violet pulse.
+- Brand marks are bundled in `Sources/NotchApp/Resources/Brands`, byte for byte as their owners
+  serve them; sources in its `SOURCES.md`.
 
 ## Endpoints
 
-The app polls once a second, first on port 3100, then on 3000.
-
-`GET http://localhost:<port>/api/notch/state`. Only `state` is required; every other field is
-optional and fills the live view when sent:
+The app polls `GET http://localhost:<port>/api/notch/state` once a second, first on port 3100,
+then on 3000. Only `phase` (or the older `state`: watching, generating, ready, posted) is
+required; every other field is optional, and without it the notch says what the phase alone tells
+it:
 
 ```json
 {
-  "state": "watching | generating | ready | posted",
-  "title": "Sauna etiquette for first-timers",
-  "videoId": "v42",
-  "channel": "LinkedIn",
-  "step": "company | intelligence | monitor | generation | distribution",
-  "lines": { "company": "reading notion.com", "intelligence": "trend 84", "generation": "generating 2 of 3" },
-  "source": "notion.com",
+  "phase": "research | monitors | watching | decision | generating | ready | posted",
+  "sentence": "headline, as the server words it",
+  "detail": "sub-line, as the server words it",
+  "company": "creem.io",
+  "competitors": ["Polar", "Paddle", "Stripe"],
+  "source": "polar.sh/changelog",
+  "subject": "Polar",
+  "agent": "Keenable",
+  "monitors": 5, "topics": 3, "pages": 12, "findings": 3,
+  "jobs": [{ "name": "polar.sh", "state": "done | active | queued" }],
+  "reason": { "event": "Polar shipped usage billing", "score": 86, "needs": 80,
+              "kind": "event | trend", "passes": true, "signals": 4, "angle": "..." },
+  "title": "Usage billing, in 30 seconds", "videoId": "v42", "duration": 18,
+  "thumbnailUrl": "http://localhost:3100/thumbs/v42.jpg",
   "progress": { "done": 2, "total": 3 },
-  "thumbnailUrl": "http://localhost:3100/thumbs/v42.jpg"
+  "channels": ["LinkedIn", "X", "YouTube"], "postedTo": ["LinkedIn", "X"]
 }
 ```
 
-Without `step`, the active step follows `state` (watching → monitor, generating and ready →
-generation, posted → distribution). Without a step's line, the notch says what `state` alone tells
-it, or nothing.
+`POST /api/notch/approve` and `POST /api/notch/reject`, each with `{"videoId":"..."}`, on the port
+that answered. An approval the server does not take reads as approved on this Mac; a rejected
+video is hidden here at once either way.
 
-`POST http://localhost:<port>/api/notch/approve` with `{"videoId":"..."}` when Approve is pressed.
+`POST /api/notch/context`: one request per dropped file, `multipart/form-data` with the file in a
+field named `file`. Any 2xx counts as taken.
 
-`POST http://localhost:<port>/api/notch/context`: one request per dropped file,
-`multipart/form-data` with the file in a field named `file` (its file name and content type set).
-Any 2xx counts as taken; the drop zone then shows a check and the file's name.
-
-**Open** opens `http://localhost:<port>/canvas` in the default browser. **Reject** has no endpoint
-yet: it only hides that video on this Mac until another one is ready.
-
-If neither port answers with that shape, the notch plays a built-in demo loop, marked DEMO in the
-open panel: it walks the five steps, holds at a ready video until Approve or Reject, posts, and goes
-round again. A drop in demo mode is shown as taken without being sent anywhere.
+**Open** opens `http://localhost:<port>/canvas`. If neither port answers with that shape, the notch
+plays a built-in demo loop of about 33 seconds (creem.io, an event below the bar, then Polar's
+launch or a trend, a video, posted), with nothing on the panel saying so.
 
 ## Credits
 

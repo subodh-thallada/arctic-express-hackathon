@@ -31,12 +31,13 @@ public enum NotchApp {
         configuration.branding = NookHostBranding(hostName: productName)
         configuration.preferenceDefaults = NookPreferenceDefaults(appearance: NotchAppearance.defaults)
         configuration.chromeBehavior = NotchBackdrop.behavior
-        configuration.rimGlow = NookRimGlowStyle(lineWidth: 1, glowRadius: 6, intensity: 0.55, pulses: false)
+        // The open panel lights its rim in the indigo it melts into, a soft glow spilling under it.
+        configuration.rimGlow = NookRimGlowStyle(lineWidth: 1, glowRadius: 16, intensity: 0.6, pulses: false)
         configuration.style = PanelShape.style
         configuration.metrics.edgePadding = 0
         configuration.topBar.width = .intrinsic
         configuration.topBar.showsTopBar = false
-        configuration.expandedWidth = PanelShape.expandedWidth(column: PanelShape.columnWidth)
+        configuration.expandedWidth = KairosPanel.width
         // The chrome's own springs, and compact to expanded as one move (many-minions' setting).
         configuration.transitions = NookTransitionConfiguration(
             openingAnimation: NotchMotion.chromeOpening,
@@ -51,9 +52,10 @@ public enum NotchApp {
         configuration.onFileDrop = { urls in feed.dropContext(urls) }
         configuration.onReady = { coordinator in
             NotchAppearance.pin(coordinator.appState)
-            // A ready video opens the panel for Approve; once it is no longer ready, it folds away.
-            feed.onReadyChanged = { [weak coordinator] ready in
-                if ready { coordinator?.showNook() } else { coordinator?.hideNook() }
+            // The panel opens with the first state and stays open, so what Kairos does can be
+            // watched; watching slims it to one line.
+            feed.onOpenChanged = { [weak coordinator] open in
+                if open { coordinator?.showNook() } else { coordinator?.hideNook() }
             }
             feed.start()
         }

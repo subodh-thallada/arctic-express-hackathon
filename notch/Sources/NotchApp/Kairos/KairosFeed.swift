@@ -18,8 +18,6 @@ final class KairosFeed: ObservableObject {
     @Published private(set) var state: KairosState = .watching
     @Published private(set) var source: Source = .demo
     @Published private(set) var approving = false
-    /// The source just read, shown for a moment in the collapsed notch, then gone.
-    @Published private(set) var flashingSource: String?
     @Published private(set) var drop: DropStatus = .idle
 
     enum DropStatus: Equatable {
@@ -29,16 +27,17 @@ final class KairosFeed: ObservableObject {
         case failed(String)
     }
 
-    static let sourceFlashSeconds: TimeInterval = 2.5
-    private var flashTask: Task<Void, Never>?
     private var dropTask: Task<Void, Never>?
 
-    /// Called when a video turns ready (open the panel) and when it stops being ready (fold it).
-    var onReadyChanged: ((Bool) -> Void)?
+    /// Called once, with the first state: the panel opens and stays open so what Kairos does can
+    /// be watched; watching slims it to one line rather than folding it away.
+    var onOpenChanged: ((Bool) -> Void)?
 
     private var demo = DemoLoop(now: Date().timeIntervalSinceReferenceDate)
     private var served: KairosState?
     private var dismissed: String?
+    /// A video approved here that the server did not take: it reads as approved on this Mac.
+    private var approvedLocally: String?
     private var lastPort = ports[0]
     private var timer: Timer?
     private let session: URLSession
@@ -64,6 +63,8 @@ final class KairosFeed: ObservableObject {
         URL(string: "http://localhost:\(lastPort)/canvas")!
     }
 
+    /// `POST /api/notch/approve`. A server that does not take it leaves the approval on this Mac,
+    /// so the press is never lost to a dead endpoint.
     func approve() {
         guard state.phase == .ready, let videoId = state.videoId, !approving else { return }
         switch source {
@@ -73,28 +74,42 @@ final class KairosFeed: ObservableObject {
             case .live(let port):
                 approving = true
                 Task {
-                    var request = URLRequest(url: URL(string: "http://localhost:\(port)/api/notch/approve")!)
-                    request.httpMethod = "POST"
-                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                    request.httpBody = try? JSONSerialization.data(withJSONObject: ["videoId": videoId])
-                    _ = try? await session.data(for: request)
-                    // The server moves the state on; the next poll shows it.
+                    let taken = await Self.post("approve", videoId: videoId, port: port, session: session)
+                    if !taken { approvedLocally = videoId }
                     approving = false
+                    // The server moves the state on; the next poll shows it.
+                    show(served ?? state)
                     poll()
                 }
         }
     }
 
+    /// `POST /api/notch/reject`. The video is hidden here at once either way, until another one
+    /// is ready.
     func reject() {
-        guard state.phase == .ready else { return }
+        guard state.phase == .ready, let videoId = state.videoId else { return }
         switch source {
             case .demo:
                 demo.reject(now: Date().timeIntervalSinceReferenceDate)
                 show(demo.state)
-            case .live:
-                dismissed = state.videoId
+            case .live(let port):
+                dismissed = videoId
                 show(served ?? state)
+                let session = session
+                Task { _ = await Self.post("reject", videoId: videoId, port: port, session: session) }
         }
+    }
+
+    private static func post(_ action: String, videoId: String, port: Int, session: URLSession) async -> Bool {
+        guard let url = URL(string: "http://localhost:\(port)/api/notch/\(action)") else { return false }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["videoId": videoId])
+        guard let (_, response) = try? await session.data(for: request),
+            let status = (response as? HTTPURLResponse)?.statusCode
+        else { return false }
+        return (200..<300).contains(status)
     }
 
     /// Sends each dropped file to `POST /api/notch/context` as multipart (`file` field). With no
@@ -180,22 +195,14 @@ final class KairosFeed: ObservableObject {
         return nil
     }
 
-    private func show(_ next: KairosState) {
-        let shown = next.shown(dismissed: dismissed)
-        guard shown != state else { return }
-        let wasReady = state.phase == .ready
-        if let read = shown.source, read != state.source { flash(read) }
-        state = shown
-        let isReady = shown.phase == .ready
-        if wasReady != isReady { onReadyChanged?(isReady) }
-    }
+    private var opened: Bool?
 
-    private func flash(_ source: String) {
-        flashingSource = source
-        flashTask?.cancel()
-        flashTask = Task {
-            try? await Task.sleep(for: .seconds(Self.sourceFlashSeconds))
-            if !Task.isCancelled { flashingSource = nil }
+    private func show(_ next: KairosState) {
+        let shown = next.shown(dismissed: dismissed, approved: approvedLocally)
+        if shown != state { state = shown }
+        if opened == nil {
+            opened = true
+            onOpenChanged?(true)
         }
     }
 }
