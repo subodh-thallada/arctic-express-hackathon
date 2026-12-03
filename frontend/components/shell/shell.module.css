@@ -46,19 +46,20 @@
 /* The one window: everything a place shows is inside it, the canvas with its dock and zoom too. Not named
    "frame": styles/palette.css gives any class of that name white ink. */
 .win { position: absolute; inset: 12px 12px 12px var(--side, 0px); display: flex; flex-direction: column; border: 1px solid var(--shell-line); border-radius: 20px; overflow: hidden; background: var(--field-grain), var(--field-bg); }
-.winHead { flex: none; display: flex; align-items: center; justify-content: space-between; height: 46px; padding: 0 26px; color: var(--brand-ink); font-size: 16px; font-weight: 600; }
-.winHead span { font-size: 13px; font-weight: 500; color: var(--shell-mute); }
 .stage { position: relative; flex: 1; min-height: 0; }
 
 /* A place beside the canvas: it covers the canvas, which keeps running underneath. */
 .page { position: absolute; inset: 0; z-index: 40; overflow: auto; background: var(--shell-fill); color: var(--brand-ink); user-select: text; }
-.pageHead h1 { margin: 0; font-size: 30px; line-height: 36px; font-weight: 700; letter-spacing: -0.01em; }
-.pageHead p { margin: 6px 0 0; font-size: 15px; color: var(--shell-mute); }
+/* A page's title, once: top left, with its context on the same line at the right. */
+.pageHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 16px; min-height: 48px; }
+.pageHead h1 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
+.pageHead > span { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--shell-mute); }
+.pageHead p { flex-basis: 100%; margin: 2px 0 0; font-size: 14.5px; color: var(--shell-mute); }
 
 /* Subscription: white cards on the window's grey, flat, a hairline each. Class names avoid the ones
    styles/palette.css recolours (card, chip, value, selected, ...). */
-.sub { max-width: 1120px; padding: 10px 44px 44px; }
-.cur { display: flex; align-items: center; gap: 36px; margin-top: 26px; padding: 22px 26px; border: 1px solid var(--shell-line); border-radius: 20px; background: var(--paper); }
+.sub { max-width: 1120px; padding: 16px 32px 48px; }
+.cur { display: flex; align-items: center; gap: 36px; margin-top: 20px; padding: 22px 26px; border: 1px solid var(--shell-line); border-radius: 20px; background: var(--paper); }
 .cur small, .acts h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--shell-faint); }
 .curMain { flex: 1; min-width: 0; }
 .curMain b { display: block; margin-top: 5px; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }

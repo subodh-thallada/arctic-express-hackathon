@@ -46,12 +46,13 @@ export function SubscriptionPage({ seed }: { seed: Wallet | null }) {
     <section className={s.sub} aria-label="Subscription">
       <header className={s.pageHead}>
         <h1>Subscription</h1>
+        <span><img src="/brand/creem.svg" width={14} height={14} alt="" />{SUBSCRIPTION.billing}{test && <em className={s.testTag}>test mode</em>}</span>
         <p>One plan per brand. Kairos watches your market around the clock and makes a video when it is worth it.</p>
       </header>
 
       <div className={s.cur}>
         <div className={s.curMain}>
-          <small>Current plan{test && <em className={s.testTag}>test mode</em>}</small>
+          <small>Current plan</small>
           <b>{wallet ? wallet.plan : "…"}</b>
           <span>{active ? "Autopilot included: Kairos posts without asking" : "You pay only for what you accept. A no costs nothing."}</span>
         </div>

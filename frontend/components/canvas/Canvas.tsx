@@ -13,8 +13,7 @@ import { brief } from "@/lib/brief";
 import { hostOf, pickScene, sourceKind } from "./scene";
 import { dropAt, lay, STACKS, TOP, type Entry, type Laid, type Move, type StackId } from "./stacks";
 import { SiteField } from "./SiteField";
-import { Sidebar, SIDE, VIEWS, type ViewId } from "@/components/shell/Sidebar";
-import { SUBSCRIPTION } from "@/lib/plans";
+import { Sidebar, SIDE, type ViewId } from "@/components/shell/Sidebar";
 import shell from "@/components/shell/shell.module.css";
 import { Pages } from "@/components/shell/Pages";
 import { useNotch } from "./useNotch";
@@ -73,7 +72,7 @@ const LABEL: Record<StackId, { icon: keyof typeof P; word: string; brand?: { src
 const WIDE: Record<StackId, number> = { company: 220, intelligence: 340, monitor: 260, generation: 180, distribution: 220 };
 const GAPS: Partial<Record<StackId, number>> = { company: 56, intelligence: 48, monitor: 104, generation: 56 };
 // The feed lists what each call returned, the moment it returns (the working row above shows the call itself).
-const FIT_PAD = 0.2; // the stacks span ~80 % of the window (team, 2026-12-03)
+const FIT_PAD = 32; // px a side: the stacks fill the window they sit in (team, 2026-12-03)
 const FRAME_MIN = 600; // five insights, two calls at work and the Keenable panel under them: the usual run never moves the camera
 const FEED_ROWS = 8;
 const FEED_STEP = 34; // a feed line (32) and the gap under it
@@ -748,8 +747,6 @@ export function Canvas() {
     <div className={s.root} style={side}>
       <Sidebar view={place} onView={setPlace} open={sideOpen} onToggle={() => setSideOpen((o) => !o)} workspace={data.company.name ? { name: data.company.name, domain: hostOf(data.company.url) } : undefined} seed={data.wallet} />
       <div className={shell.win}>
-      {/* Monitors and Library bring their own slim header (components/pages/PageHeader). */}
-      {(place === "canvas" || place === "subscription") && <header className={shell.winHead}><b>{VIEWS.find((v) => v.id === place)?.label}</b>{place === "subscription" && <span>{SUBSCRIPTION.billing}</span>}</header>}
       <div className={shell.stage}>
       <div
         ref={box}
