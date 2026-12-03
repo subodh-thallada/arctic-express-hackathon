@@ -12,8 +12,6 @@
     "start:prod": "tsx src/index.ts",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
-    "creem:setup": "tsx --env-file=.env src/scripts/creem-setup.ts",
-    "smoke": "tsx --env-file=.env src/scripts/smoke.ts",
     "deploy:boat": "tsx --env-file=.env src/scripts/deploy-boat.ts"
   },
   "dependencies": {
