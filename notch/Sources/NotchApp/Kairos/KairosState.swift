@@ -590,17 +590,15 @@ enum BrandMark {
         (["notion"], "notion.svg"),
         (["linkedin"], "linkedin.svg"),
         (["instagram"], "instagram.svg"),
-        (["youtube", "youtu.be"], "youtube.svg"),
         (["reddit"], "reddit.svg"),
         (["ycombinator", "hacker news", "hackernews"], "hackernews.svg"),
-        (["x.com", "twitter"], "x.svg"),
     ]
 
     /// The mark's file for `text`, or nil when none is bundled.
     static func file(for text: String) -> String? {
-        // A URL's path names other things ("x.com/polar_sh"): only its host says whose mark it is.
+        // A URL's path names other things ("linkedin.com/company/polar-sh"): only its host says
+        // whose mark it is.
         let t = String(text.lowercased().trimmingCharacters(in: .whitespaces).split(separator: "/").first ?? "")
-        if t == "x" { return "x.svg" }
         return names.first { entry in entry.match.contains { t.contains($0) } }?.file
     }
 }
@@ -612,8 +610,6 @@ enum KairosGlyph {
         if n.contains("tiktok") { return "music.note" }
         if n.contains("linkedin") { return "person.2.fill" }
         if n.contains("instagram") { return "camera.fill" }
-        if n.contains("youtube") { return "play.rectangle.fill" }
-        if n == "x" || n.contains("twitter") { return "at" }
         return "paperplane.fill"
     }
 }
@@ -646,12 +642,13 @@ struct DemoLoop: Equatable, Sendable {
 
     static let monitors = 5
     static let topics = 3
-    static let channels = ["LinkedIn", "X", "YouTube"]
+    /// Two channels only (team, 2026-12-03): LinkedIn and Instagram.
+    static let channels = ["LinkedIn", "Instagram"]
     /// What the start offers to post to, and the posts a week the stepper cycles through.
-    static let offered = ["LinkedIn", "X", "Instagram", "YouTube"]
+    static let offered = ["LinkedIn", "Instagram"]
     static let cadences = [1, 2, 3, 5]
     /// The team's sample cadence, what Next picks.
-    static let sampleCadence: [(String, Int)] = [("LinkedIn", 3), ("X", 5), ("Instagram", 1), ("YouTube", 1)]
+    static let sampleCadence: [(String, Int)] = [("LinkedIn", 3), ("Instagram", 1)]
     static let duration = 18
 
     static func jobs(_ done: [String], _ active: [String]) -> [KairosJob] {
@@ -912,12 +909,12 @@ struct DemoScript: Equatable, Sendable {
                 Read(source: "polar.sh/changelog", jobs: jobs(["creem.io"], ["notion.so", "polar.sh"])),
                 Read(source: "paddle.com/pricing", jobs: jobs(["notion.so"], ["polar.sh", "paddle.com"]), namesCompetitors: true),
                 Read(source: "reddit.com/r/SaaS", detail: "Reading how they talk on Reddit", jobs: jobs(["paddle.com"], ["stripe.com", "reddit.com"]), namesCompetitors: true),
-                Read(source: "x.com/polar_sh", detail: "Reading how they talk on X", jobs: jobs(["stripe.com"], ["reddit.com", "x.com"]), namesCompetitors: true),
+                Read(source: "linkedin.com/company/polar-sh", detail: "Reading how they talk on LinkedIn", jobs: jobs(["stripe.com"], ["reddit.com", "linkedin.com"]), namesCompetitors: true),
             ],
             monitorJobs: jobs(["polar.sh", "paddle.com"], ["reddit.com"]),
             stories: [
                 Story(reason: KairosReason(event: "Polar shipped usage billing", score: 87, signals: 4, needs: 80, why: ["4 sources picked it up in an hour", "Your buyers ask about usage billing", "Creem can answer it today"]), subject: "Polar", title: "Usage billing, in 30 seconds"),
-                Story(reason: KairosReason(event: "AI pricing in credits", score: 81, kind: .trend, signals: 6, needs: 80, why: ["6 sources in two days", "Founders argue about it on X", "Creem prices this way already"]), subject: "credit pricing", title: "Credits are the new seats"),
+                Story(reason: KairosReason(event: "AI pricing in credits", score: 81, kind: .trend, signals: 6, needs: 80, why: ["6 sources in two days", "Founders argue about it on LinkedIn", "Creem prices this way already"]), subject: "credit pricing", title: "Credits are the new seats"),
             ]
         )
     }()

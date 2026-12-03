@@ -7,9 +7,7 @@ Fetched 2026-12-03 with plain GET requests. Files are byte-for-byte as downloade
 - notion.svg: Notion glyph (Simple Icons). Source: https://cdn.simpleicons.org/notion. Colour #000000. viewBox 0 0 24 24, no fixed width/height.
 - reddit.svg: Reddit glyph (Simple Icons). Source: https://cdn.simpleicons.org/reddit. Colour #FF4500. viewBox 0 0 24 24, no fixed width/height.
 - hackernews.svg: Y Combinator / Hacker News glyph (Simple Icons slug `ycombinator`). Source: https://cdn.simpleicons.org/ycombinator. Colour #F0652F. viewBox 0 0 24 24, no fixed width/height.
-- youtube.svg: YouTube glyph (Simple Icons). Source: https://cdn.simpleicons.org/youtube. Colour #FF0000. viewBox 0 0 24 24, no fixed width/height.
 - linkedin.svg: LinkedIn glyph (Simple Icons, jsDelivr copy; cdn.simpleicons.org returned 404 for this slug). Source: https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/linkedin.svg. No fill attribute in the file, so it renders black (#000000); the brand blue is not in the file and was not added. viewBox 0 0 24 24, no fixed width/height.
-- x.svg: X glyph (Simple Icons). Source: https://cdn.simpleicons.org/x. Colour #000000. viewBox 0 0 24 24, no fixed width/height.
 - instagram.svg: Instagram glyph (Simple Icons). Source: https://cdn.simpleicons.org/instagram. Colour #FF0069 (flat, not the gradient). viewBox 0 0 24 24, no fixed width/height.
 - higgsfield.png: Higgsfield site icon (`<link rel="icon">` on https://higgsfield.ai/). Source: https://higgsfield.ai/icon.png. Black squiggle mark on a lime-yellow rounded square, transparent corners. PNG 192 x 192, RGBA. No SVG logo file was linked from the homepage.
 - keenable.png: Keenable site icon (`<link rel="apple-touch-icon">` on https://keenable.ai/, page title "Keenable.ai — Independent Web Search API for AI"). Source: https://framerusercontent.com/images/OnMsGFmAf0nM3frNRGKVMIjywao.png (the Framer asset host that keenable.ai itself serves its icons from). Blue two-eyed mark with dark pupils on a white background, not transparent. PNG 180 x 180, 8-bit colormap. No SVG logo file was linked from the homepage.
@@ -17,7 +15,8 @@ Fetched 2026-12-03 with plain GET requests. Files are byte-for-byte as downloade
 
 ## Missing
 
-- None of the ten marks is missing.
+- None of the ten marks is missing. x.svg and youtube.svg were dropped from the notch on 2026-12-03:
+  it posts to LinkedIn and Instagram only.
 - higgsfield.svg and keenable.svg do not exist: only PNG icons were found on the sponsors' own sites, so they are delivered as higgsfield.png and keenable.png.
 - Caveat on Keenable: keenable.ai was identified by its domain and page title only (keenable.com does not resolve). If the hackathon sponsor is a different Keenable, drop keenable.png.
 

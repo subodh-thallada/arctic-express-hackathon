@@ -5,19 +5,19 @@ import XCTest
 final class KairosStateTests: XCTestCase {
     func testReadsTheContract() {
         let body = #"""
-            {"phase":"posted","headline":" Live on LinkedIn ","subline":"YouTube uploading",
+            {"phase":"posted","headline":" Live on LinkedIn ","subline":"Instagram uploading",
              "company":{"name":"Creem","domain":"creem.io","logoUrl":"http://localhost:3100/l/creem.png"},
              "sources":[{"name":"polar.sh","logoUrl":"http://localhost:3100/l/polar.png"},{"name":"","logoUrl":null}],
              "counter":"12 pages · 3 findings",
              "reason":{"event":"Polar shipped usage billing","score":86,"threshold":80,"angle":"For solo founders"},
              "video":{"id":"v9","thumbUrl":"http://localhost:3100/t.jpg","durationSec":18},
-             "channels":[{"name":"LinkedIn","state":"posted"},{"name":"YouTube","state":"pending"}],
+             "channels":[{"name":"LinkedIn","state":"posted"},{"name":"Instagram","state":"pending"}],
              "mode":"autopilot","seq":123}
             """#
         let state = KairosState.decode(Data(body.utf8))
         XCTAssertEqual(state?.phase, .posted)
         XCTAssertEqual(state?.headline, "Live on LinkedIn")
-        XCTAssertEqual(state?.stepLine, "YouTube uploading")
+        XCTAssertEqual(state?.stepLine, "Instagram uploading")
         XCTAssertEqual(state?.company, "creem.io")
         XCTAssertEqual(state?.logoURL(for: "creem.io"), URL(string: "http://localhost:3100/l/creem.png"))
         XCTAssertEqual(state?.logoURL(for: "Creem"), URL(string: "http://localhost:3100/l/creem.png"))
@@ -27,7 +27,7 @@ final class KairosStateTests: XCTestCase {
         XCTAssertEqual(state?.videoId, "v9")
         XCTAssertEqual(state?.thumbnailURL, URL(string: "http://localhost:3100/t.jpg"))
         XCTAssertEqual(state?.duration, 18)
-        XCTAssertEqual(state?.channels, ["LinkedIn", "YouTube"])
+        XCTAssertEqual(state?.channels, ["LinkedIn", "Instagram"])
         XCTAssertEqual(state?.postedTo, ["LinkedIn"])
         XCTAssertEqual(state?.mode, .autopilot)
         XCTAssertEqual(state?.seq, 123)
@@ -90,10 +90,10 @@ final class KairosStateTests: XCTestCase {
         XCTAssertEqual(trend.stepLine, "Generating with Higgsfield")
         XCTAssertEqual(KairosState(phase: .ready, subject: "Polar", duration: 18).headline, "Your video on Polar is ready")
         XCTAssertEqual(KairosState(phase: .ready, duration: 18).stepLine, "Made with Higgsfield · 0:18")
-        let posting = KairosState(phase: .posted, channels: ["LinkedIn", "X", "YouTube"], postedTo: ["LinkedIn", "X"])
-        XCTAssertEqual(posting.headline, "Live on LinkedIn and X")
-        XCTAssertEqual(posting.stepLine, "YouTube uploading")
-        XCTAssertEqual(posting.caption, "2 of 3")
+        let posting = KairosState(phase: .posted, channels: ["LinkedIn", "Instagram"], postedTo: ["LinkedIn"])
+        XCTAssertEqual(posting.headline, "Live on LinkedIn")
+        XCTAssertEqual(posting.stepLine, "Instagram uploading")
+        XCTAssertEqual(posting.caption, "1 of 2")
     }
 
     func testWorkerAndTileMarks() {
@@ -102,13 +102,14 @@ final class KairosStateTests: XCTestCase {
         XCTAssertEqual(KairosState(phase: .research, source: "polar.sh", company: "creem.io").tileName, "polar.sh")
         XCTAssertEqual(KairosState(phase: .watching, company: "creem.io").tileName, "creem.io")
         XCTAssertEqual(BrandMark.file(for: "polar.sh/changelog"), "polar.png")
-        XCTAssertEqual(BrandMark.file(for: "X"), "x.svg")
-        XCTAssertEqual(BrandMark.file(for: "x.com/polar_sh"), "x.svg")
+        XCTAssertEqual(BrandMark.file(for: "Instagram"), "instagram.svg")
+        XCTAssertEqual(BrandMark.file(for: "linkedin.com/company/polar-sh"), "linkedin.svg")
+        XCTAssertNil(BrandMark.file(for: "X"), "no X: LinkedIn and Instagram only")
         XCTAssertNil(BrandMark.file(for: "example.org"))
     }
 
     func testServerWordsWin() {
-        let state = KairosState(phase: .research, sentence: "Reading the docs", detail: "Day one", source: "x.com")
+        let state = KairosState(phase: .research, sentence: "Reading the docs", detail: "Day one", source: "linkedin.com")
         XCTAssertEqual(state.headline, "Reading the docs")
         XCTAssertEqual(state.stepLine, "Day one")
     }
@@ -143,7 +144,6 @@ final class KairosStateTests: XCTestCase {
 
     func testGlyphsAreSFSymbolNames() {
         XCTAssertEqual(KairosGlyph.channel("TikTok"), "music.note")
-        XCTAssertEqual(KairosGlyph.channel("X"), "at")
         XCTAssertEqual(KairosGlyph.channel("Mastodon"), "paperplane.fill")
     }
 
@@ -169,12 +169,12 @@ final class KairosStateTests: XCTestCase {
         XCTAssertEqual(loop.state.headline, "Where, and how often?")
         now = run(&loop, from: now, for: 100)
         XCTAssertEqual(loop.state.phase, .askChannels, "it waits for Done")
-        loop.pick([(name: "LinkedIn", perWeek: 3), (name: "X", perWeek: 5)], now: now)
+        loop.pick([(name: "LinkedIn", perWeek: 3), (name: "Instagram", perWeek: 1)], now: now)
         XCTAssertEqual(loop.state.phase, .research)
-        XCTAssertEqual(loop.state.source, "x.com/polar_sh", "research ran meanwhile and goes on from where it is")
+        XCTAssertEqual(loop.state.source, "linkedin.com/company/polar-sh", "research ran meanwhile and goes on from where it is")
         loop.restart(now: now)
         loop.start(now: now)
-        loop.pick([(name: "LinkedIn", perWeek: 3), (name: "X", perWeek: 5)], now: now)
+        loop.pick([(name: "LinkedIn", perWeek: 3), (name: "Instagram", perWeek: 1)], now: now)
         XCTAssertEqual(loop.state.source, "creem.io/pricing")
         now = run(&loop, from: now, for: 11.9)
         XCTAssertEqual(loop.state.phase, .research, "research runs longest, about twelve seconds")
@@ -205,7 +205,7 @@ final class KairosStateTests: XCTestCase {
         XCTAssertEqual(loop.state.phase, .ready, "a ready video waits for Approve or Reject")
         loop.approve(now: now)
         XCTAssertEqual(loop.state.phase, .posted)
-        XCTAssertEqual(loop.state.channels, ["LinkedIn", "X"], "posting goes to the picked channels")
+        XCTAssertEqual(loop.state.channels, ["LinkedIn", "Instagram"], "posting goes to the picked channels")
         now = run(&loop, from: now, for: 6.2)
         XCTAssertEqual(loop.state.phase, .watching, "posted goes back to watching")
         XCTAssertEqual(loop.round, 1)
@@ -230,7 +230,7 @@ final class KairosStateTests: XCTestCase {
     }
 
     func testReadsCadenceFromTheContract() {
-        let body = #"{"phase":"decision","reason":{"event":"E","score":87,"threshold":80},"channels":[{"name":"LinkedIn","picked":true,"perWeek":3,"usedThisWeek":1},{"name":"Instagram","picked":true,"perWeek":1,"usedThisWeek":1},{"name":"X","picked":false}]}"#
+        let body = #"{"phase":"decision","reason":{"event":"E","score":87,"threshold":80},"channels":[{"name":"LinkedIn","picked":true,"perWeek":3,"usedThisWeek":1},{"name":"Instagram","picked":true,"perWeek":1,"usedThisWeek":1},{"name":"TikTok","picked":false}]}"#
         let state = KairosState.decode(Data(body.utf8))
         XCTAssertEqual(state?.picked, ["LinkedIn", "Instagram"])
         XCTAssertEqual(state?.goesTo, ["LinkedIn"])
@@ -312,7 +312,7 @@ final class KairosStateTests: XCTestCase {
         XCTAssertFalse(loop.state.quiet)
         XCTAssertEqual(loop.state.headline, "Posted: Polar shipped usage billing")
         now = run(&loop, from: now, for: 1.6)
-        XCTAssertEqual(loop.state.stepLine, "Live on LinkedIn, X, Instagram and YouTube · 0:18 · score 87")
+        XCTAssertEqual(loop.state.stepLine, "Live on LinkedIn and Instagram · 0:18 · score 87")
         loop.takeDown(now: now)
         XCTAssertEqual(loop.state.phase, .watching)
     }
@@ -332,7 +332,7 @@ final class KairosStateTests: XCTestCase {
     }
 
     func testReadsPickedChannelsAndYolo() {
-        let body = #"{"phase":"ask_channels","mode":"autopilot","channels":[{"name":"LinkedIn","picked":true},{"name":"X","picked":false}]}"#
+        let body = #"{"phase":"ask_channels","mode":"autopilot","channels":[{"name":"LinkedIn","picked":true},{"name":"Instagram","picked":false}]}"#
         let state = KairosState.decode(Data(body.utf8))
         XCTAssertEqual(state?.phase, .askChannels)
         XCTAssertEqual(state?.picked, ["LinkedIn"])

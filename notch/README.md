@@ -27,7 +27,7 @@ canvas is the source of truth; the notch mirrors `/api/notch/state`):
 1. **idle**: "Paste your website", a field (paste, type, or drag a URL onto the notch), and two
    samples on the sub-line row, creem.io and keenable.ai, that start at a click.
 2. **ask_channels**, right after the website while research already runs: "Where, and how
-   often?", the LinkedIn, X, Instagram and YouTube logos as chips; a picked chip carries its posts a
+   often?", the LinkedIn and Instagram logos as chips (two channels only); a picked chip carries its posts a
    week (1x, 2x, 3x, 5x; a tap cycles), Done once one is picked. Nothing about channels is asked
    later.
 3. **research**, by itself and longest: the source being read on the tile, the marks of what is
@@ -47,7 +47,7 @@ Two modes, the Review | Yolo toggle on the watching line (the canvas calls Yolo 
   Approve on a ready video. Nothing moves past a visible button by itself.
 - **Yolo** asks nothing and shows no buttons before posting. The panel stays folded (company logo
   and a tiny pulse) through the decision, the video and its approval, and opens only once something
-  is posted: "Posted: Polar shipped usage billing", "Live on LinkedIn and X · 0:18 · score 87", the
+  is posted: "Posted: Polar shipped usage billing", "Live on LinkedIn and Instagram · 0:18 · score 87", the
   thumb, the channel marks with ticks, Open and Take down. It folds again after about 6 s.
 
 In a demo (the server's `demo: true`, or the built-in demo) a quiet bolt pill on the watching line
