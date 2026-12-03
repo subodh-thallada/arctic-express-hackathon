@@ -5,9 +5,9 @@ import { isSample } from "@/lib/api";
 import { hostOf } from "./scene";
 import s from "./canvas.module.css";
 
-// The one input of the product: a website. Large and alone on an empty canvas, then the first row of
-// the Company stack, where it stays editable (change it and the canvas rebuilds).
-export function SiteField({ url, big, busy, onSubmit }: { url?: string; big?: boolean; busy?: boolean; onSubmit: (url: string) => void }) {
+// The one input of the product: a website, always the first row of the Company stack. On the empty canvas
+// it waits there with its arrow; afterwards it stays editable (change it and the canvas rebuilds).
+export function SiteField({ url, big, first, busy, onSubmit }: { url?: string; big?: boolean; first?: boolean; busy?: boolean; onSubmit: (url: string) => void }) {
   const [v, setV] = useState(url ? hostOf(url) : "");
   const [broken, setBroken] = useState(false);
   useEffect(() => {
@@ -32,13 +32,13 @@ export function SiteField({ url, big, busy, onSubmit }: { url?: string; big?: bo
       <input
         aria-label="Company website"
         value={v}
-        placeholder="yourcompany.com"
+        placeholder="paste your website"
         spellCheck={false}
-        autoFocus={big}
+        autoFocus={big || first}
         onChange={(e) => setV(e.target.value)}
         onKeyDown={(e) => e.key === "Escape" && setV(url ? hostOf(url) : "")}
       />
-      {(big || changed) && (
+      {(big || first || changed) && (
         <button type="submit" className={s.go} disabled={!changed || busy} aria-label="Start" title="Kairos reads the site and builds the canvas">
           {busy ? <LoaderCircle className={`${s.i} ${s.spin}`} /> : <ArrowRight className={s.i} />}
         </button>

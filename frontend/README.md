@@ -3,9 +3,9 @@
 Kairos watches a startup's market, scores what moves, and makes a short video (with posts) that waits for one
 yes. The frontend is one screen, at `/` (and the same at `/canvas`):
 
-- With no company yet it is the dotted canvas with the word Kairos and one website field. Submitting reads the
-  site (`POST /api/company/read`) and saves the company; the field glides to the top of the Company stack and
-  the five stacks build up from it, left to right.
+- With no company yet it is already the canvas: the five stacks with faint dashed rows and dotted wires, and the
+  website field as the first Company row ("paste your website"), focused. Enter reads the site
+  (`POST /api/company/read`) and saves the company; nothing moves away, real rows fill the faint ones left to right.
 - The field stays the first Company row and stays editable: enter another site and the canvas rebuilds.
 - Then the canvas: **Company**, **Intelligence**, **Monitor**, **Generation**, **Distribution** (below). Drag a
   row and the rows around it follow on a spring; select a row for its details; Backspace removes it. Pinch or

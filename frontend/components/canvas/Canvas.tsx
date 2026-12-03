@@ -135,7 +135,7 @@ const KN_ICON: Record<Knowledge["kind"], ReactNode> = {
   finding: <I n="spark" />,
 };
 const generating = (p: Proposal) => Object.values(p.drafts).some((d) => d?.video?.state === "rendering");
-type Wire = { id: string; d: string; on?: boolean; a: [number, number]; b: [number, number]; draw?: string };
+type Wire = { id: string; d: string; on?: boolean; a: [number, number]; b: [number, number]; draw?: string; ghost?: boolean };
 const curve = (a: [number, number], b: [number, number]) => {
   const k = Math.max(24, (b[0] - a[0]) / 2);
   return `M${a[0]},${a[1]} C${a[0] + k},${a[1]} ${b[0] - k},${b[1]} ${b[0]},${b[1]}`;
@@ -150,8 +150,17 @@ function monitorLine(w: Watch, events: ActivityEvent[]): { line: string; fired: 
   return { line: "starting", fired: false };
 }
 
+// Before a website is in, the canvas already shows what it will be: five stacks of faint rows, wired.
+const EMPTY: CanvasData = {
+  company: { url: "", name: "", sells: "", audience: "", tone: "", team: "", competitors: [] },
+  watches: [], trends: [], proposals: [], learnings: [], drops: [], activity: [], wallet: null, knowledge: [],
+  mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "x", "instagram", "youtube"], paused: false, focus: "", videoTiming: "first", rhythm: { count: 1, per: "day" }, follow: [] },
+};
+const GHOSTS: Partial<Record<StackId, number>> = { intelligence: 4, monitor: 3 };
+
 function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number): Row[] {
   const out: Row[] = [];
+  const empty = !d.company.url;
   const row = (r: Omit<Row, "w" | "h" | "kind"> & { kind?: Row["kind"]; h?: number }) => {
     const kind = r.kind ?? "row";
     const { w, lines } = rowW(r as Row);
@@ -160,7 +169,13 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
   };
   row({ id: "site", stack: "company", look: "glass", title: hostOf(d.company.url) || d.company.name, icon: <I n="globe" /> });
   for (const f of sc.files) row({ id: `file:${f.id}`, stack: "company", look: "card", title: f.name, icon: <I n="file" />, origin: "user", removable: true });
-  row({ id: "+company", stack: "company", title: "drop .md", icon: <I n="plus" />, ghost: "company" });
+  if (!empty) row({ id: "+company", stack: "company", title: "drop .md", icon: <I n="plus" />, ghost: "company" });
+  // Faint rows hold each stack's place until real ones fill it, so Enter fills the canvas in and nothing moves away.
+  const ghosts = (st: "intelligence" | "monitor") => {
+    const have = out.filter((r) => r.stack === st && !r.ghost).length;
+    for (let i = have; i < (GHOSTS[st] ?? 0); i++)
+      row({ id: `ghost:${st}:${i}`, stack: st, look: "ghost", title: "", icon: null, from: st === "intelligence" ? "site" : `ghost:intelligence:${i}`, h: st === "monitor" ? 56 : 36 });
+  };
 
   for (const k of knowledgeShown(d.knowledge)) {
     const from = !k.from ? undefined : k.from === "site" ? "site" : `file:${k.from}`;
@@ -171,13 +186,15 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
   const done = new Set(keen.filter((e) => e.kind === "finding").map((e) => e.findingId));
   for (const e of keen.filter((e) => (e.kind === "research_search" || e.kind === "research_fetch") && !done.has(e.findingId)))
     row({ id: `work:${e.findingId ?? e.id}`, stack: "intelligence", look: "live", tag: e.method, title: e.note || e.result || "", icon: null, from: "site" });
-  row({ id: "+intelligence", stack: "intelligence", title: "add", icon: <I n="plus" />, ghost: "intelligence" });
+  if (!d.watches.length) ghosts("intelligence");
+  if (!empty) row({ id: "+intelligence", stack: "intelligence", title: "add", icon: <I n="plus" />, ghost: "intelligence" });
 
   for (const w of sc.sources) {
     const { line, fired } = monitorLine(w, d.activity);
     row({ id: `src:${w.id}`, stack: "monitor", look: "card", title: w.kind === "site" ? w.label || hostOf(w.target) : w.label, sub: line, icon: <SourceMark w={w} />, dot: fired ? "live" : undefined, fired, origin: w.addedByUser ? "user" : "kairos", pinned: w.pinned, removable: true, pinnable: true, from: w.from ? `k:${w.from}` : undefined });
   }
-  row({ id: "+monitor", stack: "monitor", title: "add", icon: <I n="plus" />, ghost: "monitor" });
+  if (!sc.drafts.length) ghosts("monitor");
+  if (!empty) row({ id: "+monitor", stack: "monitor", title: "add", icon: <I n="plus" />, ghost: "monitor" });
 
   // One video at a time: generating, or finished and waiting for a yes, in the same portrait place.
   const lead = sc.drafts[0];
@@ -190,6 +207,7 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
   for (const c of SHOWN_CHANNELS.filter((c) => d.mode?.channels.includes(c))) {
     row({ id: `ch:${c}`, stack: "distribution", look: ghostCh ? "ghost" : "card", title: CHANNELS.find((x) => x.id === c)?.label.replace(/ Reels?$/, "") ?? c, icon: <ChannelMark c={c} />, dot: postedOn.has(c) ? "live" : "wait", pinned: pinnedCh.has(c), removable: true, pinnable: true });
   }
+  if (empty) return out;
   row({ id: "+distribution", stack: "distribution", title: "add", icon: <I n="plus" />, ghost: "distribution" });
   out.push({ id: "past", stack: "distribution", kind: "past", w: 132, h: 20 + 8 + 84, title: "Past", icon: null });
   return out;
@@ -205,7 +223,8 @@ export function Canvas() {
     const id = setTimeout(() => setBuilding(false), 2500);
     return () => clearTimeout(id);
   }, [building]);
-  const { data, state, error, reload, replay, relisten } = useCanvasData();
+  const { data: read, state, error, reload, replay, relisten } = useCanvasData();
+  const data = read ?? (state === "empty" ? EMPTY : null);
   const box = useRef<HTMLDivElement>(null);
   const { view, setView, fit, zoomCenter, panHandlers } = useView(box);
   const [now, setNow] = useState(() => Date.now());
@@ -241,7 +260,6 @@ export function Canvas() {
       fitted.current = false;
       seen.current = null;
       setSelected(null);
-      setBuilding(true);
       relisten();
     } catch (e) {
       glideFrom.current = null;
@@ -447,25 +465,6 @@ export function Canvas() {
     return () => window.removeEventListener("keydown", onKey);
   }, [selected, remove]);
 
-  if (state === "empty")
-    return (
-      <div className={s.root}>
-        <DotField className={s.ground} camera={{ x: 0, y: 0, scale: 1 }} pitch={24} radius={1} opacity={0.95} host={box} stir={stir} />
-        <div ref={box} className={s.empty}>
-          <div className={s.emptyIn}>
-            <span className={s.word}>Kairos</span>
-            <SiteField big busy={starting} onSubmit={(u) => void start(u)} />
-            {startError && <span className={s.err} role="alert">{startError}</span>}
-            {examples.length > 0 && (
-              <span className={s.try}>
-                Or try
-                {examples.slice(0, 3).map((w) => <button key={w.id} type="button" disabled={starting} onClick={() => void start(w.url, w)}>{hostOf(w.url)}</button>)}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-    );
   if (state === "down")
     return (
       <div className={s.root}>
@@ -489,20 +488,20 @@ export function Canvas() {
   const firstMon = mon[0];
   const badge = scene.trend && scene.trend.score >= THRESHOLD.propose && firstMon ? { x: monStack.x + monStack.w + 20, y: firstMon.b.y + 28 - 16 } : null;
   const wires: Wire[] = [];
-  const wire = (id: string, a: [number, number], b: [number, number], on?: boolean, draw?: string) => wires.push({ id, d: curve(a, b), a, b, on, draw });
+  const wire = (id: string, a: [number, number], b: [number, number], on?: boolean, draw?: string, ghost?: boolean) => wires.push({ id, d: curve(a, b), a, b, on, draw, ghost });
   for (const x of all.values()) {
     const from = x.row.from && all.get(x.row.from);
-    if (from) wire(`${from.id}>${x.id}`, R(from.b), L(x.b), x.row.look === "live", x.row.look === "live" ? x.id : undefined);
+    if (from) wire(`${from.id}>${x.id}`, R(from.b), L(x.b), x.row.look === "live", x.row.look === "live" ? x.id : undefined, x.row.look === "ghost");
   }
   const tile = gen[0];
   const tileIn: [number, number] | null = tile ? [tile.b.x, tile.b.y + 28] : null;
   for (const m of mon) {
     const on = !!m.row.fired && !!badge;
     if (badge) wire(`${m.id}>badge`, R(m.b), [badge.x, badge.y + 16], on, on ? scene.trend!.id : undefined);
-    else if (tileIn) wire(`${m.id}>tile`, R(m.b), tileIn);
+    else if (tileIn) wire(`${m.id}>tile`, R(m.b), tileIn, false, undefined, m.row.look === "ghost");
   }
   if (badge && tileIn) wires.push({ id: "badge>tile", d: `M${badge.x + 64},${tileIn[1]} H${tileIn[0]}`, a: [badge.x + 64, tileIn[1]], b: tileIn, on: true, draw: scene.trend!.id });
-  if (tile) for (const c of dist) wire(`${tile.id}>${c.id}`, [tile.b.x + tile.b.w, tile.b.y + TILE.h / 2], L(c.b), c.row.dot === "live");
+  if (tile) for (const c of dist) wire(`${tile.id}>${c.id}`, [tile.b.x + tile.b.w, tile.b.y + TILE.h / 2], L(c.b), c.row.dot === "live", undefined, c.row.look === "ghost");
   const pastWire: Wire | null = null;
 
   const stackAt = (st: StackId) => STACKS.indexOf(st);
@@ -585,7 +584,7 @@ export function Canvas() {
           <svg className={`${s.wires} ${building ? s.wiresIn : ""}`} style={building ? { animationDelay: `${wiresAt}ms` } : undefined} width={1} height={1} aria-hidden>
             {[...wires, ...(pastWire ? [pastWire] : [])].sort((a, b) => Number(!!a.on) - Number(!!b.on)).map((w) => (
               <g key={w.draw ? `${w.id}@${w.draw}` : w.id}>
-                <path className={s.wire} d={w.d} data-on={w.on || undefined} pathLength={w.draw ? 1 : undefined} data-draw={w.draw ? "" : undefined} />
+                <path className={s.wire} d={w.d} data-on={w.on || undefined} data-ghost={w.ghost || undefined} pathLength={w.draw ? 1 : undefined} data-draw={w.draw ? "" : undefined} />
                 <circle className={s.ring} cx={w.a[0]} cy={w.a[1]} r={3.5} data-on={w.on || undefined} />
                 <circle className={s.ring} cx={w.b[0]} cy={w.b[1]} r={3.5} data-on={w.on || undefined} />
               </g>
@@ -605,6 +604,14 @@ export function Canvas() {
             );
           })}
 
+          {!data.company.url && (() => {
+            const co = laid.stacks.find((x) => x.id === "company")!;
+            return (
+              <div className={s.try} style={{ position: "absolute", left: co.x + 4, top: co.h + 12 }} data-ui>
+                {startError ? <span role="alert">{startError}</span> : examples.length > 0 && <>try {examples.filter((w) => w.id !== "fieldnote").slice(0, 2).map((w) => <button key={w.id} type="button" disabled={starting} onClick={() => void start(w.url, w)}>{hostOf(w.url)}</button>)}</>}
+              </div>
+            );
+          })()}
           {rows.map((r) => {
             const b = r.ghost ? laid.at[r.id] : shown(r.id);
             const cls = `${s.item} ${(building && r.id !== "site") || fresh.has(r.id) ? s.in : ""}`;
@@ -621,7 +628,7 @@ export function Canvas() {
             };
             return (
               <div key={r.id} className={cls} style={style} data-card data-row={r.id} data-held={motion.holding === r.id || undefined} data-selected={selected === r.id || undefined} onPointerDown={hold}>
-                {r.id === "site" && <SiteField url={data.company.url} busy={starting} onSubmit={(u) => void start(u)} />}
+                {r.id === "site" && <SiteField url={data.company.url || undefined} first={!data.company.url} busy={starting} onSubmit={(u) => void start(u)} />}
                 {r.kind === "row" && r.id !== "site" && (
                   <div
                     className={[s.r, r.look === "live" ? `${glass.glass} ${glass.live}` : r.look === "ghost" ? s.ghostRow : card.card, r.look === "chip" && s.chip, selected === r.id && s.hov].filter(Boolean).join(" ")}
