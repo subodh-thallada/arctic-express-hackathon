@@ -24,3 +24,29 @@ Rationale: on 2026-12-03 the user said "you can hire the oncall security agent w
 Rejected: monthly subscription; monthly plan with included credits
 Open: how the payment happens at hire time (a checkout per incident, or prepaid credits debited per incident) and the price; see Q-001
 Source: user, 2026-12-03 · Decided: 2026-12-03 · Supersedes: —
+
+## D-006 — Helsinki is an AI ad agency for startups (settles Q-001)
+It watches trends and competitors 24/7 with Keenable, makes posts and videos for the moment (Higgsfield for video), sells credits and an Autopilot plan through Creem, and posts or hands over the content for LinkedIn, X, Instagram, TikTok and YouTube. The loop follows product.md on branch fm/arctic-product-md: every proposal can be accepted or rejected, accepting debits Creem credits, rejecting costs nothing; Autopilot accepts on the startup's behalf.
+Rationale: user on 2026-12-03: "an AI ad agency that basically monitors trends and in real time is able to create videos, posts ... monitors your competitors ... we automate the distribution for a startup to basically copy, make it their own, and then post"
+Rejected: game factory, per-incident security agent (D-005) as the product
+Source: user, 2026-12-03 · Decided: 2026-12-03 · Supersedes: —
+
+## D-007 — Backend work lands on branch `backend`, not main
+Rationale: user on 2026-12-03: "make it fully work in a new backend branch". This clashes with D-002 (push straight to main); the newer explicit instruction wins for this work
+Source: user, 2026-12-03 · Decided: 2026-12-03 · Supersedes: D-002 for backend work only
+
+## D-008 — Creem runs in a test sandbox store; the live key found on the laptop is not used
+Rationale: the Creem key in ai-to-3d-verda is a live key (rejected by test-api.creem.io, accepted by api.creem.io) for a store that already sells real products. Creating products or charging there moves real money. A keyless sandbox (POST test-api.creem.io/v1/sandboxes) gave a creem_test_ store instead; its claim token is in backend/.env and must be claimed at creem.io/claim before 2026-12-10
+Source: agent, 2026-12-03, from a read-only probe of both Creem hosts · Decided: 2026-12-03 · Supersedes: —
+
+## D-009 — Backend stack: TypeScript on Node 20, Express 5, MongoDB (in-memory without MONGODB_URI), Vitest (settles Q-002)
+Rationale: same stack as the working ai-to-3d-verda server whose Verda, Keenable, Creem and Boat clients were the reference; the Atlas URI was already on the laptop. Vitest runs Rollup's wasm build because Windows Application Control blocks the native binary
+Source: agent, 2026-12-03 · Decided: 2026-12-03 · Supersedes: —
+
+## D-010 — Verda Inference is the default LLM (kimi-k3-1-pro for writing, deepseek-4-1-flash-1017 for labelling), Anthropic as fallback
+Rationale: user asked to use the Verda key; Verda's three models were listed live on 2026-12-03; the fallback keeps the agency running if Verda is down
+Source: user + agent, 2026-12-03 · Decided: 2026-12-03 · Supersedes: —
+
+## D-011 — Videos render only after a proposal is accepted (paid); cover images render with every draft
+Rationale: a 5 s Seedance clip costs about $0.40 (Higgsfield list price $0.0804/s, read 2026-12-03) against $0.003 for a Soul v2 image, so the agency only pays for video the startup has bought. VIDEO_RENDER_ON=proposal changes it
+Source: agent, 2026-12-03 · Decided: 2026-12-03 · Supersedes: —

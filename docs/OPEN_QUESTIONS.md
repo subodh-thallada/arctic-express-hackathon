@@ -1,6 +1,7 @@
 # Open questions
 
 ## Q-001 — What is Helsinki (event, track, product idea)?
+SETTLED 2026-12-03 by D-006 (AI ad agency for startups). Kept for the ids that cite it.
 Known: the repo was created empty on 2026-12-02. Event: Arctic Express main track, CREEM × Keenable (notes/HACKATHON.md).
 Leading candidate (user, 2026-12-02): a game factory with no human in the loop. Keenable researches live trends, the layer builds a game, tests it, deploys it, and CREEM sells it. Analog winner: Intel Marketplace (notes/past-winners.md).
 Newer candidate (user, 2026-12-03): an on-call security agent hired per incident (D-005); research in notes/tracks/security-idea-*.md. Not yet stated whether it replaces the game factory.
@@ -9,6 +10,7 @@ Settles it: the user writes one sentence on what Helsinki is and when it is due
 Who: user · Opened: 2026-12-02 · Blocks: requirements beyond R1, PLANS P1 goal
 
 ## Q-002 — Which stack (Python, TS, both)?
+SETTLED 2026-12-03 by D-009 for the backend.
 Known: nothing yet; the gate runs only the boundary check
 Settles it: first code lands; add its test/lint/build to scripts/gate.sh
 Who: team · Opened: 2026-12-02 · Blocks: nothing
@@ -22,3 +24,18 @@ Who: user · Opened: 2026-12-02 · Blocks: push (D-002)
 Known: notes/inspo/DESIGN.md section A.1 describes both; body-explained switched to violet for its demo
 Settles it: user picks one, looking at notes/inspo/body-explained-frontend 12-16
 Who: user · Opened: 2026-12-02 · Blocks: colour tokens only
+
+## Q-005 — What do credits and plans cost?
+Known: backend/src/config.ts ships placeholders, overridable by env: a post package 1 credit, a rendered video 5 more, 100 credits for $29, Autopilot $99/month with 300 credits, 10 starter credits. None of these came from the team or from data
+Settles it: the team writes the prices into backend/.env (CREDITS_PER_POST, CREDITS_PER_VIDEO, PACK_CREDITS, PACK_PRICE_CENTS, AUTOPILOT_PRICE_CENTS, AUTOPILOT_MONTHLY_CREDITS, STARTER_CREDITS) and restarts; the catalog re-syncs to Creem on boot
+Who: team · Opened: 2026-12-03 · Blocks: nothing (defaults run)
+
+## Q-006 — Higgsfield API key
+Known: no Higgsfield key exists on the laptop. Without HF_KEY the agency writes every post and video script but marks renders "skipped" and charges no video credits
+Settles it: user creates a key at https://open.higgsfield.ai and puts "id:secret" in backend/.env as HF_KEY
+Who: user · Opened: 2026-12-03 · Blocks: rendered images and videos
+
+## Q-007 — Direct posting to the networks
+Known: without UPLOAD_POST_API_KEY the agency hands over share links (X and LinkedIn composers open prefilled) and the media plus caption for Instagram, TikTok and YouTube. Upload-Post's free tier allows 10 uploads a month and excludes TikTok (upload-post.com/pricing, read by agent 2026-12-03)
+Settles it: user signs up at upload-post.com, connects the startup's accounts to a profile, sets UPLOAD_POST_API_KEY and the brand's uploadPostUser
+Who: user · Opened: 2026-12-03 · Blocks: fully hands-off posting

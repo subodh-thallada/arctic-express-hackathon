@@ -5,16 +5,21 @@ Work that runs over more than one session. A step's state changes in the same co
 ## Active
 
 ### P1 — Helsinki
-Goal: open (Q-001).
-Done when: open (Q-001).
+Goal: the AI ad agency of D-006, backend on branch `backend` (D-007).
+Done when: R2-R5 run end to end against the live APIs, deployed 24/7 on Boat.
 Steps:
 - [x] Harness installed (D-001)
-- [ ] Settle Q-001
+- [x] Settle Q-001 (D-006)
+- [x] Backend: Keenable, Verda, Creem, Higgsfield, Boat clients; scan, detect, create, bill, publish; HTTP API; 24/7 scheduler
+- [ ] Higgsfield key (Q-006), prices (Q-005), Upload-Post (Q-007)
+- [ ] Deploy to Boat with a public URL; claim the Creem sandbox before 2026-12-10 (D-008)
 - [ ] Research (waits for the other session to finish): repos that fit the sponsors and the likely tracks, YC startups that built the same thing, and past winners on https://hallofhackss.com/; one note per topic in notes/, facts VERIFIED or ASSERTED. Needs the sponsor list (Q-001)
 - [ ] 2026-12-03: add teammates to the SCP relay (arctichack org) and start talking over it (notes/TEAM_RELAY.md 1)
 Log:
 - 2026-12-02: harness installed, yolo mode (D-002)
 - 2026-12-03: paid step: a 6-agent workflow stress-tested the agent-security idea. About 347k subagent tokens, 83 s. Output in notes/tracks/security-idea-swarm.md
 - 2026-12-03 10:39: harness, docs and notes copied from the Helsinki prep repo into subodh-thallada/arctic-express-hackathon; first push to main started
+
+- 2026-12-03: paid steps, backend build: one research subagent (~186k tokens). Keenable, Verda, Boat and Creem were probed with read calls; Keenable searches stay inside the free 100k/month. Creem sandbox is free. No Higgsfield spend (no key)
 
 ## Completed
