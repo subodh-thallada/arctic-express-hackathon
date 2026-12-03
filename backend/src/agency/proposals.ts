@@ -53,7 +53,7 @@ export async function acceptProposal(id: string, opts: AcceptOptions = {}): Prom
     creditTransactions: { post: charge.postTx, video: charge.videoTx },
     updatedAt: now(),
   }))!;
-  await ledger({ brandId: brand.id, kind: "accepted", title: titleOf(p), credits: -charge.charged, proposalId: p.id });
+  await ledger({ brandId: brand.id, kind: "accepted", title: titleOf(p), credits: -charge.charged, proposalId: p.id, transactionId: charge.postTx });
   await learn(brand.id, "accept", `You said yes to "${truncate(titleOf(p), 80)}". More ${await kindOf(p)} reactions like this, sooner.`);
   await emit("proposal.accepted", `Accepted by ${by === "autopilot" ? "Autopilot" : "you"}${charge.charged ? ` for ${charge.charged} credit${charge.charged === 1 ? "" : "s"}` : ""}`, {
     brandId: brand.id,

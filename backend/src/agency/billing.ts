@@ -223,7 +223,13 @@ export async function handleCreemEvent(ev: creem.CreemEvent): Promise<void> {
       // The balance itself moves when Creem grants the product's credits; this line is the record of the purchase.
       const granted = sku === "autopilot" ? config.pricing.autopilotMonthlyCredits : config.pricing.packCredits;
       await ledger(
-        { brandId: brand.id, kind: "topup", title: sku === "autopilot" ? "Autopilot plan, monthly credits" : `Top-up, ${granted} credits${config.creem.mode === "test" ? " (TEST payment)" : ""}`, credits: granted },
+        {
+          brandId: brand.id,
+          kind: "topup",
+          title: sku === "autopilot" ? "Autopilot plan, monthly credits" : `Top-up, ${granted} credits${config.creem.mode === "test" ? " (TEST payment)" : ""}`,
+          credits: granted,
+          transactionId: (obj.order as { transaction?: string } | undefined)?.transaction,
+        },
         `checkout:${String(obj.id)}`,
       );
       await emit("billing.paid", `Payment received (${sku ?? "product"})`, { brandId: brand.id, data: { checkoutId: obj.id } });

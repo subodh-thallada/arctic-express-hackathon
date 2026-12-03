@@ -48,6 +48,10 @@ export async function runAutopilot(): Promise<void> {
       .filter((l) => l.at.slice(0, 10) === today)
       .reduce((n, l) => n - l.credits, 0);
     let spent = spentToday;
+    // The posting rhythm caps how many packs Autopilot takes per day or per week.
+    const rhythm = b.rhythm ?? { count: 1, per: "day" as const };
+    const windowStart = rhythm.per === "day" ? `${today}T00:00:00.000Z` : new Date(Date.now() - 7 * 86_400_000).toISOString();
+    let posted = (await store().proposals.find({ brandId: b.id, acceptedBy: "autopilot" })).filter((p) => p.updatedAt >= windowStart).length;
     for (const p of await store().proposals.find({ brandId: b.id, status: "ready" }, { sort: "createdAt", limit: 5 })) {
       if (held.has(p.id)) continue;
       const price = p.priceCredits ?? config.pricing.postCredits;
@@ -57,9 +61,11 @@ export async function runAutopilot(): Promise<void> {
           ? `Score ${p.score ?? "?"} is under ${ACT_NOW_AT}: proposed, not act-now.`
           : spent + price > (b.dailyBudget ?? 0)
             ? `Over today's budget (${spent + price} of ${b.dailyBudget ?? 0} credits).`
-            : !channels.length
-              ? "No channel is allowed for Autopilot."
-              : null;
+            : posted >= rhythm.count
+              ? `Your rhythm is ${rhythm.count} a ${rhythm.per}, and that is posted already.`
+              : !channels.length
+                ? "No channel is allowed for Autopilot."
+                : null;
       if (why) {
         held.add(p.id);
         await emit("autopilot.hold", `${why} This one waits for you.`, { brandId: b.id, agent: "Publisher", kind: "think", action: "Holding for a human", trendId: p.origin.refId });
@@ -71,6 +77,7 @@ export async function runAutopilot(): Promise<void> {
         });
         await acceptProposal(p.id, { by: "autopilot" });
         spent += price;
+        posted++;
         for (const c of channels) await publishChannel(p.id, c, "autopilot");
       } catch (err) {
         held.add(p.id);

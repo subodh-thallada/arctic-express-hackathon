@@ -32,6 +32,7 @@ type KTrend = {
   parts?: Trend["parts"];
   sources: Source[];
   proposalId?: string;
+  reference?: { url: string; platform: Channel };
   updatedAt: string;
 };
 type KDraft = { text: string; video?: { url: string | null; label: string; state?: "still" | "rendering" | "ready" } };
@@ -143,6 +144,25 @@ async function signalsOf(ids: string[]): Promise<Signal[]> {
   return (await Promise.all(ids.slice(0, 10).map((id) => store().signals.get(id)))).filter(Boolean) as Signal[];
 }
 
+/** A post or video page on a network, as opposed to a profile, search or topic page. */
+const VIDEO_PAGE: [RegExp, Channel][] = [
+  [/tiktok\.com\/@[^/]+\/video\//, "tiktok"],
+  [/youtube\.com\/(watch\?v=|shorts\/)|youtu\.be\//, "youtube"],
+  [/instagram\.com\/(reel|reels|p)\//, "instagram"],
+  [/(x|twitter)\.com\/[^/]+\/status\//, "x"],
+  [/linkedin\.com\/(posts|feed\/update)\//, "linkedin"],
+];
+
+/** The trending post this trend is about, shown with the network's own player; its format is remade, never its footage. */
+export function referenceOf(signals: Signal[]): KTrend["reference"] {
+  const ranked = [...signals].sort((a, z) => (z.viralScore ?? 0) - (a.viralScore ?? 0));
+  for (const s of ranked) {
+    const hit = VIDEO_PAGE.find(([re]) => re.test(s.url));
+    if (hit) return { url: s.url, platform: hit[1] };
+  }
+  return undefined;
+}
+
 async function trendOf(t: Trend): Promise<KTrend> {
   const signals = await signalsOf(t.signalIds);
   const lead = signals[0];
@@ -157,6 +177,7 @@ async function trendOf(t: Trend): Promise<KTrend> {
     parts: t.parts,
     sources: signals.map(sourceOf),
     proposalId: t.proposalId,
+    reference: referenceOf(signals),
     updatedAt: t.updatedAt,
   };
 }
@@ -266,12 +287,17 @@ async function walletOf(b: Brand) {
       credits: l.credits,
       proposalId: l.proposalId,
       reason: l.reason,
+      transactionId: l.transactionId,
       at: l.at,
     })),
   };
 }
 
+/** "Follow" a network's trend pages = its culture-wide community watch is on. */
+const FOLLOW: Record<Channel, string> = { tiktok: "tiktok-sounds", instagram: "reels", youtube: "shorts", linkedin: "linkedin", x: "x-today" };
+
 function modeOf(b: Brand) {
+  const on = new Set(watchList(b).filter((w) => w.kind === "community" && w.on).map((w) => w.target));
   return {
     mode: b.autopilot ? ("autopilot" as const) : ("approve" as const),
     dailyBudget: b.dailyBudget ?? 3,
@@ -279,6 +305,8 @@ function modeOf(b: Brand) {
     paused: Boolean(b.paused),
     focus: b.focus ?? "",
     videoTiming: b.videoTiming ?? ("on_accept" as const),
+    rhythm: b.rhythm ?? { count: 1, per: "day" as const },
+    follow: POST_CHANNELS.filter((c) => on.has(FOLLOW[c])),
   };
 }
 
@@ -369,7 +397,10 @@ export function contractRouter(): Router {
   r.post("/proposals/:id/accept", async (req, res) => {
     const p = await acceptProposal(req.params.id, { by: "human" });
     const b = (await store().brands.get(p.brandId))!;
-    res.json({ proposal: await proposalOf(p, b), wallet: await walletOf(b) });
+    // Only a real debit has a Creem transaction; with none, no charge line is shown.
+    const tx = p.creditTransactions?.post;
+    const charge = tx ? { provider: "creem" as const, transactionId: tx, test: config.creem.mode === "test" } : undefined;
+    res.json({ proposal: await proposalOf(p, b), wallet: await walletOf(b), ...(charge ? { charge } : {}) });
   });
 
   r.post("/proposals/:id/reject", async (req, res) => {
@@ -390,6 +421,14 @@ export function contractRouter(): Router {
 
   r.post("/proposals/:id/takedown", async (req, res) => {
     res.json(await proposalOf(await takeDown(req.params.id)));
+  });
+
+  /** What already happened, oldest first: the canvas and the graph draw it before the live stream adds to it. */
+  r.get("/activity", async (req, res) => {
+    const b = await active(req);
+    if (!b) return void res.json([]);
+    const recent = await store().events.find({ brandId: b.id }, { sort: "at", desc: true, limit: 120 });
+    res.json(recent.reverse().map(activityOf));
   });
 
   r.get("/missed", async (req, res) => {
@@ -529,7 +568,7 @@ export function contractRouter(): Router {
 
   r.get("/mode", async (req, res) => {
     const b = await active(req);
-    res.json(b ? modeOf(b) : { mode: "approve", dailyBudget: 3, channels: ["linkedin", "x"], paused: false, focus: "", videoTiming: "on_accept" });
+    res.json(b ? modeOf(b) : { mode: "approve", dailyBudget: 3, channels: ["linkedin", "x"], paused: false, focus: "", videoTiming: "on_accept", rhythm: { count: 1, per: "day" }, follow: [] });
   });
 
   r.post("/mode", async (req, res) => {
@@ -540,6 +579,15 @@ export function contractRouter(): Router {
       throw new HttpError(402, "Autopilot comes with the Agency Autopilot plan.");
     }
     const channels = (m.channels ?? []).filter((c) => POST_CHANNELS.includes(c));
+    const rhythm = m.rhythm
+      ? { count: Math.max(1, Math.min(20, Math.round(Number(m.rhythm.count) || 1))), per: m.rhythm.per === "week" ? ("week" as const) : ("day" as const) }
+      : b.rhythm;
+    let watchItems = watchList(b);
+    if (Array.isArray(m.follow)) {
+      const follow = new Set(m.follow.filter((c) => POST_CHANNELS.includes(c)).map((c) => FOLLOW[c]));
+      const followable = new Set(Object.values(FOLLOW));
+      watchItems = watchItems.map((w) => (w.kind === "community" && followable.has(w.target) ? { ...w, on: follow.has(w.target) } : w));
+    }
     const updated = (await store().brands.update(b.id, {
       autopilot,
       dailyBudget: Math.max(0, Math.min(100, Math.round(Number(m.dailyBudget) || 0))),
@@ -547,6 +595,8 @@ export function contractRouter(): Router {
       paused: Boolean(m.paused),
       focus: String(m.focus ?? "").slice(0, 200),
       videoTiming: m.videoTiming === "first" ? "first" : "on_accept",
+      rhythm,
+      watchItems,
       updatedAt: now(),
     }))!;
     if ((m.focus ?? "") !== (b.focus ?? "")) {

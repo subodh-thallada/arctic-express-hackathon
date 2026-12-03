@@ -48,6 +48,8 @@ export interface Brand {
   autopilotChannels?: Channel[];
   /** Render the video after the yes (default) or before proposing. */
   videoTiming?: "on_accept" | "first";
+  /** How often to post: Autopilot keeps to it, and an evergreen piece is written when nothing moves for that long. */
+  rhythm?: { count: number; per: "day" | "week" };
   /** The watch list the startup can switch on and off. */
   watchItems?: WatchItem[];
   /** Listed as a ready workspace for every visitor. */
@@ -275,6 +277,8 @@ export interface LedgerItem {
   credits: number;
   proposalId?: string;
   reason?: string;
+  /** The Creem transaction behind a debit or a top-up. */
+  transactionId?: string;
   at: string;
 }
 

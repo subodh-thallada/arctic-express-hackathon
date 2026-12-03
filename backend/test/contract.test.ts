@@ -5,6 +5,7 @@
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/http/app";
+import { referenceOf } from "../src/http/contract";
 import { memoryStore, setStore, type Store } from "../src/store";
 import type { Brand, Proposal, Signal, Trend } from "../src/types";
 
@@ -144,6 +145,8 @@ describe("trends and packs", () => {
     const r1 = (await v.call("/k/api/proposals/p1/accept", {})).body;
     expect(r1.proposal.status).toBe("accepted");
     expect(r1.wallet.credits).toBe(4);
+    expect(r1.charge).toEqual({ provider: "creem", transactionId: "cct_p1:post", test: true });
+    expect(r1.wallet.items[0].transactionId).toBe("cct_p1:post");
     expect(r1.wallet.items[0]).toMatchObject({ kind: "accepted", credits: -1, proposalId: "p1" });
     const r2 = (await v.call("/k/api/proposals/p1/accept", {})).body;
     expect(r2.wallet.credits).toBe(4);
@@ -206,14 +209,45 @@ describe("watch list, drops, mode, top-up", () => {
 
   it("saves the mode", async () => {
     process.env.AUTOPILOT_REQUIRES_PLAN = "false";
-    const m = (await v.call("/k/api/mode", { mode: "autopilot", dailyBudget: 4, channels: ["x"], paused: true, focus: "pricing", videoTiming: "first" })).body;
-    expect(m).toEqual({ mode: "autopilot", dailyBudget: 4, channels: ["x"], paused: true, focus: "pricing", videoTiming: "first" });
+    const m = (
+      await v.call("/k/api/mode", {
+        mode: "autopilot", dailyBudget: 4, channels: ["x"], paused: true, focus: "pricing", videoTiming: "first", rhythm: { count: 3, per: "week" }, follow: ["tiktok"],
+      })
+    ).body;
+    expect(m).toEqual({
+      mode: "autopilot", dailyBudget: 4, channels: ["x"], paused: true, focus: "pricing", videoTiming: "first", rhythm: { count: 3, per: "week" }, follow: ["tiktok"],
+    });
+    // Following a network's trend pages is its community watch.
+    const watches = (await v.call("/k/api/watches")).body as { id: string; on: boolean }[];
+    expect(watches.find((w) => w.id === "m-tiktok-sounds")?.on).toBe(true);
+    expect(watches.find((w) => w.id === "m-reels")?.on).toBe(false);
     delete process.env.AUTOPILOT_REQUIRES_PLAN;
   });
 
   it("opens a Creem checkout that returns to the Plan page", async () => {
     const r = (await v.call("/k/api/wallet/topup", {})).body;
     expect(r).toEqual({ checkoutUrl: "https://creem.io/test/checkout/ch_9", test: true });
+  });
+});
+
+describe("activity and references", () => {
+  it("returns past agent events oldest first", async () => {
+    const v = visitor();
+    await v.call("/k/api/workspaces/select", { id: "acme" });
+    const list = (await v.call("/k/api/activity")).body as { at: string; agent: string }[];
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.map((e) => e.at)).toEqual([...list.map((e) => e.at)].sort());
+    expect(["Watcher", "Verifier", "Writer", "Video", "Publisher"]).toContain(list[0].agent);
+  });
+
+  it("points a trend at the trending post it is about, never at a profile or search page", () => {
+    const s = (url: string, viralScore = 0) => ({ url, viralScore }) as Signal;
+    expect(referenceOf([s("https://www.tiktok.com/discover/top-trending-sounds"), s("https://www.tiktok.com/@brand/video/7300", 0.4)])).toEqual({
+      url: "https://www.tiktok.com/@brand/video/7300",
+      platform: "tiktok",
+    });
+    expect(referenceOf([s("https://youtube.com/shorts/abc", 0.2), s("https://x.com/a/status/1", 0.9)])?.platform).toBe("x");
+    expect(referenceOf([s("https://news.example.com/a")])).toBeUndefined();
   });
 });
 
