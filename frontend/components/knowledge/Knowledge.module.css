@@ -39,7 +39,7 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  cursor: grab;
+  cursor: default;
   touch-action: none;
   outline: none;
   /* Plain white behind the map: the team took the dot grid off this page (193). */
@@ -47,8 +47,7 @@
   transition: opacity 160ms var(--ease-out);
 }
 .graphCanvas[data-framed="false"] { opacity: 0; }
-.graphCanvas:active { cursor: grabbing; }
-/* A node is held and moved, so it says grab rather than their pointer (194). */
+/* The main canvas board's cursor (canvas.module.css .board). */
 .graphCanvas [data-node] { cursor: grab; }
 .graphCanvas [data-node][data-held="true"] { cursor: grabbing; }
 .graphCardWorld { position: absolute; top: 0; left: 0; transform-origin: 0 0; }

@@ -1,19 +1,21 @@
 "use client";
-// The Knowledge map, the Many Minions fork's GraphSurface cut down to what our sample needs (185/186/187):
-// their pan and wheel zoom (useGraphInteraction), their round nodes (WebNode), their straight lines with
-// lists hung off one trunk, their travelling pulses and their minimap. A node can be dragged and stays where
-// it is put for the session, its list with it (194); a press that does not move is a click on it.
-import { useEffect, useMemo, useRef, useState } from "react";
+// The Knowledge map: the Many Minions fork's round nodes (WebNode), straight lines with lists hung off one
+// trunk, travelling pulses and minimap (185-187), moved exactly as the main canvas moves (196): its useView
+// for pan, pinch and fit, and its useWebMotion for nodes, which follow a drag and spring home on release.
+// A list moves rigidly with its node, so its bracket never comes apart (195).
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Lightbulb, Maximize2, Minus, Play, Plus, Search, Swords, X } from "lucide-react";
-import { openingCamera, zoomAt } from "./graphCamera";
 import { GraphMinimap } from "./GraphMinimap";
 import { knowledgeMap, WEB_LIST, type WebLinkKind, type WebNode as WebNodeData } from "./knowledgeWeb";
-import { useGraphInteraction } from "./useGraphInteraction";
+import { useView } from "@/components/canvas/useView";
+import { useWebMotion } from "@/components/canvas/motion/useWebMotion";
+import { shownAt } from "@/components/canvas/motion/webMotion";
 import { WebNode } from "./WebNode";
 import styles from "./Knowledge.module.css";
 
 const ICONS = { box: Box, swords: Swords, play: Play, bulb: Lightbulb, plus: Plus } as const;
 const PULSE_SECONDS = 5;
+const FIT_PAD = 32; // the main canvas's own fit padding
 
 type Point = Readonly<{ x: number; y: number; label: WebNodeData["label"] }>;
 const trunkX = (group: Point, side: WebNodeData["label"]) => group.x + (side === "right" ? WEB_LIST.trunk : -WEB_LIST.trunk);
@@ -32,26 +34,32 @@ function trunkPath(group: Point, listed: readonly Point[]): string | null {
 export function KnowledgeMap({ posted }: { posted: boolean }) {
   const map = useMemo(() => knowledgeMap(posted), [posted]);
   const [picked, setPicked] = useState<string | null>(null);
-  const [holding, setHolding] = useState<string | null>(null);
-  const { hostRef, size, camera, overrides, moveCamera, begin, move, end, abort } = useGraphInteraction((id) => setPicked((now) => (id === null || id === now ? null : id)));
-  // Where each node is drawn: where it was dragged to, or, for a row of a list, moved as far as its node was.
-  const shownNodes = useMemo(() => {
-    const parent = new Map(map.nodes.flatMap((n) => n.members.map((m) => [m, n] as const)));
-    return map.nodes.map((n) => {
-      const own = overrides.get(n.id);
-      if (own) return { ...n, x: own.x, y: own.y };
-      const p = parent.get(n.id), moved = p && overrides.get(p.id);
-      return moved ? { ...n, x: n.x + moved.x - p.x, y: n.y + moved.y - p.y } : n;
-    });
-  }, [map, overrides]);
-  const framed = useRef(false);
-  const fit = (animate: boolean) => moveCamera(openingCamera(map.bounds, size), animate);
-  useEffect(() => {
-    if (!size.width || framed.current) return;
-    framed.current = true;
-    fit(false);
-  }, [size]); // eslint-disable-line react-hooks/exhaustive-deps
-
+  const box = useRef<HTMLDivElement>(null);
+  const { view, setView, fit, zoomCenter, panHandlers } = useView(box);
+  const camera = useMemo(() => ({ x: view.x, y: view.y, scale: view.k }), [view]);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  // As on the main canvas: framed on open and on resize until the user pans or zooms; Fit always recentres.
+  const touched = useRef(false);
+  const refit = () => fit({ x: map.bounds.x, y: map.bounds.y, w: map.bounds.width, h: map.bounds.height }, FIT_PAD);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => { setSize({ width: el.clientWidth, height: el.clientHeight }); if (!touched.current) refit(); };
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    measure();
+    return () => watch.disconnect();
+  }, [map]); // eslint-disable-line react-hooks/exhaustive-deps
+  const parent = useMemo(() => new Map(map.nodes.flatMap((n) => n.members.map((m) => [m, n] as const))), [map]);
+  // The springs know the round nodes and the lines between them; a list's rows ride on their node.
+  const springs = useMemo(() => ({ nodes: map.nodes.filter((n) => !parent.has(n.id)), links: map.links.filter((l) => !parent.has(l.to)) }), [map, parent]);
+  const motion = useWebMotion({ web: springs, camera, hover: null, hostRef: box, onPress: (id) => setPicked((c) => (c === id ? null : id)) });
+  const shownNodes = useMemo(() => map.nodes.map((n) => {
+    const p = parent.get(n.id);
+    if (!p) return { ...n, ...shownAt(n, motion.state) };
+    const moved = shownAt(p, motion.state);
+    return { ...n, x: n.x + moved.x - p.x, y: n.y + moved.y - p.y };
+  }), [map, parent, motion.state]);
   const byId = useMemo(() => new Map(shownNodes.map((n) => [n.id, n])), [shownNodes]);
   const lines = useMemo(() => [
     ...map.nodes.filter((n) => n.members.length).flatMap((g) => {
@@ -63,7 +71,6 @@ export function KnowledgeMap({ posted }: { posted: boolean }) {
   const centres = useMemo(() => new Map(map.nodes.filter((n) => n.label === "below").map((n) => [n.id, { x: n.x, y: n.y }])), [map]);
   const sel = picked ? map.shown.get(picked) : undefined;
   const near = (l: { from: string; to: string }) => picked !== null && (l.from === picked || l.to === picked);
-  const zoomBy = (f: number) => moveCamera(zoomAt(camera, { x: size.width / 2, y: size.height / 2 }, f), true);
 
   return (
     <section className={styles.page} aria-label="Knowledge">
@@ -83,24 +90,20 @@ export function KnowledgeMap({ posted }: { posted: boolean }) {
       </header>
       <div className={styles.graphSurface}>
         <div
-          ref={hostRef}
+          ref={box}
           className={styles.graphCanvas}
-          data-framed={framed.current && size.width > 0}
+          data-framed={size.width > 0}
           role="application"
-          aria-label="Knowledge map: drag to move, scroll to zoom"
+          aria-label="Knowledge map: drag or scroll to move, pinch to zoom"
           tabIndex={0}
           onPointerDown={(e) => {
-            const el = e.target instanceof Element ? e.target : null;
-            if (el?.closest("button, aside, input")) return;
-            // A press on a node or its name holds that node; anywhere else, lines included, it pans.
-            const id = el?.closest<HTMLElement>("[data-node]")?.dataset.node;
-            const node = id ? byId.get(id) : undefined;
-            if (node) { setHolding(node.id); begin(e, node.id, { x: node.x, y: node.y }); } else begin(e, null, undefined, true);
+            if (!(e.target as HTMLElement).closest("[data-card],[data-ui]")) { setPicked(null); touched.current = true; }
+            panHandlers.onPointerDown(e);
           }}
-          onPointerMove={move}
-          onPointerUp={() => { setHolding(null); end(); }}
-          onPointerCancel={() => { setHolding(null); abort(); }}
-          onLostPointerCapture={() => { setHolding(null); abort(); }}
+          onPointerMove={(e) => { if (!motion.move(e)) panHandlers.onPointerMove(e); }}
+          onPointerUp={() => { if (!motion.release()) panHandlers.onPointerUp(); }}
+          onPointerCancel={() => motion.cancel()}
+          onWheelCapture={() => (touched.current = true)}
           onKeyDown={(e) => e.key === "Escape" && setPicked(null)}
         >
           <div className={styles.graphCardWorld} style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` }}>
@@ -138,7 +141,10 @@ export function KnowledgeMap({ posted }: { posted: boolean }) {
                   selected={n.id === picked}
                   data-map-card={n.kind}
                   data-node={n.id}
-                  held={holding === n.id}
+                  data-card=""
+                  held={motion.holding === n.id || motion.holding === parent.get(n.id)?.id}
+                  // A press on a list's row holds the node the list hangs off.
+                  onPointerDown={(e) => motion.hold(e, parent.get(n.id)?.id ?? n.id)}
                   role="button"
                   tabIndex={0}
                   aria-label={show.detail ? `${show.name}, ${show.detail}` : show.name}
@@ -149,14 +155,14 @@ export function KnowledgeMap({ posted }: { posted: boolean }) {
             })}
           </div>
           <GraphMinimap camera={camera} positions={centres} viewport={size} world={map.bounds}
-            onJump={(p) => moveCamera({ ...camera, x: size.width / 2 - p.x * camera.scale, y: size.height / 2 - p.y * camera.scale })} />
+            onJump={(p) => { touched.current = true; setView((v) => ({ ...v, x: size.width / 2 - p.x * v.k, y: size.height / 2 - p.y * v.k })); }} />
           <div className={styles.zoom} data-ui>
-            <button type="button" onClick={() => zoomBy(1 / 1.2)} aria-label="Zoom out" title="Zoom out"><Minus size={16} /></button>
-            <button type="button" onClick={() => zoomBy(1.2)} aria-label="Zoom in" title="Zoom in"><Plus size={16} /></button>
-            <button type="button" onClick={() => fit(true)} aria-label="Fit to view" title="Fit to view"><Maximize2 size={15} /></button>
+            <button type="button" onClick={() => { touched.current = true; zoomCenter(1 / 1.2); }} aria-label="Zoom out" title="Zoom out"><Minus size={16} /></button>
+            <button type="button" onClick={() => { touched.current = true; zoomCenter(1.2); }} aria-label="Zoom in" title="Zoom in"><Plus size={16} /></button>
+            <button type="button" onClick={() => { touched.current = false; refit(); }} aria-label="Fit to view" title="Fit to view"><Maximize2 size={15} /></button>
           </div>
           {sel && (
-            <aside className={styles.note} aria-label={sel.name}>
+            <aside className={styles.note} aria-label={sel.name} data-ui onPointerDown={(e) => e.stopPropagation()}>
               <button type="button" onClick={() => setPicked(null)} aria-label="Close"><X size={14} /></button>
               <small>{sel.detail ?? "On the map"}</small>
               <strong>{sel.name}</strong>
