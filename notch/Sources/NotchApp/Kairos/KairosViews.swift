@@ -281,7 +281,10 @@ struct SlimBar: View {
                 .foregroundStyle(KairosTone.dim)
                 .lineLimit(1)
             Spacer(minLength: 8)
-            ModeToggle(feed: feed)
+            if state.phase.asksOnWebsite {
+                Pill(symbol: "arrow.up.right", label: "Open", style: .quiet, enabled: true) { feed.openCanvas() }
+                    .fixedSize()
+            }
             if feed.presenting {
                 SimulateControl(feed: feed)
             }
@@ -317,11 +320,7 @@ struct FullPanel: View {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
                         RiseText(text: state.headline, size: 17, weight: .semibold, color: KairosTone.ink)
-                        if state.phase == .idle {
-                            SampleRow(feed: feed)
-                        } else {
-                            SubLine(state: state)
-                        }
+                        SubLine(state: state)
                         if state.phase == .decision, let why = state.reason?.why, !why.isEmpty {
                             ReasonChips(reasons: why, found: state.reference?.foundLine)
                                 .padding(.top, 3)
@@ -330,24 +329,15 @@ struct FullPanel: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     // The presenter's Next: a click on the words moves the demo on one stop.
-                    .onTapGesture { if feed.presenting, state.phase != .idle { feed.simulate("next") } }
+                    .onTapGesture { if feed.presenting { feed.simulate("next") } }
                     .layoutPriority(1)
                     SideCluster(state: state)
                         .fixedSize()
                 }
-                switch state.phase {
-                    case .idle:
-                        WebsiteField(feed: feed)
-                    case .askContext:
-                        AskContextRow(feed: feed)
-                    case .askChannels:
-                        ChannelPickerRow(feed: feed)
-                    default:
-                        HStack(spacing: 8) {
-                            DotTimeline(state: state)
-                            Spacer(minLength: 6)
-                            PillRow(feed: feed)
-                        }
+                HStack(spacing: 8) {
+                    DotTimeline(state: state)
+                    Spacer(minLength: 6)
+                    PillRow(feed: feed)
                 }
             }
             if state.phase == .ready || (state.yolo && state.phase == .posted) {
@@ -561,41 +551,6 @@ struct ReasonChips: View {
     }
 }
 
-/// Review | Yolo, two small segments: a hand waits for the click, a bolt posts without asking.
-struct ModeToggle: View {
-    @ObservedObject var feed: KairosFeed
-
-    var body: some View {
-        HStack(spacing: 2) {
-            segment(.review, symbol: "hand.raised.fill", label: "Review")
-            segment(.autopilot, symbol: "bolt.fill", label: "Yolo")
-        }
-        .padding(2)
-        .background(Capsule().fill(.white.opacity(0.07)))
-        .overlay(Capsule().strokeBorder(.white.opacity(0.1)))
-        .fixedSize()
-    }
-
-    private func segment(_ mode: KairosMode, symbol: String, label: String) -> some View {
-        let on = feed.state.mode == mode
-        return Button { feed.setMode(mode) } label: {
-            HStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 9, weight: .bold))
-                Text(label).font(.system(size: 11, weight: .semibold))
-            }
-            .foregroundStyle(on ? .white : .white.opacity(0.5))
-            .padding(.horizontal, 7)
-            .frame(height: 18)
-            .background(Capsule().fill(on ? KairosTone.violet.opacity(0.55) : .clear))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .animation(.easeOut(duration: 0.2), value: on)
-        .accessibilityLabel(Text(label))
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
 /// The presenter's quiet Simulate control in watching: a click makes something happen; a long
 /// press (or Option-click) offers the next step and a restart.
 struct SimulateControl: View {
@@ -613,7 +568,8 @@ struct SimulateControl: View {
                 .foregroundStyle(.white.opacity(0.6))
         } primaryAction: {
             if NSEvent.modifierFlags.contains(.option) { return }
-            feed.simulate("event")
+            // Before watching there is no event to make: the click stands in for the website's step.
+            feed.simulate(feed.state.phase.asksOnWebsite ? "next" : "event")
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -781,7 +737,7 @@ struct ReferenceThumb: View {
 // MARK: - Pills
 
 /// The pills on the timeline's row: Reject and the filled violet Approve on a ready video, the
-/// verdict in a decision, the one ask (drop context) while working, and Open.
+/// verdict in a decision, and Open. The notch takes a yes or a no and nothing else (D-017).
 struct PillRow: View {
     @ObservedObject var feed: KairosFeed
 
@@ -801,7 +757,6 @@ struct PillRow: View {
                 case .posted:
                     Pill(symbol: "arrow.up.right", label: "Open", style: .quiet, enabled: true) { feed.openCanvas() }
                 default:
-                    DropPill(status: feed.drop)
                     Pill(symbol: "arrow.up.right", label: "Open", style: .quiet, enabled: true) { feed.openCanvas() }
             }
         }
@@ -857,274 +812,6 @@ struct Pill: View {
                 Capsule()
                     .fill(.white.opacity(hovering ? 0.18 : 0.13))
                     .overlay(Capsule().strokeBorder(.white.opacity(0.22)))
-        }
-    }
-}
-
-/// The notch's one ask, as a dashed pill: drop a file on the notch to give Kairos more context.
-struct DropPill: View {
-    let status: KairosFeed.DropStatus
-    /// The context question's large zone, rather than the small pill.
-    var wide = false
-
-    var body: some View {
-        HStack(spacing: 5) {
-            switch status {
-                case .idle:
-                    Image(systemName: "doc.badge.plus")
-                    Text("Drop context")
-                case .sending(let name):
-                    ProgressView().controlSize(.mini).tint(.white)
-                    Text(name).lineLimit(1).truncationMode(.middle)
-                case .added(let name):
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(KairosTone.ok)
-                    Text(name).lineLimit(1).truncationMode(.middle)
-                case .failed(let name):
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(KairosTone.low)
-                    Text(name).lineLimit(1).truncationMode(.middle)
-            }
-        }
-        .font(.system(size: 12.5, weight: .semibold))
-        .foregroundStyle(.white.opacity(0.9))
-        .padding(.leading, 10)
-        .padding(.trailing, 12)
-        .frame(maxWidth: wide ? .infinity : 150)
-        .frame(height: wide ? 34 : Pill.height)
-        .background {
-            Capsule().strokeBorder(.white.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2.5]))
-        }
-        .animation(NotchMotion.enter, value: status)
-    }
-}
-
-// MARK: - Start and ask
-
-/// Idle: the website field inside the panel. Return or the arrow sends it; a pasted or dragged
-/// address works the same.
-/// Two samples on the idle sub-line row: the real mark and the domain on a quiet dark glass pill.
-/// A click starts Kairos on that site, as Return would. Pulled into the row's own height, so the
-/// panel is no taller than with the sub-line.
-struct SampleRow: View {
-    @ObservedObject var feed: KairosFeed
-    static let samples = ["creem.io", "keenable.ai"]
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text("Paste yours, or try")
-                .font(.system(size: 13))
-                .foregroundStyle(KairosTone.muted)
-            ForEach(Self.samples, id: \.self) { domain in
-                SampleChip(domain: domain) { feed.startKairos(website: domain) }
-            }
-        }
-        .padding(.vertical, -3)
-    }
-}
-
-struct SampleChip: View {
-    let domain: String
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                MarkDisc(name: domain, size: 15, logo: nil, ring: false, tick: false)
-                Text(domain).font(.system(size: 11.5, weight: .semibold))
-            }
-            .foregroundStyle(.white.opacity(hovering ? 0.95 : 0.7))
-            .padding(.leading, 3)
-            .padding(.trailing, 8)
-            .frame(height: 22)
-            .background(Capsule().fill(.white.opacity(hovering ? 0.14 : 0.07)))
-            .overlay(Capsule().strokeBorder(.white.opacity(hovering ? 0.28 : 0.12)))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(NotchPressStyle())
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.15), value: hovering)
-        .accessibilityLabel(Text("Try \(domain)"))
-    }
-}
-
-struct WebsiteField: View {
-    @ObservedObject var feed: KairosFeed
-    @State private var text = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "globe")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(KairosTone.dim)
-            TextField("", text: $text, prompt: Text("yourcompany.com").foregroundStyle(KairosTone.dim))
-                .textFieldStyle(.plain)
-                .font(.system(size: 13.5, weight: .medium))
-                .foregroundStyle(.white)
-                .focused($focused)
-                .onSubmit(send)
-            Button(action: send) {
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 24, height: 24)
-                    .background(
-                        Circle().fill(LinearGradient(colors: [KairosTone.approveTop, KairosTone.approveBottom], startPoint: .top, endPoint: .bottom))
-                    )
-                    .opacity(text.isEmpty ? 0.45 : 1)
-            }
-            .buttonStyle(NotchPressStyle())
-            .disabled(text.isEmpty)
-            .accessibilityLabel(Text("Start"))
-        }
-        .padding(.leading, 12)
-        .padding(.trailing, 3)
-        .frame(height: 30)
-        .background(Capsule().fill(.white.opacity(0.1)))
-        .overlay(Capsule().strokeBorder(focused ? KairosTone.violet.opacity(0.8) : .white.opacity(0.22)))
-        .onAppear { focused = true }
-    }
-
-    private func send() {
-        feed.startKairos(website: text)
-        text = ""
-    }
-}
-
-/// "Where, and how often?": the four channels as logo chips, none picked in Review and all in
-/// Yolo. Picking a chip connects it: a short "Connecting" shimmer, then a tick and the account
-/// handle, no other step. A picked chip carries its posts a week (1x, 2x, 3x, 5x; a tap cycles);
-/// Done once at least one is picked.
-struct ChannelPickerRow: View {
-    @ObservedObject var feed: KairosFeed
-    @State private var picked: [String: Int] = [:]
-    @State private var connecting: Set<String> = []
-
-    static let connectSeconds = 0.6
-
-    init(feed: KairosFeed) {
-        self.feed = feed
-        let state = feed.state
-        let names = state.picked.isEmpty ? (state.yolo ? DemoLoop.offered : []) : state.picked
-        _picked = State(initialValue: Dictionary(names.map { ($0, state.perWeek[$0] ?? 1) }, uniquingKeysWith: { $1 }))
-    }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(DemoLoop.offered, id: \.self) { channel in
-                chip(channel)
-            }
-            Spacer(minLength: 4)
-            Pill(symbol: "checkmark", label: "Done", style: .primary, enabled: !picked.isEmpty) {
-                feed.pickChannels(DemoLoop.offered.compactMap { name in picked[name].map { (name: name, perWeek: $0) } })
-            }
-            .fixedSize()
-        }
-    }
-
-    private func chip(_ channel: String) -> some View {
-        let count = picked[channel]
-        let on = count != nil
-        return HStack(spacing: 0) {
-            Button {
-                if on {
-                    picked[channel] = nil
-                    connecting.remove(channel)
-                } else {
-                    picked[channel] = feed.state.perWeek[channel] ?? 1
-                    connecting.insert(channel)
-                    Task {
-                        try? await Task.sleep(for: .seconds(Self.connectSeconds))
-                        connecting.remove(channel)
-                    }
-                }
-            } label: {
-                let busy = connecting.contains(channel)
-                HStack(spacing: 6) {
-                    MarkDisc(name: channel, size: 18, logo: feed.state.logoURL(for: channel), ring: busy, tick: on && !busy)
-                        .saturation(on ? 1 : 0)
-                        .opacity(on ? 1 : 0.55)
-                    if busy {
-                        Shimmer(text: "Connecting")
-                    } else if on {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(channel).font(.system(size: 11, weight: .semibold))
-                            Text(feed.state.handles[channel] ?? "Connected")
-                                .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.6))
-                        }
-                        .transition(.opacity.combined(with: .offset(y: 3)))
-                    } else {
-                        Text(channel).font(.system(size: 11.5, weight: .semibold))
-                    }
-                }
-                .padding(.leading, 5)
-                .padding(.trailing, on ? 4 : 9)
-                .frame(height: 30)
-                .contentShape(Rectangle())
-                .animation(.easeOut(duration: 0.25), value: busy)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(channel))
-            .accessibilityAddTraits(on ? .isSelected : [])
-            if let count {
-                Button {
-                    let all = DemoLoop.cadences
-                    picked[channel] = all[((all.firstIndex(of: count) ?? 0) + 1) % all.count]
-                } label: {
-                    Text("\(count)x/wk")
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
-                        .contentTransition(.numericText())
-                        .padding(.horizontal, 6)
-                        .frame(height: 18)
-                        .background(Capsule().fill(.white.opacity(0.14)))
-                        .padding(.trailing, 4)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Posts a week: tap to change")
-                .accessibilityLabel(Text("\(channel), \(count) a week"))
-            }
-        }
-        .foregroundStyle(on ? .white : .white.opacity(0.55))
-        .background(Capsule().fill(on ? KairosTone.violet.opacity(0.35) : .white.opacity(0.05)))
-        .overlay(Capsule().strokeBorder(on ? KairosTone.violet.opacity(0.8) : .white.opacity(0.12)))
-        .animation(.easeOut(duration: 0.18), value: count)
-    }
-}
-
-/// A word with a soft light running through it, for a short wait.
-struct Shimmer: View {
-    let text: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9
-            Text(text)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.45))
-                .overlay(
-                    LinearGradient(colors: [.clear, .white, .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: 30)
-                        .offset(x: -40 + 110 * t)
-                        .mask(Text(text).font(.system(size: 11, weight: .semibold)))
-                )
-        }
-        .accessibilityLabel(Text(text))
-    }
-}
-
-/// The one question once the insights are in: a large drop zone and Skip. It waits for one or the
-/// other (team, 2026-12-03: the presenter is in control).
-struct AskContextRow: View {
-    @ObservedObject var feed: KairosFeed
-
-    var body: some View {
-        HStack(spacing: 8) {
-            DropPill(status: feed.drop, wide: true)
-            Pill(symbol: "forward.end", label: "Skip", style: .quiet, enabled: true) { feed.proceed() }
-                .fixedSize()
         }
     }
 }

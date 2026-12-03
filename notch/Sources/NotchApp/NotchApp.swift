@@ -48,12 +48,9 @@ public enum NotchApp {
         configuration.setHome { KairosHome(feed: feed) }
         configuration.setCompactLeading { WingLead(feed: feed) }
         configuration.setCompactTrailing { WingTrail(feed: feed) }
-        // OpenNook opens the notch while a file is dragged over it; the drop is the notch's one ask.
-        configuration.onFileDrop = { urls in feed.dropContext(urls) }
         configuration.onReady = { coordinator in
             NotchAppearance.pin(coordinator.appState)
-            // Every new moment opens the panel, so what Kairos does can be watched; watching slims
-            // it to one line. Yolo keeps it folded until something is posted.
+            // The panel opens by itself only when a video needs a yes, and for a post (D-017).
             feed.onPresence = { [weak coordinator] open in
                 if open { coordinator?.showNook() } else { coordinator?.hideNook() }
             }

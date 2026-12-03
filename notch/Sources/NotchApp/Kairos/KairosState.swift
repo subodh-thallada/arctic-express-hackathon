@@ -30,8 +30,12 @@ enum KairosPhase: String, CaseIterable, Equatable, Sendable {
         }
     }
 
-    /// When nothing needs the person, the panel slims to one line: logo, headline, a tiny pulse.
-    var isSlim: Bool { self == .watching }
+    /// The questions only the website asks: the site, the channels, a file. The notch takes no
+    /// input (team, 2026-12-03, D-017); in these it points at the website.
+    var asksOnWebsite: Bool { self == .idle || self == .askChannels || self == .askContext }
+
+    /// When nothing here needs the person, the panel slims to one line: logo, headline, a tiny pulse.
+    var isSlim: Bool { self == .watching || asksOnWebsite }
 
     /// The small icon before the muted step line, an SF Symbol.
     var symbol: String {
@@ -283,14 +287,15 @@ struct KairosState: Equatable, Sendable {
 
     /// The headline: the server's, else what happened, in at most eight words.
     var headline: String {
-        if let sentence { return sentence }
+        // The server's words in these are the website's own question, which the notch cannot take.
+        if let sentence, !phase.asksOnWebsite { return sentence }
         switch phase {
             case .idle:
-                return "Paste your website"
+                return "Start on the website"
             case .askChannels:
-                return "Where, and how often?"
+                return "Pick your channels on the website"
             case .askContext:
-                return "Any file to add?"
+                return "Add a file on the website"
             case .research:
                 return competitors.isEmpty ? "Learning your market" : "Found your competitors: \(Self.list(Array(competitors.prefix(3)), and: ","))"
             case .monitors:
@@ -324,22 +329,26 @@ struct KairosState: Equatable, Sendable {
     /// The picked channels that used this week's posts: "next week".
     var nextWeek: [String] { picked.filter { !goesTo.contains($0) } }
 
-    /// Yolo, between watching and posting: nothing to say, the panel stays folded.
-    var quiet: Bool { yolo && [.watching, .decision, .generating, .ready].contains(phase) }
+    /// The panel opens by itself only for a yes it needs (Review: a decision, a ready video) and
+    /// for a post; everything else stays folded (D-017). Yolo needs no yes, so only a post opens it.
+    var quiet: Bool {
+        switch phase {
+            case .posted: false
+            case .decision, .ready: yolo
+            default: true
+        }
+    }
 
     /// The video's length as "0:18".
     var length: String? { duration.map { "\($0 / 60):\(String(format: "%02d", $0 % 60))" } }
 
     /// The sub-line: the server's, else what Kairos is doing about it.
     var stepLine: String {
+        if phase.asksOnWebsite { return "The notch opens when a video needs your yes" }
         if let detail { return detail }
         switch phase {
-            case .idle:
-                return "Kairos reads it, then watches your market"
-            case .askChannels:
-                return "Pick channels and posts a week · research has started"
-            case .askContext:
-                return "Drop it on the notch, or skip"
+            case .idle, .askChannels, .askContext:
+                return ""
             case .research:
                 return source.map { "Reading \($0)" } ?? "Reading how they talk"
             case .monitors:

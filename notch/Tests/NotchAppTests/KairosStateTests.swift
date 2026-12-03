@@ -44,8 +44,8 @@ final class KairosStateTests: XCTestCase {
     }
 
     func testIdleAndAskContextSpeak() {
-        XCTAssertEqual(KairosState.decode(Data(#"{"phase":"idle"}"#.utf8))?.headline, "Paste your website")
-        XCTAssertEqual(KairosState.decode(Data(#"{"phase":"ask_context"}"#.utf8))?.headline, "Any file to add?")
+        XCTAssertEqual(KairosState.decode(Data(#"{"phase":"idle"}"#.utf8))?.headline, "Start on the website")
+        XCTAssertEqual(KairosState.decode(Data(#"{"phase":"ask_context"}"#.utf8))?.headline, "Add a file on the website")
         XCTAssertEqual(TimelineStop.allCases.map(KairosState(phase: .idle).status(of:)), Array(repeating: .upcoming, count: 6))
     }
 
@@ -58,13 +58,6 @@ final class KairosStateTests: XCTestCase {
         for phase in KairosPhase.allCases {
             XCTAssertEqual(KairosState.decode(Data(#"{"phase":"\#(phase.rawValue)"}"#.utf8))?.phase, phase)
         }
-    }
-
-    func testDroppedTextFileIsSentAsText() throws {
-        let file = FileManager.default.temporaryDirectory.appending(path: "kairos-note-\(UUID().uuidString).txt")
-        try Data("Our pricing is per seat.".utf8).write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
-        XCTAssertEqual(KairosFeed.text(of: file), "Our pricing is per seat.")
     }
 
     func testUnknownPhaseOrOtherShapeIsNoAnswer() {
@@ -121,8 +114,27 @@ final class KairosStateTests: XCTestCase {
         XCTAssertEqual(KairosState(phase: .research).status(of: .research), .current)
     }
 
-    func testOnlyWatchingSlimsThePanel() {
-        XCTAssertEqual(KairosPhase.allCases.filter(\.isSlim), [.watching])
+    func testWatchingAndTheWebsitesQuestionsSlimThePanel() {
+        XCTAssertEqual(KairosPhase.allCases.filter(\.isSlim), [.idle, .askChannels, .askContext, .watching])
+    }
+
+    func testThePanelOpensOnlyForAYesAndAPost() {
+        let review = KairosPhase.allCases.filter { !KairosState(phase: $0).quiet }
+        XCTAssertEqual(review, [.decision, .ready, .posted], "Review: a decision, a ready video, a post")
+        let yolo = KairosPhase.allCases.filter { !KairosState(phase: $0, mode: .autopilot).quiet }
+        XCTAssertEqual(yolo, [.posted], "Yolo: only a post")
+    }
+
+    func testTheWebsitesQuestionsPointAtTheWebsite() {
+        XCTAssertEqual(KairosPhase.allCases.filter(\.asksOnWebsite), [.idle, .askChannels, .askContext])
+        XCTAssertEqual(KairosState(phase: .idle).headline, "Start on the website")
+        XCTAssertEqual(KairosState(phase: .askChannels).headline, "Pick your channels on the website")
+        XCTAssertEqual(KairosState(phase: .askContext).headline, "Add a file on the website")
+        // The server's headline there is the website's own question ("Paste your website"), which
+        // the notch cannot answer.
+        let served = KairosState.decode(Data(#"{"phase":"idle","headline":"Paste your website","subline":"Kairos reads it"}"#.utf8))
+        XCTAssertEqual(served?.headline, "Start on the website")
+        XCTAssertEqual(served?.stepLine, "The notch opens when a video needs your yes")
     }
 
     func testRejectedReadyVideoShowsAsWatchingUntilAnotherIsReady() {
@@ -163,10 +175,10 @@ final class KairosStateTests: XCTestCase {
         var loop = DemoLoop(now: 0)
         var now = run(&loop, from: 0, for: 100)
         XCTAssertEqual(loop.state.phase, .idle, "idle waits for a website")
-        XCTAssertEqual(loop.state.headline, "Paste your website")
+        XCTAssertEqual(loop.state.headline, "Start on the website")
         loop.start(now: now)
         XCTAssertEqual(loop.state.phase, .askChannels, "where to post is asked right after the website")
-        XCTAssertEqual(loop.state.headline, "Where, and how often?")
+        XCTAssertEqual(loop.state.headline, "Pick your channels on the website")
         now = run(&loop, from: now, for: 100)
         XCTAssertEqual(loop.state.phase, .askChannels, "it waits for Done")
         loop.pick([(name: "LinkedIn", perWeek: 3), (name: "Instagram", perWeek: 1)], now: now)
@@ -337,7 +349,7 @@ final class KairosStateTests: XCTestCase {
         XCTAssertEqual(state?.phase, .askChannels)
         XCTAssertEqual(state?.picked, ["LinkedIn"])
         XCTAssertEqual(state?.yolo, true)
-        XCTAssertEqual(state?.quiet, false)
+        XCTAssertEqual(state?.quiet, true, "a question the website asks never opens the notch")
     }
 
     func testAFieldOfAnUnexpectedTypeDoesNotLoseTheState() {

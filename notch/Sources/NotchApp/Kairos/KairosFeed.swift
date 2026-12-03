@@ -1,11 +1,10 @@
 import AppKit
 import Combine
 import Foundation
-import PDFKit
 
 /// Polls the frontend (the source of truth) every 700 ms and holds what the notch shows. When the
 /// frontend does not answer, the built-in `DemoLoop` plays instead, with nothing on the panel saying
-/// so. Every press posts to the frontend's `/api/notch/*` routes (README "Endpoints").
+/// so. Every press (a yes, a no, a take-down) posts to the frontend's `/api/notch/*` routes (README "Endpoints").
 @MainActor
 final class KairosFeed: ObservableObject {
     enum Source: Equatable {
@@ -24,23 +23,13 @@ final class KairosFeed: ObservableObject {
     @Published private(set) var state: KairosState = .watching
     @Published private(set) var source: Source = .demo
     @Published private(set) var approving = false
-    @Published private(set) var drop: DropStatus = .idle
-
-    enum DropStatus: Equatable {
-        case idle
-        case sending(String)
-        case added(String)
-        case failed(String)
-    }
-
-    private var dropTask: Task<Void, Never>?
 
     /// Called on the first state and on every new moment after it (a new phase or `seq`): true
-    /// opens the panel, so what Kairos does can be watched (watching slims it to one line); false
-    /// folds it. Yolo folds it while it works and opens it only for a post, for `yoloPostSeconds`.
+    /// opens the panel, which happens only for a yes it needs and for a post (`KairosState.quiet`,
+    /// D-017); false folds it. A post folds again after `postSeconds`.
     var onPresence: ((Bool) -> Void)?
 
-    static let yoloPostSeconds: TimeInterval = 6
+    static let postSeconds: TimeInterval = 6
     private var foldTask: Task<Void, Never>?
 
     private var demo = DemoLoop(now: Date().timeIntervalSinceReferenceDate, script: .fromEnvironment)
@@ -77,61 +66,6 @@ final class KairosFeed: ObservableObject {
     }
 
     // MARK: Presses
-
-    /// `POST /api/notch/start {url}`: the website pasted into the idle panel.
-    func startKairos(website: String) {
-        let url = website.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !url.isEmpty else { return }
-        switch source {
-            case .demo:
-                // The site picks the demo's script when it names one; otherwise the launch's.
-                let named = url.lowercased().contains("keenable") ? DemoScript.keenable
-                    : url.lowercased().contains("creem") ? DemoScript.creem : DemoScript.fromEnvironment
-                let now = Date().timeIntervalSinceReferenceDate
-                let mode = demo.mode
-                demo = DemoLoop(now: now, script: named)
-                demo.setMode(mode)
-                demo.start(now: now)
-                show(demo.state)
-            case .live(let base):
-                Task {
-                    _ = await post(base, "start", ["url": url])
-                    poll()
-                }
-        }
-    }
-
-    /// `POST /api/notch/channels {picked: [{name, perWeek}]}`: Done on "Where, and how often?".
-    func pickChannels(_ picked: [(name: String, perWeek: Int)]) {
-        guard state.phase == .askChannels, !picked.isEmpty else { return }
-        switch source {
-            case .demo:
-                demo.pick(picked, now: Date().timeIntervalSinceReferenceDate)
-                show(demo.state)
-            case .live(let base):
-                let list = picked.map { ["name": $0.name, "perWeek": $0.perWeek] as [String: Any] }
-                let body = (try? JSONSerialization.data(withJSONObject: ["picked": list])) ?? Data()
-                Task {
-                    _ = await post(base, "channels", json: body)
-                    poll()
-                }
-        }
-    }
-
-    /// `POST /api/notch/mode {mode}`: the Review | Yolo toggle, kept in step with the canvas.
-    func setMode(_ mode: KairosMode) {
-        guard mode != state.mode else { return }
-        switch source {
-            case .demo:
-                demo.setMode(mode)
-                show(demo.state)
-            case .live(let base):
-                Task {
-                    _ = await post(base, "mode", ["mode": mode.rawValue])
-                    poll()
-                }
-        }
-    }
 
     /// `POST /api/notch/takedown {videoId}`: Take down, on Yolo's post notification.
     func takeDown() {
@@ -194,21 +128,6 @@ final class KairosFeed: ObservableObject {
     /// Whether the presenter's controls show: in the built-in demo, or when the server says demo.
     var presenting: Bool { source == .demo || state.demo }
 
-    /// `POST /api/notch/continue`: Skip on the context question, or its wait running out.
-    func proceed() {
-        guard state.phase == .askContext else { return }
-        switch source {
-            case .demo:
-                demo.proceed(now: Date().timeIntervalSinceReferenceDate)
-                show(demo.state)
-            case .live(let base):
-                Task {
-                    _ = await post(base, "continue", [:])
-                    poll()
-                }
-        }
-    }
-
     /// `POST /api/notch/approve {videoId}`. A server that does not take it leaves the approval on
     /// this Mac, so the press is never lost to a dead endpoint.
     func approve() {
@@ -244,49 +163,6 @@ final class KairosFeed: ObservableObject {
                 let payload = body
                 Task { _ = await post(base, "reject", payload) }
         }
-    }
-
-    /// A drop on the notch. Idle, a dragged web address starts Kairos; otherwise each file goes to
-    /// `POST /api/notch/context {name, text}`, and on the context question the flow then goes on.
-    /// With no server answering, the demo takes the drop. Returns whether the drop is taken.
-    func dropContext(_ urls: [URL]) -> Bool {
-        if state.phase == .idle, let web = urls.first(where: { $0.scheme == "http" || $0.scheme == "https" }) {
-            startKairos(website: web.absoluteString)
-            return true
-        }
-        let files = urls.filter(\.isFileURL)
-        guard !files.isEmpty else { return false }
-        let label = files.count == 1 ? files[0].lastPathComponent : "\(files.count) files"
-        drop = .sending(label)
-        let source = source
-        let asking = state.phase == .askContext
-        dropTask?.cancel()
-        dropTask = Task {
-            var ok = true
-            if case .live(let base) = source {
-                for file in files {
-                    guard let text = Self.text(of: file) else {
-                        ok = false
-                        continue
-                    }
-                    ok = await post(base, "context", ["name": file.lastPathComponent, "text": text]) && ok
-                }
-            }
-            drop = ok ? .added(label) : .failed(label)
-            if ok, asking { proceed() }
-            try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled { drop = .idle }
-        }
-        return true
-    }
-
-    /// A dropped file as text: plain text as it is, a PDF's text; nil for anything else.
-    nonisolated static func text(of file: URL) -> String? {
-        if file.pathExtension.lowercased() == "pdf" {
-            return PDFDocument(url: file)?.string.flatMap { $0.isEmpty ? nil : $0 }
-        }
-        guard let data = try? Data(contentsOf: file), data.count <= 2_000_000 else { return nil }
-        return String(data: data, encoding: .utf8)
     }
 
     private func post(_ base: URL, _ action: String, _ body: [String: String]) async -> Bool {
@@ -350,9 +226,9 @@ final class KairosFeed: ObservableObject {
         guard moment else { return }
         foldTask?.cancel()
         onPresence?(!shown.quiet)
-        if shown.yolo, shown.phase == .posted {
+        if shown.phase == .posted {
             foldTask = Task {
-                try? await Task.sleep(for: .seconds(Self.yoloPostSeconds))
+                try? await Task.sleep(for: .seconds(Self.postSeconds))
                 if !Task.isCancelled { onPresence?(false) }
             }
         }
