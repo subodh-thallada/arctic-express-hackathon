@@ -118,7 +118,12 @@ export type Watch = {
 };
 
 // What Kairos took from a decision (accept, reject with a reason, or an edit).
-export type Learning = { id: string; text: string; from: "accept" | "reject" | "edit" | "seed"; at: string };
+export type Learning = { id: string; text: string; from: "accept" | "reject" | "edit" | "drop" | "seed"; at: string; dropId?: string };
+
+// "The drop": something the user gives Kairos so it gets better. Sample mode keeps files in the
+// browser only (name and size, never uploaded).
+export type DropKind = "own_post" | "demo" | "brand" | "document" | "liked_link" | "date" | "note";
+export type Drop = { id: string; kind: DropKind; name: string; detail?: string; changed: string; at: string };
 
 export type Workspace = { id: string; name: string; url: string };
 
@@ -168,6 +173,9 @@ export const api = {
   getWatches: () => (isSample ? sample.getWatches() : call<Watch[]>("/api/watches")),
   setWatch: (id: string, on: boolean) => (isSample ? sample.setWatch(id, on) : call<Watch[]>(`/api/watches/${id}`, { on })),
   addWatch: (target: string) => (isSample ? sample.addWatch(target) : call<Watch[]>("/api/watches", { target })),
+  getDrops: () => (isSample ? sample.getDrops() : call<Drop[]>("/api/drops")),
+  addDrop: (d: { kind: DropKind; name: string; detail?: string }) => (isSample ? sample.addDrop(d) : call<Drop[]>("/api/drops", d)),
+  removeDrop: (id: string) => (isSample ? sample.removeDrop(id) : call<Drop[]>(`/api/drops/${id}/remove`, {})),
   getLearnings: () => (isSample ? sample.getLearnings() : call<Learning[]>("/api/learnings")),
 
   // Workspaces: the demo switches between ready ones. A backend with one workspace may return [].

@@ -2,7 +2,7 @@
 // Keenable, and the invented Fieldnote); state lives in this browser only (localStorage). The live
 // screen replays a script built from real, verified source pages.
 import type {
-  ActivityEvent, AgentName, Channel, Company, Draft, Learning, LiveMessage, Missed, Mode, Proposal, Source, Trend, Wallet, Watch, Workspace,
+  ActivityEvent, AgentName, Channel, Company, Draft, Drop, DropKind, Learning, LiveMessage, Missed, Mode, Proposal, Source, Trend, Wallet, Watch, Workspace,
 } from "./api";
 import { SAMPLE_TRENDS } from "./sample-trends";
 import { CREEM_WS, KEENABLE_WS } from "./sample-sponsors";
@@ -45,6 +45,7 @@ type WsState = {
   mode: Mode;
   watches: Watch[];
   learnings: Learning[];
+  drops?: Drop[];
   replayDone: boolean;
   replayStep?: number;
 };
@@ -163,8 +164,44 @@ export function getProposal(id: string) {
 export function getLearnings() {
   return wait(load().learnings, 0);
 }
-function learn(s: WsState, from: Learning["from"], text: string) {
-  s.learnings = [{ id: `lr-${Date.now()}-${s.learnings.length}`, from, text, at: new Date().toISOString() }, ...s.learnings].slice(0, 6);
+function learn(s: WsState, from: Learning["from"], text: string, dropId?: string) {
+  s.learnings = [{ id: `lr-${Date.now()}-${s.learnings.length}`, from, text, at: new Date().toISOString(), dropId }, ...s.learnings].slice(0, 12);
+}
+
+// ---- The drop ----------------------------------------------------------------------------------
+
+const DROP_EFFECT: Record<DropKind, (name: string, detail?: string) => string> = {
+  own_post: (n) => `Read your own post “${n}”: drafts follow its length and voice. (SAMPLE)`,
+  demo: (n) => `Your demo “${n}” becomes the second half of every short video, after the hook. (SAMPLE)`,
+  brand: (n) => `Brand kit “${n}”: video stills and cards use its colours and fonts. (SAMPLE)`,
+  document: (n) => `Read “${n}”: product facts in drafts now come from it. (SAMPLE)`,
+  liked_link: (n) => `More like ${n}: its format and hook only. Never its footage, music or words. (SAMPLE)`,
+  date: (n, d) => `Dates that matter: ${n}${d ? ` on ${d}` : ""}. Kairos plans around it. (SAMPLE)`,
+  note: (n) => `New guardrail: never ${n.replace(/^never\s+/i, "")}.`,
+};
+export function getDrops() {
+  return wait(load().drops ?? [], 0);
+}
+export function addDrop(d: { kind: DropKind; name: string; detail?: string }) {
+  const s = load();
+  const name = d.name.trim();
+  if (!name) return Promise.reject(new Error("Add a file, a link or a few words first."));
+  const drop: Drop = { id: `d-${Date.now()}`, kind: d.kind, name, detail: d.detail, changed: DROP_EFFECT[d.kind](name, d.detail), at: new Date().toISOString() };
+  s.drops = [drop, ...(s.drops ?? [])];
+  if (d.kind === "note" && s.company) s.company = { ...s.company, never: [...(s.company.never ?? NEVER), name.replace(/^never\s+/i, "")] };
+  learn(s, "drop", drop.changed, drop.id);
+  persist();
+  emitNow?.(ev("Writer", "think", "Took in your drop", drop.changed));
+  return wait(s.drops, 300);
+}
+export function removeDrop(id: string) {
+  const s = load();
+  const drop = (s.drops ?? []).find((x) => x.id === id);
+  s.drops = (s.drops ?? []).filter((x) => x.id !== id);
+  s.learnings = s.learnings.filter((l) => l.dropId !== id);
+  if (drop?.kind === "note" && s.company) s.company = { ...s.company, never: (s.company.never ?? []).filter((n) => n !== drop.name.replace(/^never\s+/i, "")) };
+  persist();
+  return wait(s.drops, 150);
 }
 
 export function accept(id: string) {
@@ -458,7 +495,7 @@ function ready(emit: (m: LiveMessage) => void, s: WsState, st: SampleTrend) {
   const proposal: Proposal = {
     id: pid, trendId: st.id, title: st.title, why: st.note, score: cur.score, sources: st.sources as Source[],
     drafts: packFor(st, c, s.mode.videoTiming), priceCredits: PRICE, status: "draft", createdAt: new Date().toISOString(),
-    learnedFrom: lesson ? lesson.text : `Tone from your company card: ${c.tone.charAt(0).toLowerCase() + c.tone.slice(1)}.`,
+    learnedFrom: lesson ? lesson.text : `Tone from your company card: ${c.tone.charAt(0).toLowerCase() + c.tone.slice(1).replace(/\.$/, "")}.`,
   };
   s.proposals[pid] = proposal;
   emit(ev("Publisher", "ready", "Waiting for your yes", "Pack ready. Nothing is posted or charged until you accept.", { trendId: st.id }));
