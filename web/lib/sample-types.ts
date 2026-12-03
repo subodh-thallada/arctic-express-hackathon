@@ -1,0 +1,23 @@
+// Shapes of the SAMPLE workspaces (lib/sample-*.ts). Sample mode only; the backend has its own data.
+import type { Channel, Company } from "./api";
+
+export type SampleSource = { url: string; title: string; site: string; date: string | null; sample?: boolean };
+export type SampleTrend = {
+  id: string;
+  title: string;
+  kind: "competitor" | "community" | "topic";
+  strength: "strong" | "middle" | "weak";
+  refusal?: string; // weak only: "One source only" or "Date is in the past"
+  note: string; // one line: what the agent thinks
+  angle: string; // one line: the post angle, original
+  sources: SampleSource[];
+  drafts?: Partial<Record<Channel, string>>; // strong only: posts written from the workspace's side
+};
+export type SampleWatch = { id: string; label: string; kind: "competitor" | "topic" | "community"; target: string };
+export type SampleWorkspace = {
+  id: string;
+  company: Company;
+  facts: { text: string; source: string }[]; // claims about the company, each with its own page
+  watches: SampleWatch[];
+  trends: SampleTrend[];
+};

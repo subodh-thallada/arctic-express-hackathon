@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sampleScore } from "./score";
+import { sampleScore, sampleScoreParts } from "./score";
 
 const NOW = new Date("2026-12-03T12:00:00Z");
 const src = (site: string, date: string | null) => ({ url: `https://${site}/a`, title: site, site, date });
@@ -23,5 +23,14 @@ describe("sampleScore", () => {
   it("never exceeds 100", () => {
     const many = ["a", "b", "c", "d", "e", "f"].map((s) => src(`${s}.com`, "2026-12-03"));
     expect(sampleScore(many, NOW)).toBe(100);
+  });
+});
+
+describe("sampleScoreParts", () => {
+  it("splits the score into the four parts", () => {
+    expect(sampleScoreParts([src("a.com", "2026-11-25"), src("b.com", null)], NOW)).toEqual({ sources: 20, recency: 20, movement: 10, fit: 10 });
+  });
+  it("no sources scores nothing", () => {
+    expect(sampleScoreParts([], NOW)).toEqual({ sources: 0, recency: 0, movement: 0, fit: 0 });
   });
 });

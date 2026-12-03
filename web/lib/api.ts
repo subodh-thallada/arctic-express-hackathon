@@ -21,6 +21,7 @@ export type Company = {
   tone: string;
   team: string;
   competitors: string[];
+  never?: string[]; // guardrails: things Kairos must never do for this company
 };
 
 export type Source = { url: string; title: string; site: string; date: string | null };
@@ -41,6 +42,10 @@ export type ActivityEvent = {
   at: string; // ISO time
 };
 
+// How a score was made: the four parts add up to the score (max 40 / 30 / 20 / 10).
+export type ScoreParts = { sources: number; recency: number; movement: number; fit: number };
+export const PART_MAX: ScoreParts = { sources: 40, recency: 30, movement: 20, fit: 10 };
+
 export type TrendStatus = "watching" | "proposed" | "refused";
 export type Trend = {
   id: string;
@@ -49,14 +54,18 @@ export type Trend = {
   score: number; // 0-100, computed by the backend
   status: TrendStatus;
   reason?: string; // why refused, in plain words
+  why?: string; // one line: how the agents read it
+  parts?: ScoreParts;
   sources: Source[];
   proposalId?: string;
   updatedAt: string;
 };
 
-export type Draft = { text: string; video?: { url: string | null; label: string } };
+// video.state: "still" = a still preview only (video is made on Accept), "rendering" = being made,
+// "ready" = the clip (url may still be null in sample mode: a labelled placeholder).
+export type Draft = { text: string; video?: { url: string | null; label: string; state?: "still" | "rendering" | "ready" } };
 
-export type ProposalStatus = "draft" | "accepted" | "rejected" | "published";
+export type ProposalStatus = "draft" | "accepted" | "rejected" | "published" | "taken_down";
 export type Proposal = {
   id: string;
   trendId: string;
@@ -68,6 +77,8 @@ export type Proposal = {
   priceCredits: number;
   status: ProposalStatus;
   rejectReason?: string;
+  learnedFrom?: string; // one line: which past decision shaped this draft
+  autopilot?: boolean; // accepted and published by Autopilot, so it can be taken down
   published?: { channel: Channel; link: string | null }[];
   createdAt: string;
 };
@@ -78,12 +89,38 @@ export type LedgerItem = {
   title: string;
   credits: number; // signed: top-up positive, accept negative, reject 0
   proposalId?: string;
+  reason?: string; // rejected: the one-click reason
   at: string;
 };
 
 export type Wallet = { plan: string; credits: number; items: LedgerItem[] };
 
-export type Mode = { mode: "approve" | "autopilot"; dailyBudget: number; channels: Channel[] };
+export type Mode = {
+  mode: "approve" | "autopilot";
+  dailyBudget: number;
+  channels: Channel[];
+  paused?: boolean; // "Pause everything": no watching, no drafts, no posts
+  focus?: string; // "this week, focus on pricing news": what the watchers look at first
+  videoTiming?: "on_accept" | "first"; // make the video after the yes (default) or before proposing
+};
+
+// A trend from before the user joined: what Kairos would have done (Start, "What you missed").
+export type Missed = { id: string; title: string; date: string | null; score: number; wouldPropose: boolean; reason?: string; sources: Source[] };
+
+// A source the agents watch. The user can switch it off or add one.
+export type Watch = {
+  id: string;
+  label: string;
+  kind: "competitor" | "topic" | "community" | "site";
+  target: string; // a URL or a search phrase
+  on: boolean;
+  addedByUser?: boolean;
+};
+
+// What Kairos took from a decision (accept, reject with a reason, or an edit).
+export type Learning = { id: string; text: string; from: "accept" | "reject" | "edit" | "seed"; at: string };
+
+export type Workspace = { id: string; name: string; url: string };
 
 // What the live stream carries (one SSE "message" each, JSON in data).
 export type LiveMessage =
@@ -123,8 +160,20 @@ export const api = {
     isSample ? sample.reject(id, reason) : call<Proposal>(`/api/proposals/${id}/reject`, { reason }),
   editDraft: (id: string, channel: Channel, text: string) =>
     isSample ? sample.editDraft(id, channel, text) : call<Proposal>(`/api/proposals/${id}/edit`, { channel, text }),
+  takeDown: (id: string) => (isSample ? sample.takeDown(id) : call<Proposal>(`/api/proposals/${id}/takedown`, {})),
+  getMissed: () => (isSample ? sample.getMissed() : call<Missed[]>("/api/missed")),
   publish: (id: string, channel: Channel) =>
     isSample ? sample.publish(id, channel) : call<Proposal>(`/api/proposals/${id}/publish`, { channel }),
+
+  getWatches: () => (isSample ? sample.getWatches() : call<Watch[]>("/api/watches")),
+  setWatch: (id: string, on: boolean) => (isSample ? sample.setWatch(id, on) : call<Watch[]>(`/api/watches/${id}`, { on })),
+  addWatch: (target: string) => (isSample ? sample.addWatch(target) : call<Watch[]>("/api/watches", { target })),
+  getLearnings: () => (isSample ? sample.getLearnings() : call<Learning[]>("/api/learnings")),
+
+  // Workspaces: the demo switches between ready ones. A backend with one workspace may return [].
+  getWorkspaces: () => (isSample ? sample.getWorkspaces() : call<{ active: string; list: Workspace[] }>("/api/workspaces")),
+  selectWorkspace: (id: string) =>
+    isSample ? sample.selectWorkspace(id) : call<{ active: string; list: Workspace[] }>("/api/workspaces/select", { id }),
 
   getWallet: () => (isSample ? sample.getWallet() : call<Wallet>("/api/wallet")),
   // Returns the CREEM checkout URL to open. Sample: a labelled TEST step, no real payment.
