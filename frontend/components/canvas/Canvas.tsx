@@ -80,7 +80,7 @@ const hm = (iso: string, sec = false) => new Date(iso).toLocaleTimeString("en-GB
 
 // Each source and channel in its own mark and colour (public/brand/, see the README credits).
 const LINKEDIN = "M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z";
-function ChannelMark({ c }: { c: Channel }) {
+export function ChannelMark({ c }: { c: Channel }) {
   if (c === "linkedin") return <svg width="18" height="18" fill="#0A66C2" style={{ flex: "none" }} viewBox="0 0 24 24" aria-hidden><path d={LINKEDIN} /></svg>;
   if (c === "tiktok") return <I n="tiktok" style={{ width: 18, height: 18 }} />;
   return <img src={`/brand/${c}.svg`} width={18} height={18} alt="" />;
@@ -1067,7 +1067,7 @@ function Ghost({ row, w, open, onOpen, onClose, onAdd, onFiles }: { row: Row; w:
 
 // The clip, large: it grows out of the tile to the middle of the screen over a dimmed canvas and plays with
 // sound. Escape or a click outside puts it back. Rendered on the body, since the canvas itself is transformed.
-function Player({ src, poster, from, at, onClose, children }: { src: string; poster?: string; from: DOMRect; at: number; onClose: () => void; children?: ReactNode }) {
+export function Player({ src, poster, from, at, onClose, children }: { src: string; poster?: string; from: DOMRect; at: number; onClose: () => void; children?: ReactNode }) {
   const scrim = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [shape, setShape] = useState(9 / 16);
