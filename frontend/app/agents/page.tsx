@@ -1,11 +1,6 @@
-"use client";
-import { Suspense } from "react";
-import { Pipeline } from "@/components/pipeline/Pipeline";
+import { redirect } from "next/navigation";
 
+// Everything lives on one canvas now.
 export default function Page() {
-  return (
-    <Suspense fallback={null}>
-      <Pipeline />
-    </Suspense>
-  );
+  redirect("/canvas");
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api, type Mode, type Wallet } from "@/lib/api";
-import { notifyWallet } from "@/components/Shell";
+import { notifyWallet } from "@/lib/events";
 import { CheckoutSheet } from "./CheckoutSheet";
 import { History } from "./History";
 import { ModeCard } from "./ModeCard";

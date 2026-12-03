@@ -1,11 +1,6 @@
-"use client";
-import { Suspense } from "react";
-import { IntelligenceView } from "@/components/intelligence/IntelligenceView";
+import { redirect } from "next/navigation";
 
+// Everything lives on one canvas now.
 export default function Page() {
-  return (
-    <Suspense fallback={null}>
-      <IntelligenceView />
-    </Suspense>
-  );
+  redirect("/canvas");
 }

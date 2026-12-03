@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { CheckoutSheet } from "@/components/plan/CheckoutSheet";
-import { notifyWallet } from "@/components/Shell";
+import { notifyWallet } from "@/lib/events";
 import { api, REJECT_REASONS, type Channel, type Proposal, type Wallet, type Charge } from "@/lib/api";
 import { channelLabel } from "./DraftPanel";
 import { plural, readError } from "./readError";

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-// The tab is called Agents now.
+// Everything lives on one canvas now.
 export default function Page() {
-  redirect("/agents");
+  redirect("/canvas");
 }
