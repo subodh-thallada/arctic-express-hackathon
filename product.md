@@ -27,8 +27,14 @@ In marketing, time is the issue. A trend is worth something for hours. A startup
 
 ## Why us
 
-- **First to spot.** It reads the web as it is this hour, not a stored library of last month's viral posts.
-- **Fastest to execute.** From trend to finished post in minutes, not a week.
+Other AI content tools give you a library, a calendar, an editor and a set of settings, and you run them. Kairos is different in three ways.
+
+- **One layer.** One screen where you see everything the agents do, the sources they read and how they decide. Nothing else to learn.
+- **Fully autonomous.** It watches, spots, scores, writes, produces and, in Autopilot, posts. Your only job is yes or no, and you can hand that over too.
+- **It learns from what went well.** Every yes, every no with its reason, and every post that worked feed the intelligence layer, so the next proposal fits your company better than the last.
+
+And the two things that make it fast and safe to try:
+- **First to spot, fastest to execute.** It reads the web as it is this hour, not a stored library of last month's viral posts. From trend to finished post in minutes, not a week.
 - **You pay for a yes.** Every other tool we read today bills by the month or by what it generates. Here rejected pieces cost nothing.
 
 ## The pitch in three sentences
@@ -77,6 +83,24 @@ The product must be easy, minimal, and understood in seconds. Four screens, noth
 ## The confidence score
 
 Our own code, built from what Keenable returns and what we store: independent sources (up to 40), how recent (up to 30), movement between our own readings (up to 20), fit to the company (up to 10). Under 50: declined, with the reason shown. 50 to 79: proposed. 80 and over: "act now", and postable in Autopilot. The two thresholds are starting values, not calibrated.
+
+## It gets better over time
+
+The intelligence layer keeps a memory per company and uses it on every new proposal.
+
+| What it learns from | What changes |
+|---|---|
+| Every Accept | More of that kind of trend, format, tone and channel |
+| Every Reject, with its one-click reason ("off brand", "not interesting", "wrong facts") | That kind is proposed less, or not at all; the score's "fit" part moves |
+| Every edit you make before accepting | The writer picks up your wording |
+| How accepted posts performed | Formats and hooks that worked are used again. LATER: it needs the channels connected so results can be read |
+| Trends it caught and trends it missed | The thresholds of the score are tuned on evidence instead of starting values |
+
+On the dashboard this is visible: a proposal says what it learned from, for example "like the post you accepted on Tuesday; shorter, because you cut the last two".
+
+This is also the answer to "what stops a competitor copying it": the memory of what works for this company grows with every decision and stays with Kairos.
+
+Today: accept, reject and edit signals. Reading how posts performed is LATER.
 
 ## How we charge
 
