@@ -1,5 +1,5 @@
 /**
- * The Kairos screen contract (web/README.md, types in web/lib/api.ts), served from the agency's own records. The
+ * The Kairos screen contract (frontend/README.md, types in frontend/lib/api.ts), served from the agency's own records. The
  * Vercel app proxies /api/* here (D-014), so the active workspace is a cookie per visitor: two people looking at
  * the demo never switch each other's company.
  */
@@ -18,7 +18,7 @@ import { store } from "../store";
 import { POST_CHANNELS, type ActivityEvent, type AgentName, type Brand, type Channel, type Drop, type DropKind, type Proposal, type Signal, type Trend, type WatchItem } from "../types";
 import { HttpError, hostOf, newId, now, truncate } from "../util";
 
-/* ------------------------------- Contract shapes (mirror web/lib/api.ts) ------------------------------- */
+/* ------------------------------- Contract shapes (mirror frontend/lib/api.ts) ------------------------------- */
 
 type Source = { url: string; title: string; site: string; date: string | null };
 type KTrend = {

@@ -1,5 +1,5 @@
 /**
- * The Kairos contract (web/lib/api.ts) over HTTP with an in-memory store and Creem stubbed at fetch: workspaces are a
+ * The Kairos contract (frontend/lib/api.ts) over HTTP with an in-memory store and Creem stubbed at fetch: workspaces are a
  * cookie per visitor, decisions move the ledger and leave learnings, switching a site off rescores its trend.
  */
 import type { AddressInfo } from "node:net";

@@ -60,7 +60,7 @@ export function createApp() {
   // Webhooks read the raw body for signature checks, so they mount before the JSON parser.
   app.use("/api/webhooks", webhooks);
   app.use(express.json({ limit: "1mb" }));
-  // The Kairos screens (web/), reached through the Vercel proxy (D-014).
+  // The Kairos screens (frontend/), reached through the Vercel proxy (D-014).
   app.use("/k/api", contractRouter());
 
   app.get("/health", (_req, res) => void res.json({ ok: true, at: now() }));

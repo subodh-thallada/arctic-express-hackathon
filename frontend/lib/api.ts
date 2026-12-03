@@ -1,0 +1,230 @@
+// The one client the screens use. NEXT_PUBLIC_API_BASE empty = built-in sample data and a
+// scripted live replay; set = the teammates' backend. Wiring guide: web/README.md.
+import * as sample from "./sample";
+
+// ---- Shapes the backend returns -------------------------------------------------------
+
+export type Channel = "linkedin" | "instagram" | "x" | "youtube" | "tiktok";
+export const CHANNELS: { id: Channel; label: string }[] = [
+  { id: "linkedin", label: "LinkedIn" },
+  { id: "instagram", label: "Instagram Reel" },
+  { id: "x", label: "X" },
+  { id: "youtube", label: "YouTube" },
+  { id: "tiktok", label: "TikTok" },
+];
+
+export type Company = {
+  url: string;
+  name: string;
+  sells: string;
+  audience: string;
+  tone: string;
+  team: string;
+  competitors: string[];
+  never?: string[]; // guardrails: things Kairos must never do for this company
+};
+
+export type Source = { url: string; title: string; site: string; date: string | null };
+
+export type AgentName = "Watcher" | "Verifier" | "Writer" | "Video" | "Publisher";
+export const AGENTS: AgentName[] = ["Watcher", "Verifier", "Writer", "Video", "Publisher"];
+
+// One thing an agent did. kind "trigger" = a trend crossed the threshold.
+export type ActivityEvent = {
+  id: string;
+  agent: AgentName;
+  action: string; // "Reading", "Checking", "Writing the LinkedIn post" ...
+  kind: "read" | "think" | "score" | "refuse" | "trigger" | "make" | "ready" | "idle";
+  note: string; // one line of what it thinks
+  sourceUrl?: string;
+  trendId?: string;
+  score?: number;
+  at: string; // ISO time
+};
+
+// How a score was made: the four parts add up to the score (max 40 / 30 / 20 / 10).
+export type ScoreParts = { sources: number; recency: number; movement: number; fit: number };
+export const PART_MAX: ScoreParts = { sources: 40, recency: 30, movement: 20, fit: 10 };
+
+export type TrendStatus = "watching" | "proposed" | "refused";
+export type Trend = {
+  id: string;
+  title: string;
+  kind: "competitor" | "community" | "topic";
+  score: number; // 0-100, computed by the backend
+  status: TrendStatus;
+  reason?: string; // why refused, in plain words
+  why?: string; // one line: how the agents read it
+  parts?: ScoreParts;
+  // A trending video this trend is about, shown with the platform's own player. Its format is remade;
+  // its footage is never reused.
+  reference?: { url: string; platform: Channel };
+  sources: Source[];
+  proposalId?: string;
+  updatedAt: string;
+};
+
+// video.state: "still" = a still preview only (video is made on Accept), "rendering" = being made,
+// "ready" = the clip (url may still be null in sample mode: a labelled placeholder).
+export type Draft = { text: string; video?: { url: string | null; label: string; state?: "still" | "rendering" | "ready" } };
+
+export type ProposalStatus = "draft" | "accepted" | "rejected" | "published" | "taken_down";
+export type Proposal = {
+  id: string;
+  trendId: string;
+  title: string;
+  why: string;
+  score: number;
+  sources: Source[];
+  drafts: Partial<Record<Channel, Draft>>;
+  priceCredits: number;
+  status: ProposalStatus;
+  rejectReason?: string;
+  learnedFrom?: string; // one line: which past decision shaped this draft
+  autopilot?: boolean; // accepted and published by Autopilot, so it can be taken down
+  published?: { channel: Channel; link: string | null }[];
+  createdAt: string;
+};
+
+export type LedgerItem = {
+  id: string;
+  kind: "accepted" | "rejected" | "topup";
+  title: string;
+  credits: number; // signed: top-up positive, accept negative, reject 0
+  proposalId?: string;
+  reason?: string; // rejected: the one-click reason
+  transactionId?: string; // the CREEM transaction behind a debit or top-up; never set in sample mode
+  at: string;
+};
+
+// What a real Accept charged. Sample mode never returns it, so no fake transaction is ever shown.
+export type Charge = { provider: "creem"; transactionId: string; test: boolean };
+
+export type Wallet = { plan: string; credits: number; items: LedgerItem[] };
+
+export type Mode = {
+  mode: "approve" | "autopilot";
+  dailyBudget: number;
+  channels: Channel[];
+  paused?: boolean; // "Pause everything": no watching, no drafts, no posts
+  focus?: string; // "this week, focus on pricing news": what the watchers look at first
+  videoTiming?: "on_accept" | "first"; // make the video after the yes (default) or before proposing
+  // How often to post: Kairos picks the best moment inside it, and makes an evergreen piece if nothing moves.
+  rhythm?: { count: number; per: "day" | "week" };
+  follow?: Channel[]; // platform trend pages to follow (Instagram, TikTok, YouTube, LinkedIn, X)
+};
+
+// A trend from before the user joined: what Kairos would have done (Start, "What you missed").
+export type Missed = { id: string; title: string; date: string | null; score: number; wouldPropose: boolean; reason?: string; sources: Source[] };
+
+// A source the agents watch. The user can switch it off or add one.
+export type Watch = {
+  id: string;
+  label: string;
+  kind: "competitor" | "topic" | "community" | "site";
+  target: string; // a URL or a search phrase
+  on: boolean;
+  addedByUser?: boolean;
+};
+
+// What Kairos took from a decision (accept, reject with a reason, or an edit).
+export type Learning = { id: string; text: string; from: "accept" | "reject" | "edit" | "drop" | "seed"; at: string; dropId?: string };
+
+// "The drop": something the user gives Kairos so it gets better. Sample mode keeps files in the
+// browser only (name and size, never uploaded).
+export type DropKind = "own_post" | "demo" | "brand" | "document" | "liked_link" | "date" | "note";
+export type Drop = { id: string; kind: DropKind; name: string; detail?: string; changed: string; at: string };
+
+export type Workspace = { id: string; name: string; url: string };
+
+// What the live stream carries (one SSE "message" each, JSON in data).
+export type LiveMessage =
+  | { type: "activity"; event: ActivityEvent }
+  | { type: "trend"; trend: Trend }
+  | { type: "proposal"; proposal: Proposal };
+
+export const REJECT_REASONS = ["Off brand", "Not interesting", "Wrong facts"] as const;
+// Score bands used on screen; the backend decides the status, these only colour the bar.
+export const THRESHOLD = { propose: 80, refuse: 50 };
+
+// ---- Calls --------------------------------------------------------------------------
+
+const RAW = process.env.NEXT_PUBLIC_API_BASE ?? "";
+// "same-origin": this app's own /api, which next.config.ts proxies to the backend, so the workspace cookie and the
+// live stream stay on one origin (D-014).
+const BASE = RAW === "same-origin" ? "" : RAW;
+export const isSample = RAW === "";
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    // fetch only throws when nothing answered (down, wrong port, CORS): say that in words.
+    throw new Error(`Cannot reach the backend at ${BASE}. Is it running, and does it allow this origin (CORS)?`);
+  }
+  if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  readSite: (url: string) => (isSample ? sample.readSite(url) : call<Company>("/api/company/read", { url })),
+  saveCompany: (c: Company) => (isSample ? sample.saveCompany(c) : call<Company>("/api/company", c)),
+  getCompany: () => (isSample ? sample.getCompany() : call<Company | null>("/api/company")),
+
+  getTrends: () => (isSample ? sample.getTrends() : call<Trend[]>("/api/trends")),
+  getProposal: (id: string) => (isSample ? sample.getProposal(id) : call<Proposal>(`/api/proposals/${id}`)),
+  accept: (id: string) =>
+    isSample ? sample.accept(id) : call<{ proposal: Proposal; wallet: Wallet; charge?: Charge }>(`/api/proposals/${id}/accept`, {}),
+  reject: (id: string, reason: string) =>
+    isSample ? sample.reject(id, reason) : call<Proposal>(`/api/proposals/${id}/reject`, { reason }),
+  editDraft: (id: string, channel: Channel, text: string) =>
+    isSample ? sample.editDraft(id, channel, text) : call<Proposal>(`/api/proposals/${id}/edit`, { channel, text }),
+  takeDown: (id: string) => (isSample ? sample.takeDown(id) : call<Proposal>(`/api/proposals/${id}/takedown`, {})),
+  getMissed: () => (isSample ? sample.getMissed() : call<Missed[]>("/api/missed")),
+  publish: (id: string, channel: Channel) =>
+    isSample ? sample.publish(id, channel) : call<Proposal>(`/api/proposals/${id}/publish`, { channel }),
+
+  getWatches: () => (isSample ? sample.getWatches() : call<Watch[]>("/api/watches")),
+  setWatch: (id: string, on: boolean) => (isSample ? sample.setWatch(id, on) : call<Watch[]>(`/api/watches/${id}`, { on })),
+  addWatch: (target: string) => (isSample ? sample.addWatch(target) : call<Watch[]>("/api/watches", { target })),
+  getDrops: () => (isSample ? sample.getDrops() : call<Drop[]>("/api/drops")),
+  addDrop: (d: { kind: DropKind; name: string; detail?: string }) => (isSample ? sample.addDrop(d) : call<Drop[]>("/api/drops", d)),
+  removeDrop: (id: string) => (isSample ? sample.removeDrop(id) : call<Drop[]>(`/api/drops/${id}/remove`, {})),
+  // The last agent events, oldest first (the live stream only carries what happens from now on).
+  getActivity: () => (isSample ? sample.getActivity() : call<ActivityEvent[]>("/api/activity")),
+  getLearnings: () => (isSample ? sample.getLearnings() : call<Learning[]>("/api/learnings")),
+
+  // Workspaces: the demo switches between ready ones. A backend with one workspace may return [].
+  getWorkspaces: () => (isSample ? sample.getWorkspaces() : call<{ active: string; list: Workspace[] }>("/api/workspaces")),
+  selectWorkspace: (id: string) =>
+    isSample ? sample.selectWorkspace(id) : call<{ active: string; list: Workspace[] }>("/api/workspaces/select", { id }),
+
+  getWallet: () => (isSample ? sample.getWallet() : call<Wallet>("/api/wallet")),
+  // Returns the CREEM checkout URL to open. Sample: a labelled TEST step, no real payment.
+  topUp: () => (isSample ? sample.topUp() : call<{ checkoutUrl: string; test: boolean }>("/api/wallet/topup", {})),
+  getMode: () => (isSample ? sample.getMode() : call<Mode>("/api/mode")),
+  setMode: (m: Mode) => (isSample ? sample.setMode(m) : call<Mode>("/api/mode", m)),
+
+  // Live agents and trends. Backend: SSE at /api/live. Returns a stop function.
+  live(onMessage: (m: LiveMessage) => void): () => void {
+    if (isSample) return sample.startReplay(onMessage);
+    const es = new EventSource(BASE + "/api/live");
+    es.onmessage = (e) => {
+      try {
+        onMessage(JSON.parse(e.data) as LiveMessage);
+      } catch {
+        // one malformed message must not stop the stream
+      }
+    };
+    return () => es.close();
+  },
+  // Sample only: restart the scripted replay from the beginning.
+  resetSample: () => sample.reset(),
+  // Sample only: stands in for the CREEM test checkout plus its webhook.
+  sampleCompleteTopUp: () => sample.completeTestTopUp(),
+};

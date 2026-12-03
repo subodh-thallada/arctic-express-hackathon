@@ -53,14 +53,14 @@ Prices are env overrides too (Q-005): `CREDITS_PER_POST`, `CREDITS_PER_VIDEO`, `
 `TREND_MIN_SOURCES`, `TREND_WINDOW_HOURS`, `VIRAL_THRESHOLD`, `MAX_PROPOSALS_PER_SCAN`, `VIDEO_RENDER_ON`
 (`accept` or `proposal`, D-011), `AUTOPILOT_REQUIRES_PLAN`.
 
-## The Kairos app (web/) and where it runs
+## The Kairos app (frontend/) and where it runs
 
 ```
-browser ──▶ https://kairos-agency-gamma.vercel.app  (web/, Next.js on Vercel)
+browser ──▶ https://kairos-agency-gamma.vercel.app  (frontend/, Next.js on Vercel)
               /api/*  ── rewrite (next.config.ts) ──▶  Boat VM  /k/api/*  (this server, contract.ts)
 ```
 
-`/k/api` serves the screen contract written in `web/README.md` (types in `web/lib/api.ts`) from the agency's own
+`/k/api` serves the screen contract written in `frontend/README.md` (types in `frontend/lib/api.ts`) from the agency's own
 records (D-014): company card, scored trends with their four parts, packs with drafts per channel, wallet and ledger,
 mode (Review or Autopilot, daily budget, pause, focus, video timing), the watch list, learnings, the drop, what you
 missed, workspaces, and `/live` (Server-Sent Events: the current trends and packs on connect, then every agent step).

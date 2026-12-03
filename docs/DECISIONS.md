@@ -60,7 +60,7 @@ Independent sources up to 40, recency up to 30, movement between our own reading
 Rationale: product.md (v9, "The confidence score") is the team's spec and the Kairos screens draw this score; the earlier rule (3+ independent hosts, fit 0.6) was the agent's own starting point
 Source: team (product.md v9), 2026-12-03 · Decided: 2026-12-03 · Supersedes: the trend rule described in R2
 
-## D-014 — The Kairos frontend in web/ runs on Vercel and talks to the agency through a same-origin proxy
-web/ (Philipp's three-place app) is unchanged apart from a `same-origin` setting: Vercel proxies /api/* to the Boat backend's /k/api/*, which serves the contract in web/README.md from the agency's own records. The active workspace is an HttpOnly cookie per visitor; the backend's token-guarded /api stays the admin API. Ready workspaces are brands marked showcase.
-Rationale: user on 2026-12-03 asked for the frontend "fully working" and deployed with the Vercel CLI; a teammate had already built web/ against a written contract, so wiring it beats a second frontend. Vercel cannot host the 24/7 scheduler, so the backend stays on Boat
+## D-014 — The Kairos frontend (frontend/, first built as web/) runs on Vercel and talks to the agency through a same-origin proxy
+frontend/ (Philipp's app) is unchanged apart from a `same-origin` setting: Vercel proxies /api/* to the Boat backend's /k/api/*, which serves the contract in frontend/README.md from the agency's own records. The active workspace is an HttpOnly cookie per visitor; the backend's token-guarded /api stays the admin API. Ready workspaces are brands marked showcase.
+Rationale: user on 2026-12-03 asked for the frontend "fully working" and deployed with the Vercel CLI; a teammate had already built the app against a written contract, so wiring it beats a second frontend. Vercel cannot host the 24/7 scheduler, so the backend stays on Boat
 Source: user + agent, 2026-12-03 · Decided: 2026-12-03 · Supersedes: —
