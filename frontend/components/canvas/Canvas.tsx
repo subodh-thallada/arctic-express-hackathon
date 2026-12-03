@@ -1,6 +1,6 @@
 "use client";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Ban, Check, FileText, Hourglass, Lightbulb, Pin, Plus, Sparkles, X } from "lucide-react";
 import { api, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace } from "@/lib/api";
 import { nextSwungId, wakeDrop } from "./motion/DotField.client";
@@ -65,6 +65,9 @@ const WIDE: Record<StackId, number> = { company: 220, intelligence: 300, monitor
 const GAPS: Partial<Record<StackId, number>> = { company: 56, intelligence: 48, monitor: 104, generation: 56 };
 // The feed lists what each call returned, the moment it returns (the working row above shows the call itself).
 const FIT_PAD = 0.2; // the stacks span ~80 % of the window (team, 2026-12-03)
+const FRAME_MIN = 600; // five insights, two calls at work and the Keenable panel under them: the usual run never moves the camera
+const FEED_ROWS = 4;
+const FEED_STEP = 34; // a feed line (32) and the gap under it
 const KEEN: ActivityEvent["kind"][] = ["finding", "monitor_created", "monitor_checked", "monitor_fired"];
 const hm = (iso: string, sec = false) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(sec ? { second: "2-digit" } : {}) });
 
@@ -136,6 +139,8 @@ const KN_ICON: Record<Knowledge["kind"], ReactNode> = {
 };
 const generating = (p: Proposal) => Object.values(p.drafts).some((d) => d?.video?.state === "rendering");
 type Wire = { id: string; d: string; on?: boolean; a: [number, number]; b: [number, number]; draw?: string; ghost?: boolean };
+// What a wire runs to ("k", "work", "src", "badge", "tile", "ch"): the stylesheet times its drawing by it.
+const wireTo = (id: string) => id.slice(id.indexOf(">") + 1).split(":")[0];
 const curve = (a: [number, number], b: [number, number]) => {
   const k = Math.max(24, (b[0] - a[0]) / 2);
   return `M${a[0]},${a[1]} C${a[0] + k},${a[1]} ${b[0] - k},${b[1]} ${b[0]},${b[1]}`;
@@ -183,9 +188,17 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
   }
   // Every Keenable call still working: a black row with its method, until its result comes back.
   const keen = d.activity.filter((e) => e.agent === "Keenable");
-  const done = new Set(keen.filter((e) => e.kind === "finding").map((e) => e.findingId));
-  for (const e of keen.filter((e) => (e.kind === "research_search" || e.kind === "research_fetch") && !done.has(e.findingId)))
-    row({ id: `work:${e.findingId ?? e.id}`, stack: "intelligence", look: "live", tag: e.method, title: e.note || e.result || "", icon: null, from: "site" });
+  // The row is as tall as the insight it turns into. When its call returned one (the result's note is the
+  // insight's text), it stays the moment longer until that insight is on the canvas, so black settles into
+  // white in one place; a call that found nothing new leaves at once.
+  const found = new Map(keen.filter((e) => e.kind === "finding").map((e) => [e.findingId, e]));
+  const landed = (f: ActivityEvent) => d.knowledge.some((k) => k.id === f.findingId || k.text === f.note);
+  const working = (e: ActivityEvent) => {
+    const f = found.get(e.findingId);
+    return !f || (!!f.note && f.note !== f.result && !landed(f) && now - Date.parse(f.at) < 1500);
+  };
+  for (const e of keen.filter((e) => (e.kind === "research_search" || e.kind === "research_fetch") && working(e)))
+    row({ id: `work:${e.findingId ?? e.id}`, stack: "intelligence", look: "live", tag: e.method, title: e.note || e.result || "", icon: null, from: "site", h: 36 });
   if (!d.watches.length) ghosts("intelligence");
   if (!empty) row({ id: "+intelligence", stack: "intelligence", title: "add", icon: <I n="plus" />, ghost: "intelligence" });
 
@@ -233,6 +246,8 @@ export function Canvas() {
   const [typing, setTyping] = useState<StackId | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [fontsReady, setFontsReady] = useState(false);
+  // What is on the canvas when it opens is simply there; only what arrives afterwards draws and settles in.
+  const [armed, setArmed] = useState(false);
   const fitted = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const seen = useRef<Set<string> | null>(null);
@@ -290,6 +305,13 @@ export function Canvas() {
     return lay(rows, moves, labels, GAPS);
   }, [rows, moves]);
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
+  const shownOnce = !!laid;
+  useEffect(() => {
+    if (!shownOnce) return setArmed(false);
+    const id = setTimeout(() => setArmed(true), 600);
+    return () => clearTimeout(id);
+  }, [shownOnce]);
+  const working = rows.some((r) => r.look === "live");
 
   // The many-minions web: each item has a home from the layout; neighbours in a stack follow a drag.
   const web: KnowledgeWeb = useMemo(() => {
@@ -346,14 +368,19 @@ export function Canvas() {
     if (drop) stir.current?.(p.x * cam.scale + cam.x, p.y * cam.scale + cam.y, strength);
   }, [motion.state, motion.holding, web, laid]);
 
+  const frame = useRef(0);
+  const feedTop = useRef(0);
+  const glide = useRef(0);
   const bounds = useMemo(() => {
     if (!laid) return { x: 0, y: 0, w: 1, h: 1 };
     const last = laid.stacks[laid.stacks.length - 1];
     const tall = Math.max(...laid.stacks.map((x) => x.h));
     const intel = laid.stacks.find((x) => x.id === "intelligence");
     const mon = laid.stacks.find((x) => x.id === "monitor");
-    const feed = intel && mon ? Math.max(intel.h, mon.h) + 24 + 180 : 0; // the Keenable panel under them
-    return { x: -24, y: -24, w: last.x + last.w + 48, h: Math.max(tall, feed) + 48 };
+    const feed = intel && mon ? Math.max(feedTop.current, intel.h, mon.h) + 24 + 180 : 0; // the Keenable panel under them
+    // The camera holds still while rows come and go: the frame it fits only ever grows.
+    frame.current = Math.max(frame.current, tall, feed, FRAME_MIN);
+    return { x: -24, y: -24, w: last.x + last.w + 48, h: frame.current + 48 };
   }, [laid]);
   // The canvas fills the window: fitted on load, when the window changes and as the stacks grow, until the
   // user pans or zooms it themselves.
@@ -361,6 +388,13 @@ export function Canvas() {
   const boundsKey = `${Math.round(bounds.w)}x${Math.round(bounds.h)}`;
   useEffect(() => {
     if (laid && fontsReady && (!fitted.current || !touched.current)) {
+      // The first fit is simply there; a later one glides (canvas.module.css .board[data-glide]).
+      const el = box.current;
+      if (el && armed) {
+        el.dataset.glide = "";
+        window.clearTimeout(glide.current);
+        glide.current = window.setTimeout(() => delete el.dataset.glide, 560);
+      }
       fit(bounds, FIT_PAD);
       fitted.current = true;
     }
@@ -507,7 +541,9 @@ export function Canvas() {
 
   const stackAt = (st: StackId) => STACKS.indexOf(st);
   const intel = laid.stacks.find((x) => x.id === "intelligence")!;
-  const feedAt = { x: intel.x, y: Math.max(intel.h, monStack.h) + 24, w: monStack.x + monStack.w - intel.x };
+  // The panel sits under the tallest the two stacks have been: it steps down as they grow and never bobs back up.
+  feedTop.current = Math.max(feedTop.current, intel.h, monStack.h);
+  const feedAt = { x: intel.x, y: feedTop.current + 24, w: monStack.x + monStack.w - intel.x };
   const delay = (r: Entry) => (building ? { animationDelay: `${stackAt(r.stack) * 140 + laid.order[r.stack].indexOf(r) * 60}ms` } : undefined);
   const wiresAt = STACKS.length * 140 + 300;
   const pop = selected ? popFor(selected) : null;
@@ -580,13 +616,22 @@ export function Canvas() {
           else if (e.dataTransfer.files.length) void addFiles(e.dataTransfer.files);
         }}
       >
-        <div className={s.world} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+        <div className={s.world} data-armed={armed || undefined} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
           <svg className={`${s.wires} ${building ? s.wiresIn : ""}`} style={building ? { animationDelay: `${wiresAt}ms` } : undefined} width={1} height={1} aria-hidden>
-            {[...wires, ...(pastWire ? [pastWire] : [])].sort((a, b) => Number(!!a.on) - Number(!!b.on)).map((w) => (
-              <g key={w.draw ? `${w.id}@${w.draw}` : w.id}>
-                <path className={s.wire} d={w.d} data-on={w.on || undefined} data-ghost={w.ghost || undefined} pathLength={w.draw ? 1 : undefined} data-draw={w.draw ? "" : undefined} />
-                <circle className={s.ring} cx={w.a[0]} cy={w.a[1]} r={3.5} data-on={w.on || undefined} />
-                <circle className={s.ring} cx={w.b[0]} cy={w.b[1]} r={3.5} data-on={w.on || undefined} />
+            {/* Every wire is a grey line that draws itself once; the black of a live one is a second line drawn
+                over it when it goes live, so nothing is re-ordered and nothing draws twice. */}
+            {[...wires, ...(pastWire ? [pastWire] : [])].map((w) => (
+              <g key={w.ghost ? `${w.id}~` : w.id}>
+                <path className={s.wire} d={w.d} data-ghost={w.ghost || undefined} data-to={wireTo(w.id)} pathLength={w.ghost ? undefined : 1} />
+                <circle className={s.ring} cx={w.a[0]} cy={w.a[1]} r={3.5} />
+                <circle className={s.ring} cx={w.b[0]} cy={w.b[1]} r={3.5} data-end="" />
+              </g>
+            ))}
+            {wires.filter((w) => w.on).map((w) => (
+              <g key={`${w.id}@${w.draw ?? ""}`}>
+                <path className={s.wireOn} d={w.d} data-to={wireTo(w.id)} pathLength={1} />
+                <circle className={s.ring} cx={w.a[0]} cy={w.a[1]} r={3.5} data-on="" />
+                <circle className={s.ring} cx={w.b[0]} cy={w.b[1]} r={3.5} data-on="" data-end="" />
               </g>
             ))}
           </svg>
@@ -599,7 +644,7 @@ export function Canvas() {
                 {l.word}
                 {l.brand && <img src={l.brand.src} width={16} height={16} alt="" />}
                 {l.brand && <span className={s.nm}>{l.brand.name}</span>}
-                {l.brand?.live && <span className={s.pulse} aria-label="live" />}
+                {l.brand?.live && <span className={s.pulse} data-working={working || undefined} aria-label="live" />}
               </div>
             );
           })}
@@ -618,7 +663,7 @@ export function Canvas() {
             const style = { transform: `translate(${b.x}px, ${b.y}px)`, width: b.w, ...delay(r) } as React.CSSProperties;
             if (r.ghost)
               return (
-                <div key={r.id} className={cls} style={style} data-card data-ui>
+                <div key={r.id} className={`${cls} ${s.slot}`} style={style} data-card data-ui>
                   <Ghost row={r} w={b.w} open={typing === r.ghost} onOpen={() => setTyping(r.ghost!)} onClose={() => setTyping(null)} onAdd={(t) => void add(r.ghost!, t)} onFiles={(f) => void addFiles(f)} />
                 </div>
               );
@@ -627,7 +672,7 @@ export function Canvas() {
               motion.hold(e, r.id);
             };
             return (
-              <div key={r.id} className={cls} style={style} data-card data-row={r.id} data-held={motion.holding === r.id || undefined} data-selected={selected === r.id || undefined} onPointerDown={hold}>
+              <div key={r.id} className={cls} style={style} data-card data-row={r.id} data-settle={r.look === "chip" && r.origin === "kairos" ? "" : undefined} data-held={motion.holding === r.id || undefined} data-selected={selected === r.id || undefined} onPointerDown={hold}>
                 {r.id === "site" && <SiteField url={data.company.url || undefined} first={!data.company.url} busy={starting} onSubmit={(u) => void start(u)} />}
                 {r.kind === "row" && r.id !== "site" && (
                   <div
@@ -644,7 +689,7 @@ export function Canvas() {
                     </span>
                     {r.fresh && <span className={s.tm}>{r.fresh}</span>}
                     {r.pinned && <Pin className={s.i} />}
-                    {r.dot && <span className={r.dot === "live" ? s.pulse : s.waitDot} />}
+                    {r.dot && <span className={r.dot === "live" ? s.pulse : s.waitDot} data-fired={r.dot === "live" ? "" : undefined} />}
                     <Acts r={r} onRemove={() => void remove(r.id)} onPin={() => void pin(r.id)} />
                   </div>
                 )}
@@ -678,7 +723,7 @@ export function Canvas() {
             </button>
           )}
 
-          <Feed events={data.activity} at={feedAt} watches={data.watches} />
+          <Feed events={data.activity} at={feedAt} watches={data.watches} working={working} />
 
           {pop && popAt && (
             <div className={`${s.g} ${s.pop}`} style={{ left: popAt.x, top: popAt.y }} data-ui onPointerDown={(e) => e.stopPropagation()}>
@@ -857,29 +902,45 @@ function Art() {
   );
 }
 
-// What Keenable is doing, live: its last four calls, newest on top.
-function Feed({ events, at, watches }: { events: ActivityEvent[]; at: { x: number; y: number; w: number }; watches: Watch[] }) {
-  const last = events.filter((e) => e.agent === "Keenable" && KEEN.includes(e.kind)).slice(-4).reverse();
+// What Keenable is doing, live: its last four calls, newest on top. The panel keeps one size; a new line
+// moves the whole strip down by one, in under the header, and the oldest leaves under the foot.
+function Feed({ events, at, watches, working }: { events: ActivityEvent[]; at: { x: number; y: number; w: number }; watches: Watch[]; working: boolean }) {
+  const last = events.filter((e) => e.agent === "Keenable" && KEEN.includes(e.kind)).slice(-(FEED_ROWS + 1)).reverse();
+  const strip = useRef<HTMLDivElement>(null);
+  const top = last[0]?.id;
+  const was = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const el = strip.current, before = was.current;
+    was.current = top;
+    if (!el || !top || before === undefined || before === top || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // From where the strip is now, so a line that arrives mid-move does not make it jump.
+    const now = parseFloat(getComputedStyle(el).translate.split(" ")[1] ?? "") || 0;
+    el.animate([{ translate: `0 ${now - FEED_STEP}px` }, { translate: "0 0" }], { duration: 280, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+  }, [top]);
   if (!last.length) return null;
   const icon = (m?: string) => (m === "Monitor" ? "radar" : m === "Fetch" ? "download" : "search");
   return (
-    <div className={`${glass.glass} ${menu.menu} ${s.feed}`} style={{ left: at.x, top: at.y, width: at.w }} data-ui>
+    <div className={`${glass.glass} ${menu.menu} ${s.feed}`} style={{ transform: `translate(${at.x}px, ${at.y}px)`, width: at.w }} data-ui>
       <div className={menu.head}>
-        <span className={s.feedHead}><img src="/brand/keenable.png" width={16} height={16} alt="" />Keenable, live<span className={s.pulse} /></span>
-        <span className={menu.counter}>last {last.length}</span>
+        <span className={s.feedHead}><img src="/brand/keenable.png" width={16} height={16} alt="" />Keenable, live<span className={s.pulse} data-working={working || undefined} /></span>
+        <span className={menu.counter}>last {Math.min(last.length, FEED_ROWS)}</span>
       </div>
-      {last.map((e) => {
-        const w = e.watchId ? watches.find((x) => x.id === e.watchId) : undefined;
-        return (
-          <div key={e.id} className={`${menu.row} ${s.feedRow}`}>
-            <span className={s.tm}>{hm(e.at, true)}</span>
-            <span className={menu.icon}><I n={icon(e.method)} /></span>
-            {w ? <SourceMark w={w} size={16} /> : e.sourceUrl ? <I n="globe" /> : <I n="search" />}
-            <span className={menu.label}>{e.result}</span>
-            <span className={menu.value}>{e.method}</span>
-          </div>
-        );
-      })}
+      <div className={s.feedList} style={{ height: FEED_ROWS * FEED_STEP - 2 }}>
+        <div ref={strip} className={s.feedStrip}>
+          {last.map((e) => {
+            const w = e.watchId ? watches.find((x) => x.id === e.watchId) : undefined;
+            return (
+              <div key={e.id} className={`${menu.row} ${s.feedRow}`}>
+                <span className={s.tm}>{hm(e.at, true)}</span>
+                <span className={menu.icon}><I n={icon(e.method)} /></span>
+                {w ? <SourceMark w={w} size={16} /> : e.sourceUrl ? <I n="globe" /> : <I n="search" />}
+                <span className={menu.label}>{e.result}</span>
+                <span className={menu.value}>{e.method}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

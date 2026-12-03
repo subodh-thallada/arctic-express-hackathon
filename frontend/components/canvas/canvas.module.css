@@ -12,6 +12,8 @@
 .board { position: absolute; inset: 0; touch-action: none; cursor: default; }
 .board[data-panning] { cursor: grabbing; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+/* A fit the canvas makes on its own glides; a pan or a zoom by hand follows the hand at once. */
+.board[data-glide] .world { transition: transform 480ms var(--ease-in-out); }
 
 .mono { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
 .g { position: relative; border-radius: var(--r); background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%); box-shadow: var(--glass-shadow); }
@@ -35,7 +37,7 @@
 .t { position: absolute; height: 24px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .t .i { color: var(--mute); }
 .t em { font-style: normal; color: var(--faint); margin-left: 4px; }
-.item { position: absolute; left: 0; top: 0; will-change: transform; }
+.item { position: absolute; left: 0; top: 0; will-change: transform; transition: opacity 220ms var(--ease), translate 220ms var(--ease); }
 .item[data-held] { z-index: 10; }
 .n { height: 48px; padding: 0 14px 0 12px; display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; cursor: grab; transition: box-shadow 160ms var(--ease), transform 160ms var(--ease); }
 .n > span { flex: 1 0 auto; overflow: hidden; text-overflow: ellipsis; }
@@ -85,11 +87,14 @@
 
 /* wiring */
 .wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.wire { fill: none; stroke: var(--wire); stroke-width: 1; }
-.wire[data-on] { stroke: var(--accent-line); stroke-width: 2; }
-.wire[data-draw] { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 900ms var(--ease) forwards; }
-@keyframes draw { to { stroke-dashoffset: 0; } }
-.ring { fill: var(--paper); stroke: var(--ring); stroke-width: 1.5; }
+/* A wire draws itself once, from the row it comes from to the row it reaches (pathLength 1). The black of a
+   live wire is a second line drawn over the grey when it goes live. */
+.wire { fill: none; stroke: var(--wire); stroke-width: 1; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 480ms var(--ease-in-out), stroke 420ms var(--ease), stroke-width 420ms var(--ease); }
+.wireOn { fill: none; stroke: var(--accent-line); stroke-width: 2; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 520ms var(--ease-in-out); }
+/* The decision travels: monitor to score first, then score to video. */
+.wireOn[data-to="tile"] { transition-delay: 360ms; }
+.ring { fill: var(--paper); stroke: var(--ring); stroke-width: 1.5; transition: opacity 200ms var(--ease); }
+.ring[data-end] { transition-delay: 280ms; }
 .ring[data-on] { stroke: var(--accent-line); }
 .badge { position: absolute; width: 64px; height: 32px; padding: 0; justify-content: center; gap: 5px; color: var(--accent-line); font-variant-numeric: tabular-nums; z-index: 7; }
 .badge .i { width: 13px; height: 13px; }
@@ -108,18 +113,18 @@
 .toast { position: absolute; left: 50%; bottom: 88px; transform: translateX(-50%); padding: 10px 16px; display: flex; align-items: center; gap: 8px; font-size: 13px; z-index: 40; animation: lateIn 220ms var(--ease) both; }
 .toast .i { color: var(--acc); }
 
-/* the canvas assembles itself on entry, and a new item pops in */
-.in { animation: build 260ms var(--ease) both; }
-/* scale and translate, not transform: an item's place is its transform, and an entrance must not replace it */
-@keyframes build { from { opacity: 0; scale: 0.95; } to { opacity: 1; scale: 1; } }
-.lateIn { animation: lateIn 300ms var(--ease) both; }
-@keyframes lateIn { from { opacity: 0; translate: 0 4px; } to { opacity: 1; translate: 0 0; } }
-.wiresIn { animation: fade 500ms var(--ease) both; }
+/* Entrances. Whatever arrives on the canvas rises 6 px as it fades in; nothing scales up from nothing, nothing
+   bounces. The start values are in the @starting-style block at the foot of this sheet. */
+.in { animation: build 220ms var(--ease) both; }
+/* translate, not transform: an item's place is its transform, and an entrance must not replace it */
+@keyframes build { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+.lateIn { animation: lateIn 220ms var(--ease) both; }
+@keyframes lateIn { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+.wiresIn { animation: fade 320ms var(--ease) both; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .in, .lateIn, .wiresIn, .toast, .wire[data-draw], .gen, .gen .i { animation: none; }
-  .wire[data-draw] { stroke-dashoffset: 0; }
+  .in, .lateIn, .wiresIn, .toast { animation: none; }
 }
 
 /* The website field: the first Company row, and alone and larger on an empty canvas */
@@ -146,22 +151,28 @@
 .try button:hover { color: var(--ink); }
 .err { font-size: 13px; color: var(--mute); max-width: 520px; text-align: center; }
 
-/* One video at a time: while it is made the portrait tile shows an indeterminate bar, then the clip pops in */
-.making { background: var(--tile-gen); background-size: 220% 100%, 100% 100%; animation: shimmer 1.6s linear infinite; box-shadow: var(--edge-gen); }
+/* One video at a time: while it is made the portrait tile is quiet and only its bar moves; then the clip
+   comes up out of a slight blur, and Reject and Approve follow it. */
+.making { background: var(--tile-rest); box-shadow: var(--edge-gen); }
 .making .caption { color: var(--mute); text-shadow: none; }
 .indet { position: absolute; left: 16px; right: 16px; top: 50%; height: 4px; border-radius: 4px; overflow: hidden; background: var(--track); }
-.indet i { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 4px; background: var(--acc); animation: indet 1.3s var(--ease) infinite; }
+.indet i { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 4px; background: var(--acc); animation: indet 1.5s var(--ease-loop) infinite; }
 @keyframes indet { from { translate: -100% 0; } to { translate: 250% 0; } }
-.popIn { animation: popIn 520ms cubic-bezier(0.34, 1.4, 0.64, 1) both; }
-@keyframes popIn { from { opacity: 0; scale: 0.9; filter: blur(4px); } to { opacity: 1; scale: 1; filter: blur(0); } }
-@media (prefers-reduced-motion: reduce) { .making, .indet i, .popIn { animation: none; } }
+.popIn { animation: popIn 280ms var(--ease) both; }
+@keyframes popIn { from { opacity: 0; scale: 0.97; filter: blur(4px); } to { opacity: 1; scale: 1; filter: blur(0); } }
+@media (prefers-reduced-motion: reduce) { .indet i, .popIn { animation: none; } }
 
 /* Ported from the round-6 mock's layout block (swarm-final / palette-1); surfaces come from the kit. */
 .eb { position: absolute; height: 20px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .eb img { width: 16px; height: 16px; border-radius: 4px; }
 .nm { font-family: var(--font-sans); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink); }
-.pulse { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pulse, var(--accent)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--pulse, var(--accent)) 24%, transparent), 0 0 0 8px color-mix(in srgb, var(--pulse, var(--accent)) 10%, transparent); animation: breathe 2.4s ease-in-out infinite; }
-@keyframes breathe { 50% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--pulse, var(--accent)) 24%, transparent), 0 0 0 5px color-mix(in srgb, var(--pulse, var(--accent)) 6%, transparent); } }
+/* The live dot rests with its halo; while Keenable works one soft ring leaves it, and a monitor that just
+   fired sends three. */
+.pulse { position: relative; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--pulse, var(--accent)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--pulse, var(--accent)) 16%, transparent); }
+.pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--pulse, var(--accent)); opacity: 0; pointer-events: none; }
+.pulse[data-working]::after { animation: ring 2s var(--ease) infinite; }
+.pulse[data-fired]::after { animation: ring 2s var(--ease) 3; }
+@keyframes ring { from { opacity: 0.32; scale: 1; } 70%, to { opacity: 0; scale: 3; } }
 .waitDot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; }
 .item .r { position: relative; display: flex; align-items: center; gap: 10px; padding: 0 12px; white-space: nowrap; font-size: var(--text-body); color: var(--ink); cursor: grab; }
 /* A row never grows with its text: the stack sets its width and the row its height. The title wraps inside
@@ -180,8 +191,10 @@
 .item .r.hov { box-shadow: inset 0 0 0 1.5px var(--accent-line), var(--shadow-card) !important; }
 .item[data-held] .r { scale: 1.03; box-shadow: var(--shadow-held); cursor: grabbing; }
 .tag { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; padding: 2px 6px; border-radius: 6px; box-shadow: inset 0 0 0 1px currentColor; opacity: 0.9; flex: none; }
-.shim { display: block; height: 4px; margin-top: 8px; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--live-ink) 25%, transparent) 0%, color-mix(in srgb, var(--live-ink) 25%, transparent) 30%, color-mix(in srgb, var(--live-ink) 95%, transparent) 46%, color-mix(in srgb, var(--live-ink) 25%, transparent) 62%, color-mix(in srgb, var(--live-ink) 25%, transparent) 100%); background-size: 250% 100%; animation: shimBar 1.4s linear infinite; }
-@keyframes shimBar { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+/* The working line: a track with one highlight crossing it, moved by translate alone. */
+.shim { position: absolute; left: 14px; right: 14px; bottom: 5px; display: block; height: 2px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--live-ink) 20%, transparent); }
+.shim::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 36%; border-radius: inherit; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--live-ink) 90%, transparent), transparent); animation: sweep 1.5s var(--ease-loop) infinite; }
+@keyframes sweep { from { translate: -100% 0; } to { translate: 280% 0; } }
 .ghost { height: 44px; padding: 0 12px; border-radius: var(--card-radius); border: 0; outline: 1px dashed var(--ghost-line); outline-offset: -1px; background: var(--plate); display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--faint); cursor: pointer; }
 .ghost:hover, .ghost[data-over] { color: var(--ink); outline-color: var(--muted); }
 .ghost input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--ink); outline: none; }
@@ -192,24 +205,28 @@
 .seg { display: flex; align-items: center; height: 28px; flex: none; padding: 0 3px; gap: 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); font-size: 13px; margin-left: 6px; }
 .seg button { height: 22px; padding: 0 10px; border-radius: 999px; display: flex; align-items: center; color: var(--muted); border: 0; background: transparent; font: inherit; cursor: pointer; }
 .seg .on { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 14%, transparent); }
-.feed { position: absolute; width: auto; z-index: 6; }
+.feed { position: absolute; left: 0; top: 0; width: auto; z-index: 6; transition: transform 420ms var(--ease), opacity 220ms var(--ease), translate 220ms var(--ease); }
 .feedHead { display: flex; align-items: center; gap: 8px; }
 .feedHead .pulse { margin-left: 4px; }
-.feedRow { min-height: 32px; font-size: 14px; cursor: default; white-space: nowrap; animation: feedIn 320ms var(--ease) both; }
+/* Four lines show; the strip holds one more, which slides out under the foot as a new one comes in on top. */
+.feedList { overflow: hidden; }
+.feedStrip { display: flex; flex-direction: column; gap: 2px; }
+/* twice the class, to hold 32 px against the kit menu row's 36 */
+.feedRow.feedRow { min-height: 32px; height: 32px; flex: none; font-size: 14px; cursor: default; white-space: nowrap; }
 .feedRow img { width: 16px; height: 16px; flex: none; }
 .feedRow > span:nth-last-child(2) { overflow: hidden; text-overflow: ellipsis; }
 .feedRow > .i { width: 16px; height: 16px; }
-@keyframes feedIn { from { opacity: 0; translate: 0 -6px; } to { opacity: 1; translate: 0 0; } }
 .tm { font-family: var(--font-mono); font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 .pb { flex: 1; justify-content: center; padding: 0; }
 .brand { position: fixed; left: 32px; top: 32px; display: flex; align-items: center; gap: 12px; z-index: 20; }
 .word2 { font-size: 22px; font-weight: 500; letter-spacing: -0.02em; color: var(--ink); }
 .div { width: 1px; height: 18px; background: var(--line-strong); }
 .now { font-size: 14px; color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { .pulse, .shim, .feedRow { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pulse::after, .shim::after { animation: none; } }
 /* The kit's glass sets position: relative; these sit on the canvas, so they win by weight */
 .root .bar, .root .feed { position: absolute; }
-.item .r[data-live] { color: var(--live-ink); }
+/* The call in progress: a black pill the size of the insight it will become */
+.item .r[data-live] { color: var(--live-ink); font-size: 13.5px; gap: 8px; box-shadow: var(--glass-row-shadow); }
 .item .r[data-live] .tx small { color: color-mix(in srgb, var(--live-ink) 70%, transparent); }
 .v .waitIcon { width: 22px; height: 22px; position: absolute; left: 50%; top: 45%; translate: -50% -50%; color: var(--muted); }
 /* Before its phase a stack shows what will come, faintly: dashed and quiet */
@@ -220,3 +237,29 @@
 .world { --soft-fill: var(--plate-panel); }
 .ghostTile .waitIcon { width: 22px; height: 22px; position: absolute; left: 50%; top: 50%; translate: -50% -50%; color: var(--faint); }
 .wire[data-ghost] { stroke-dasharray: 2 5; opacity: 0.6; }
+
+/* An "add" slot is not on the spring, so it glides to its new place at about the spring's pace. */
+.slot { transition: transform 420ms var(--ease), opacity 220ms var(--ease), translate 220ms var(--ease); }
+/* An insight Kairos found takes the place of the black row that was working on it: the black lies over the
+   white pill and clears, so one row is seen to settle rather than one leaving and another arriving. */
+.item[data-settle]::after { content: ""; position: absolute; inset: 0; border-radius: 18px; background: var(--glass-fill-live); opacity: 0; pointer-events: none; transition: opacity 380ms var(--ease-in-out); }
+.badge, .pop { transition: opacity 200ms var(--ease), scale 200ms var(--ease); transform-origin: 0 0; }
+.pb { transition: transform 140ms var(--ease), opacity 220ms var(--ease) 80ms, translate 220ms var(--ease) 80ms; }
+.pb + .pb { transition-delay: 0ms, 140ms, 140ms; }
+.pile i { transition: opacity 320ms var(--ease); }
+.item .r.ghostRow img, .item .r.ghostRow svg, .item .r img, .item .r > svg { transition: opacity 320ms var(--ease), filter 320ms var(--ease); }
+
+/* Where each entrance starts. These apply only on the frame an element first appears, so nothing here can
+   replay; .world[data-armed] is set a moment after the canvas opens, so what is already there on load does
+   not draw or settle, it is simply there. */
+@starting-style {
+  .item, .feed, .slot { opacity: 0; translate: 0 6px; }
+  .badge, .pop { opacity: 0; scale: 0.97; }
+  .pb { opacity: 0; translate: 0 6px; }
+  .world[data-armed] .wire, .world[data-armed] .wireOn { stroke-dashoffset: 1; }
+  .world[data-armed] .ring { opacity: 0; }
+  /* a wire to an insight was already drawn in black by the call; it cools to grey where it lies */
+  .world[data-armed] .wire[data-to="k"] { stroke-dashoffset: 0; stroke: var(--accent-line); stroke-width: 2; }
+  .world[data-armed] .item[data-settle] { opacity: 1; translate: 0 0; }
+  .world[data-armed] .item[data-settle]::after { opacity: 1; }
+}

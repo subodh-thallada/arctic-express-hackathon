@@ -194,8 +194,13 @@
   --wire: color-mix(in srgb, var(--ink) 30%, transparent);
   --ring: color-mix(in srgb, var(--ink) 38%, transparent);
   --tile-gen: linear-gradient(115deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.95) 50%, rgba(255, 255, 255, 0) 70%), linear-gradient(180deg, #f6f6f9 0%, #ececf1 100%);
+  --tile-rest: linear-gradient(180deg, #f6f6f9 0%, #ececf1 100%);
   --past-1: linear-gradient(170deg, color-mix(in srgb, var(--tone) 30%, #fff), color-mix(in srgb, var(--tone) 80%, var(--ink)));
   --past-2: linear-gradient(170deg, color-mix(in srgb, var(--tone) 14%, #fff), color-mix(in srgb, var(--tone) 58%, #fff));
   --past-3: linear-gradient(170deg, color-mix(in srgb, var(--tone) 24%, #fff), color-mix(in srgb, var(--tone) 60%, var(--ink)));
+  /* Motion: one strong ease-out for what enters or answers, one ease-in-out for what moves on screen, one
+     even curve for what loops */
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-loop: cubic-bezier(0.45, 0, 0.55, 1);
 }
