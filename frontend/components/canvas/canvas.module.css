@@ -378,22 +378,33 @@
 .simMenu { position: absolute; right: 0; top: 40px; min-width: 200px; }
 .connected { width: 12px; height: 12px; flex: none; }
 /* Structure only for the Patterns panel (128); the design engineer owns how it looks and moves. */
-.patterns { position: absolute; padding: 14px 18px; display: flex; flex-direction: column; gap: 6px; z-index: 3; }
-.patterns[data-empty] { opacity: 0.45; }
-.patHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 6px; }
-.patHead b { font-size: 14px; font-weight: 600; color: var(--ink); }
-.patSub { font-size: 12px; color: var(--muted); }
-.patRow { display: grid; grid-template-columns: 18px 1fr 150px 84px; align-items: center; gap: 10px; min-height: 36px; transition: transform 250ms var(--ease); }
+/* Trending in your market (team-approved round-6 patterns-5/6): the Keenable panel's glass, a title and one
+   plain sentence, then three rows divided by hairlines. One bar per row, one tick where a trend becomes a
+   video, named once above the column, and one word for where the trend stands. */
+.patterns { --glass-fill: var(--panel-fill); --glass-rim: var(--panel-rim); --glass-shadow: var(--panel-shadow); --glass-blur: var(--panel-blur); position: absolute; padding: 16px 18px 6px; display: flex; flex-direction: column; z-index: 3; color: var(--ink); cursor: default; }
+.patterns[data-empty] { --glass-fill: var(--ghost-fill); --glass-rim: var(--ghost-rim); --glass-shadow: var(--ghost-shadow); --glass-blur: var(--ghost-blur); }
+.patterns[data-empty] .patHead { opacity: 0.6; }
+.patHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; height: 42px; flex: none; white-space: nowrap; }
+.patHead b { flex: none; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.patSub { min-width: 0; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.patRow { display: grid; grid-template-columns: 20px minmax(0, 1fr) 150px 96px; align-items: center; column-gap: 12px; height: 46px; flex: none; border-top: 1px solid var(--hairline); transition: transform 250ms var(--ease-in-out), opacity 220ms var(--ease); }
+.patRow img, .patRow > svg { width: 18px; height: 18px; }
 .patText { display: flex; flex-direction: column; min-width: 0; }
-.patTitle { font-size: 13px; color: var(--ink); line-height: 1.25; }
-.patText small { font-size: 11px; color: var(--muted); }
-.patBar { position: relative; height: 4px; border-radius: 2px; background: var(--faint); }
-.patBar i { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--ink); transition: width 400ms var(--ease); }
-.patBar b { position: absolute; top: -5px; bottom: -5px; width: 1px; background: var(--ink); opacity: 0.6; }
-.patBar em { position: absolute; bottom: 12px; left: 50%; translate: -50% 0; font: normal 400 10px inherit; color: var(--muted); white-space: nowrap; }
-.patWord { font-size: 12px; font-weight: 500; color: var(--ink); text-align: right; white-space: nowrap; }
+.patTitle { font-size: 15px; font-weight: 500; line-height: 1.2; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.patText small { font-size: 12px; line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.patBar { position: relative; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.patBar i { position: absolute; inset: 0; border-radius: 3px; background: var(--ink); transition: clip-path 420ms var(--ease-in-out); }
+.patBar b { position: absolute; top: -5px; bottom: -5px; width: 1.5px; margin-left: -0.75px; border-radius: 1px; background: color-mix(in srgb, var(--ink) 62%, transparent); }
+.patBar em { position: absolute; bottom: 26px; left: 50%; translate: -50% 0; font-size: 11px; font-style: normal; font-weight: 400; line-height: 1; color: var(--muted); white-space: nowrap; }
+.patBar em::after { content: " \25BE"; }
+.patWord { font-size: 13px; font-weight: 600; color: var(--ink); text-align: right; white-space: nowrap; }
 .patRow[data-word="Cooling"] .patWord { color: var(--muted); font-weight: 400; }
 .patRow[data-hot] .patWord { font-weight: 700; }
+/* The row that crossed the line says so once */
+.patRow[data-hot] { animation: crossed 520ms var(--ease) 1; }
+@keyframes crossed { 0% { opacity: 1; } 35% { opacity: 0.5; } 100% { opacity: 1; } }
+@starting-style { .patRow { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .patRow, .patBar i { transition: none; } .patRow[data-hot] { animation: none; } }
 /* Structure only for the crawl lines (129); the design engineer owns the look. */
 .link { font-family: var(--font-mono); font-size: 12.5px; font-weight: 400; color: var(--ink); }
 .linkRes { margin-left: 8px; font: inherit; color: var(--ink-80); }

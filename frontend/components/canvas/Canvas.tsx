@@ -96,7 +96,8 @@ function InsightMark({ k }: { k: Knowledge }) {
   return KN_ICON[k.kind];
 }
 // PATTERNS, above Intelligence and Monitor: the top trends the Monitors are watching right now (124).
-const PAT_H = 168;
+const PAT_H = 204;
+const PAT_ROW = { top: 58, h: 46 }; // where the first trend row starts inside the panel, and a row's height
 const PAT_ROOM = PAT_H + 36; // 24px clear of the stack labels
 // The two channels Kairos posts to (team, 2026-12-03: LinkedIn and Instagram only).
 const PLAN_CHANNELS: Channel[] = ["linkedin", "instagram"];
@@ -640,6 +641,13 @@ export function Canvas() {
   if (planRow && firstIntel) wire("plan>intel", R(planRow.b), L(firstIntel.b), false, "plan");
   // A thin wire rises from the Monitor stack into Patterns: what the Monitors see is what it sums up.
   const patX = monStack.x + monStack.w / 2;
+  // The trend that crossed the line is what the found card is about: a wire runs from its row to the card.
+  const hotAt = data.watches.filter((w) => w.on && w.heat !== undefined).sort((a, b) => b.heat! - a.heat!).slice(0, 3).findIndex((w) => w.heat! >= THRESHOLD.propose);
+  if (badge && hotAt >= 0) {
+    const from: [number, number] = [monStack.x + monStack.w, -PAT_ROOM + PAT_ROW.top + hotAt * PAT_ROW.h + PAT_ROW.h / 2];
+    const to: [number, number] = [badge.x + 32, badge.y];
+    wires.push({ id: "pat>badge", d: `M${from[0]},${from[1]} C${to[0]},${from[1]} ${to[0]},${from[1]} ${to[0]},${to[1]}`, a: from, b: to, on: true, draw: opened?.trendId });
+  }
   wires.push({ id: "mon>pat", d: `M${patX},${TOP - 30} V${-PAT_ROOM + PAT_H}`, a: [patX, TOP - 30], b: [patX, -PAT_ROOM + PAT_H], on: false, ghost: !data.watches.some((w) => w.heat !== undefined) });
   if (tile) for (const c of dist) wire(`${tile.id}>${c.id}`, [tile.b.x + tile.b.w, tile.b.y + TILE.h / 2], L(c.b), c.row.dot === "live", undefined, c.row.look === "ghost");
   const pastWire: Wire | null = null;
@@ -1181,7 +1189,7 @@ function Patterns({ at, watches }: { at: { x: number; y: number; w: number }; wa
           <SourceMark w={w} size={18} />
           <span className={s.patText}><span className={s.patTitle}>{w.trend ?? w.label}</span>{w.evidence && <small>{w.evidence}</small>}</span>
           <span className={s.patBar} title={i === 0 ? "the tick is where Kairos makes a video" : undefined}>
-            <i style={{ width: `${w.heat}%` }} />
+            <i style={{ clipPath: `inset(0 ${100 - Math.max(0, Math.min(100, w.heat!))}% 0 0 round 3px)` }} />
             <b style={{ left: `${THRESHOLD.propose}%` }}>{i === 0 && <em>video</em>}</b>
           </span>
           <span className={s.patWord}>{word(w, i)}</span>
