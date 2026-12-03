@@ -263,3 +263,6 @@
   .world[data-armed] .item[data-settle] { opacity: 1; translate: 0 0; }
   .world[data-armed] .item[data-settle]::after { opacity: 1; }
 }
+/* The question on the drop row: it reads as asked, with a quiet way past it */
+.ghost[data-ask] { outline-color: var(--ink); color: var(--ink); }
+.skip { margin-left: auto; border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; padding: 2px 6px; }

@@ -240,8 +240,13 @@ export function addDrop(d: { kind: DropKind; name: string; detail?: string }) {
   s.drops = [drop, ...(s.drops ?? [])];
   if (d.kind === "note" && s.company) s.company = { ...s.company, never: [...(s.company.never ?? NEVER), name.replace(/^never\s+/i, "")] };
   learn(s, "drop", drop.changed, drop.id);
+  if (d.kind === "document" && d.detail) {
+    const k: Knowledge = { id: `k-${drop.id}`, kind: "finding", text: d.detail, origin: "kairos", from: drop.id, mark: "file", fresh: "file" };
+    s.findings = [...(s.findings ?? []), k];
+  }
   persist();
   emitNow?.(ev("Writer", "think", "Took in your drop", drop.changed));
+  continueReplay();
   return wait(s.drops, 300);
 }
 export function removeDrop(id: string) {
@@ -515,7 +520,9 @@ function packFor(t: SampleTrend, c: Company, timing: Mode["videoTiming"]): Parti
   };
 }
 
-type Step = { at: number; run: (emit: (m: LiveMessage) => void, s: WsState) => void };
+// A gate step holds every later step until the user (or the notch) answers, or ASK_MS passes.
+type Step = { at: number; run: (emit: (m: LiveMessage) => void, s: WsState) => void; gate?: boolean };
+const ASK_MS = 8000;
 
 function ev(agent: AgentName, kind: ActivityEvent["kind"], action: string, note: string, extra: Partial<ActivityEvent> = {}): LiveMessage {
   return { type: "activity", event: { id: `${agent}-${Math.random().toString(36).slice(2, 8)}`, agent, kind, action, note, at: new Date().toISOString(), ...extra } };
@@ -588,6 +595,8 @@ function researchSteps(w: SampleWorkspace, steps: Step[]): number {
       emit(kev("finding", st.method, fill(st.result, s), { findingId: callId, from: "site", note: k?.text ?? fill(st.result, s), ...(k ? { sourceUrl: undefined } : {}) }));
     } });
   });
+  // Before the Monitors: one quiet question, "Any file to add?", that waits up to ASK_MS.
+  steps.push({ at: end + 500, gate: true, run: (emit) => emit(ev("Writer", "ask_opened", "Any file to add?", "context")) });
   let t = end + 700;
   r.monitors.forEach((m) => {
     t += 1100;
@@ -768,6 +777,12 @@ function autopilot(emit: (m: LiveMessage) => void, p: Proposal) {
 }
 
 let running: { stop: () => void } | null = null;
+let gateOpen: (() => void) | null = null;
+// The open question is answered: a file came in, the user skipped, or the notch said go on.
+export function continueReplay() {
+  gateOpen?.();
+  return Promise.resolve({ ok: true });
+}
 let emitNow: ((m: LiveMessage) => void) | null = null;
 let paused: (() => void)[] = [];
 function flushPaused() {
@@ -810,7 +825,10 @@ export function startReplay(listener: (m: LiveMessage) => void): () => void {
   const from = s.replayStep ?? 0;
   const base = from > 0 ? (steps[from]?.at ?? 0) - 300 : 0;
   let stopped = false;
-  const timers = steps.slice(from).map((st, k) => {
+  const gateAt = steps.findIndex((x, i) => i >= from && x.gate);
+  const held: (() => void)[] = [];
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  steps.slice(from).forEach((st, k) => {
     const run = () => {
       if (stopped || activeId() !== active) return;
       const cur = load();
@@ -818,10 +836,22 @@ export function startReplay(listener: (m: LiveMessage) => void): () => void {
       st.run(onMessage, cur);
       cur.replayStep = Math.max(cur.replayStep ?? 0, from + k + 1);
       persist();
+      if (st.gate) {
+        gateOpen = () => {
+          gateOpen = null;
+          clearTimeout(timeout);
+          onMessage(ev("Writer", "ask_resolved", "Going on", "context"));
+          const t0 = st.at;
+          held.splice(0).forEach((f, i) => timers.push(setTimeout(f, Math.max(0, steps[gateAt + 1 + i].at - t0))));
+        };
+        const timeout = setTimeout(() => gateOpen?.(), ASK_MS);
+        timers.push(timeout);
+      }
     };
-    return setTimeout(run, st.at - base);
+    if (gateAt >= 0 && from + k > gateAt) held.push(run);
+    else timers.push(setTimeout(run, st.at - base));
   });
-  const stop = () => { stopped = true; timers.forEach(clearTimeout); emitNow = null; };
+  const stop = () => { stopped = true; gateOpen = null; timers.forEach(clearTimeout); emitNow = null; };
   running = { stop };
   return stop;
 }

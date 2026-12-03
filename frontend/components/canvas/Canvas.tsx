@@ -11,6 +11,7 @@ import { brief } from "@/lib/brief";
 import { hostOf, pickScene, sourceKind } from "./scene";
 import { dropAt, lay, STACKS, TOP, type Entry, type Laid, type Move, type StackId } from "./stacks";
 import { SiteField } from "./SiteField";
+import { useNotch } from "./useNotch";
 import { useCanvasData, type CanvasData } from "./useCanvasData";
 import { useView } from "./useView";
 import s from "./canvas.module.css";
@@ -114,7 +115,7 @@ function tw(text: string, font = "500 13px Figtree") {
 type Origin = "kairos" | "user" | null;
 type Row = Entry & {
   title: string; icon: ReactNode; dot?: "live" | "wait"; quiet?: boolean; origin?: Origin; pinned?: boolean; removable?: boolean; pinnable?: boolean; ghost?: StackId;
-  look?: "glass" | "card" | "chip" | "live" | "ghost"; hint?: string; fresh?: string; sub?: string; tag?: string; from?: string; fired?: boolean;
+  look?: "glass" | "card" | "chip" | "live" | "ghost"; asking?: boolean; hint?: string; fresh?: string; sub?: string; tag?: string; from?: string; fired?: boolean;
 };
 
 // A row is as wide as its stack; text that does not fit takes a second line.
@@ -174,7 +175,9 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
   };
   row({ id: "site", stack: "company", look: "glass", title: hostOf(d.company.url) || d.company.name, icon: <I n="globe" /> });
   for (const f of sc.files) row({ id: `file:${f.id}`, stack: "company", look: "card", title: f.name, icon: <I n="file" />, origin: "user", removable: true });
-  if (!empty) row({ id: "+company", stack: "company", title: "drop .md", icon: <I n="plus" />, ghost: "company" });
+  // While Kairos asks for a file, the drop row says so; a file, Skip, the notch or ~8 s answer it.
+  const ask = [...d.activity].reverse().find((e) => e.kind === "ask_opened" || e.kind === "ask_resolved");
+  if (!empty) row({ id: "+company", stack: "company", title: ask?.kind === "ask_opened" ? "Any file to add?" : "drop .md", icon: <I n="plus" />, ghost: "company", asking: ask?.kind === "ask_opened" });
   // Faint rows hold each stack's place until real ones fill it, so Enter fills the canvas in and nothing moves away.
   const ghosts = (st: "intelligence" | "monitor") => {
     const have = out.filter((r) => r.stack === st && !r.ghost).length;
@@ -238,6 +241,8 @@ export function Canvas() {
   }, [building]);
   const { data: read, state, error, reload, replay, relisten } = useCanvasData();
   const data = read ?? (state === "empty" ? EMPTY : null);
+  const startRef = useRef<(url: string) => void>(() => undefined);
+  useNotch(read, { start: (u) => startRef.current(u), changed: () => reload() });
   const box = useRef<HTMLDivElement>(null);
   const { view, setView, fit, zoomCenter, panHandlers } = useView(box);
   const [now, setNow] = useState(() => Date.now());
@@ -282,7 +287,8 @@ export function Canvas() {
     } finally {
       setStarting(false);
     }
-  };
+  };  startRef.current = (u) => void start(u);
+
   const movesKey = data ? `kairos-canvas-moves:${data.company.url}` : null;
   useEffect(() => {
     if (!movesKey) return;
@@ -796,6 +802,7 @@ function Ghost({ row, w, open, onOpen, onClose, onAdd, onFiles }: { row: Row; w:
       className={s.ghost}
       style={{ width: w }}
       data-over={over || undefined}
+      data-ask={row.asking || undefined}
       onClick={() => !open && onOpen()}
       onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setOver(true); }}
       onDragLeave={() => setOver(false)}
@@ -825,6 +832,9 @@ function Ghost({ row, w, open, onOpen, onClose, onAdd, onFiles }: { row: Row; w:
         />
       ) : (
         <span>{row.title}</span>
+      )}
+      {row.asking && !open && (
+        <button type="button" className={s.skip} onClick={(e) => { e.preventDefault(); e.stopPropagation(); void api.continueReplay(); }}>Skip</button>
       )}
     </label>
   );

@@ -249,6 +249,8 @@ export const api = {
   resetSample: () => sample.reset(),
   // Replays the stored day of events (labelled REPLAY on screen); a backend answers POST /api/replay.
   replay: () => (isSample ? sample.replayAgain() : call<{ ok: boolean }>("/api/replay", {})),
+  // Answer the open "Any file to add?" question and go on (the backend has no such pause yet).
+  continueReplay: () => (isSample ? sample.continueReplay() : Promise.resolve({ ok: true })),
   // Sample only: stands in for the CREEM test checkout plus its webhook.
   sampleCompleteTopUp: () => sample.completeTestTopUp(),
 };

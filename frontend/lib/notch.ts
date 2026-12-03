@@ -71,9 +71,10 @@ export function notchState(d: NotchInput | null, seq: number): NotchState {
   const ask = [...d.activity].reverse().find((e) => e.kind === "ask_opened" || e.kind === "ask_resolved");
   if (ask?.kind === "ask_opened") return { ...s, phase: "ask_context", headline: "Any file to add?", subline: "Drop a brand file, or skip", counter: findings.length };
   if (open.length) return { ...s, phase: "research", headline: newest ? `${brief(newest.text)}.` : `Reading ${domain}`, subline: `Keenable is reading ${open[open.length - 1].note}`, counter: answered.size };
-  if (posted) return { ...s, phase: "posted", headline: `Posted to ${[...postedOn].map((c) => CHANNELS.find((x) => x.id === c)?.label ?? c).join(", ") || "your channels"}`, subline: posted.title, counter: postedOn.size };
+  if (posted) return { ...s, phase: "posted", headline: postedOn.size ? `Posted to ${[...postedOn].map((c) => CHANNELS.find((x) => x.id === c)?.label ?? c).join(", ")}` : "Approved · posting", subline: posted.title, counter: postedOn.size };
   if (watches.some((w) => !checked.has(w.id))) return { ...s, phase: "monitors", headline: `Setting up ${watches.length} ${watches.length === 1 ? "monitor" : "monitors"}`, subline: watches[watches.length - 1].label, counter: watches.length };
   if (watches.length) return { ...s, phase: "watching", headline: `Watching ${watches.length} ${watches.length === 1 ? "thing" : "things"} for ${d.company.name}`, subline: lastCheck ? `last check ${hm(lastCheck.at)} · nothing new` : "", counter: watches.length };
+  if (answered.size) return { ...s, phase: "monitors", headline: "Setting up monitors", subline: `from ${findings.length} insights`, counter: 0 };
   return { ...s, phase: "research", headline: `Reading ${domain}`, subline: "Keenable is starting", counter: 0 };
 }
 

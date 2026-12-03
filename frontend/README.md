@@ -183,6 +183,34 @@ shows "Learned: Kairos will not bring it back". The calls behind this:
 When a new draft proposal appears, the canvas fires a browser event `kairos:proposal-ready` with the proposal
 as `detail`. Nothing listens to it yet; it is the hook for a notification later.
 
+## Notch
+
+The macOS notch mirrors the open canvas through routes in this Next app (`app/api/notch/`, state in
+`lib/notch.ts`, store in `lib/notch-store.ts`, memory only). Every open canvas posts what it shows once a second
+(`POST /api/notch/sync`); when several tabs are open the notch follows the one that most recently started a
+company and is still open, and only that one carries out the notch's commands, within a second, exactly as its
+own controls would. CORS is open for `localhost` / `127.0.0.1` origins.
+
+| Route | Body | Does |
+|---|---|---|
+| `GET /api/notch/state` | | `{phase, headline, subline, company{name,domain,logoUrl}, sources[{name,logoUrl}], counter, reason{event,score,threshold,angle}, video{id,thumbUrl,durationSec}, channels[{name,state}], mode, seq, canvasOpen}`; `phase` is `idle`, `research`, `ask_context`, `monitors`, `watching`, `decision`, `generating`, `ready` or `posted`; `seq` moves only when what the notch shows changed; logo URLs are absolute, `null` when no mark is bundled |
+| `POST /api/notch/start` | `{url}` | starts the canvas as if the URL was typed into the Company row |
+| `POST /api/notch/context` | `{name, text}` or multipart `file` | adds the file as a Company row, with one insight from its first line, and answers "Any file to add?" |
+| `POST /api/notch/continue` | | answers "Any file to add?" without a file (as Skip on the canvas, or the 8 s timeout) |
+| `POST /api/notch/approve` | `{videoId}` | Approve on the video waiting for a yes |
+| `POST /api/notch/reject` | `{videoId, reason?}` | Reject, with the reason |
+| `POST /api/notch/sync` | `{state, canvas{id, since}}` | the canvas's report; answers `{commands}` meant for it |
+
+The commands answer `202 {queued: true}`; a command that no longer applies (the video was already decided) is
+dropped. Between research and the Monitors the replay asks "Any file to add?" on the Company drop row
+(`activity` events `ask_opened` / `ask_resolved`, agent `Writer`, `note: "context"`) and waits up to 8 s.
+
+```sh
+curl -s localhost:3100/api/notch/state
+curl -s -XPOST localhost:3100/api/notch/start -H 'content-type: application/json' -d '{"url":"creem.io"}'
+curl -s -XPOST localhost:3100/api/notch/approve -H 'content-type: application/json' -d '{"videoId":"p-c-lemon-squeezy-winddown"}'
+```
+
 ### Sample stand-ins
 
 The sample replay (no `NEXT_PUBLIC_API_BASE`) is a scripted demo. Fieldnote and fieldnote.com there are

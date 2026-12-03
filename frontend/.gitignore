@@ -3,6 +3,7 @@ node_modules/
 *.tsbuildinfo
 .env*.local
 .next-gate/
+.next-test/
 next-env.d.ts
 .vercel
 .env*
