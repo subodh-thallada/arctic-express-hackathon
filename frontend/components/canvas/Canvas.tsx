@@ -1136,6 +1136,24 @@ function PastCard({ c }: { c: LibraryClip }) {
   );
 }
 
+// The tile while its clip is being made: who is making it and for how long so far. The time is the real time
+// since the tile appeared; the total is not known, so the bar claims no percentage.
+function Making({ title }: { title: string }) {
+  const [sec, setSec] = useState(0);
+  useEffect(() => {
+    const from = Date.now();
+    const id = setInterval(() => setSec(Math.floor((Date.now() - from) / 1000)), 250);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className={`${s.v} ${s.thumb} ${s.making}`} title={title} data-making="">
+      <img className={s.makingMark} src={LABEL.generation.brand?.src} alt="" />
+      <span className={s.makingText}>Generating · {Math.floor(sec / 60)}:{String(sec % 60).padStart(2, "0")}</span>
+      <div className={s.indet} aria-hidden><i /></div>
+    </div>
+  );
+}
+
 function ReadyTile({ p, late, onDone }: { p: Proposal; late: number; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -1156,9 +1174,7 @@ function ReadyTile({ p, late, onDone }: { p: Proposal; late: number; onDone: () 
   if (generating(p))
     return (
       <div className={s.ready}>
-        <div className={`${s.v} ${s.thumb} ${s.making}`} title={p.title}>
-          <div className={s.indet} aria-hidden><i /></div>
-        </div>
+        <Making title={p.title} />
         <div className={s.br} style={{ visibility: "hidden" }} aria-hidden><span className={`${s.btn} ${s.q}`}>Reject</span></div>
       </div>
     );

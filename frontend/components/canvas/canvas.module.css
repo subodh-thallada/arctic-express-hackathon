@@ -239,14 +239,22 @@
 
 /* One video at a time: while it is made the portrait tile is quiet and only its bar moves; then the clip
    comes up out of a slight blur, and Reject and Approve follow it. */
-.making { background: var(--tile-rest); box-shadow: var(--edge-gen); }
+/* While the clip is being made: the maker's mark, the time so far, and a light passing over the tile. */
+.making { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: var(--tile-rest); box-shadow: var(--edge-gen); }
+.making::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--paper) 75%, transparent) 50%, transparent 70%); translate: -100% 0; animation: glint 2.2s linear infinite; }
+@keyframes glint { to { translate: 100% 0; } }
+.makingMark { position: relative; width: 32px; height: 32px; border-radius: 9px; }
+.makingText { position: relative; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.making .indet { top: auto; bottom: 16px; height: 3px; }
+@starting-style { .makingMark, .makingText { opacity: 0; } }
+.makingMark, .makingText { transition: opacity 240ms var(--ease); }
 .making .caption { color: var(--mute); text-shadow: none; }
 .indet { position: absolute; left: 16px; right: 16px; top: 50%; height: 4px; border-radius: 4px; overflow: hidden; background: var(--track); }
 .indet i { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 4px; background: var(--acc); animation: indet 1.5s var(--ease-loop) infinite; }
 @keyframes indet { from { translate: -100% 0; } to { translate: 250% 0; } }
 .popIn { animation: popIn 280ms var(--ease) both; }
 @keyframes popIn { from { opacity: 0; scale: 0.97; filter: blur(4px); } to { opacity: 1; scale: 1; filter: blur(0); } }
-@media (prefers-reduced-motion: reduce) { .indet i, .popIn { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .indet i, .popIn, .making::before { animation: none; } }
 
 /* Ported from the round-6 mock's layout block (swarm-final / palette-1); surfaces come from the kit. */
 .eb { position: absolute; height: 20px; display: flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--label-ink); }
