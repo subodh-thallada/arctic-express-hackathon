@@ -165,6 +165,12 @@ shows "Learned: Kairos will not bring it back". The calls behind this:
 When a new draft proposal appears, the canvas fires a browser event `kairos:proposal-ready` with the proposal
 as `detail`. Nothing listens to it yet; it is the hook for a notification later.
 
+## Colours
+
+Every colour is a variable in `styles/theme.css` (field, glow tints, glass fill and rim, ink, muted, accent,
+ink on the accent, the live highlight, shadows). Swap that one file and the whole canvas follows; nothing
+else holds a colour, except the white caption on a video picture.
+
 ## Checks
 
 `scripts/gate.sh` runs the register check, the unit tests (`lib/*.test.ts`, `components/**/*.test.ts`), a
