@@ -26,6 +26,32 @@
 .nav { position: absolute; left: 32px; top: 32px; height: 48px; padding: 0 24px; display: flex; align-items: center; font-size: 20px; font-weight: 500; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; z-index: 20; }
 .dock { left: 50%; transform: translateX(-50%); bottom: 32px; }
 .zoom { right: 40px; bottom: 32px; }
+/* "How often should Kairos post?": a small glass card that pops up above the dock right after the website
+   is entered. One row per channel: mark, full name, a stepper for posts per week, and a switch. Off dims
+   the row and takes its stepper away. It grows from the dock's side, so its origin is its bottom edge. */
+.root .askCard { position: absolute; }
+.askCard { --glass-fill: var(--bar-fill); --glass-rim: var(--bar-rim); --glass-shadow: var(--bar-shadow); --glass-blur: var(--bar-blur); left: 50%; bottom: 92px; width: 348px; margin-left: -174px; padding: 16px 16px 14px; border-radius: 20px; display: flex; flex-direction: column; gap: 4px; z-index: 30; color: var(--ink); transform-origin: 50% 100%; transition: opacity 180ms var(--ease), scale 180ms var(--ease); }
+.askTitle { padding-bottom: 8px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.askRow { display: flex; align-items: center; gap: 10px; height: 44px; }
+.askRow > img, .askRow > svg { width: 20px; height: 20px; flex: none; transition: opacity 160ms var(--ease); }
+.askName { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 500; transition: opacity 160ms var(--ease); }
+.askRow[data-off] > img, .askRow[data-off] > svg, .askRow[data-off] .askName { opacity: 0.45; }
+.stepper { display: flex; align-items: center; gap: 4px; transition: opacity 160ms var(--ease); }
+.stepper button { width: 28px; height: 28px; border: 0; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; transition: transform 140ms var(--ease), background 140ms var(--ease), opacity 140ms var(--ease); }
+.stepper button:active { transform: scale(0.97); }
+.stepper button:disabled { opacity: 0.35; cursor: default; }
+.stepper b { min-width: 24px; text-align: center; font-size: 20px; line-height: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stepper small { margin: 0 6px 0 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.sw { position: relative; flex: none; width: 34px; height: 20px; padding: 0; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 16%, transparent); cursor: pointer; transition: background 160ms var(--ease); }
+.sw i { position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--paper); box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 30%, transparent); transition: transform 160ms var(--ease); }
+.sw[aria-checked="true"] { background: var(--approve); }
+.sw[aria-checked="true"] i { transform: translateX(14px); }
+.askStart { margin-top: 8px; height: 38px; border: 0; border-radius: 12px; background: var(--approve); color: var(--on-acc); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: transform 140ms var(--ease), opacity 140ms var(--ease); }
+.askStart:active { transform: scale(0.97); }
+.askStart:disabled { opacity: 0.4; cursor: default; }
+@media (hover: hover) and (pointer: fine) { .stepper button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); } }
+@starting-style { .askCard { opacity: 0; scale: 0.96; } .stepper { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .askCard { transition-property: opacity; } .sw i { transition: none; } }
 /* The dock does one job at a time in one row. Its faces swap inside the same pill at the same height: the
    new one fades in out of a slight blur, which hides that two things changed places. */
 .face { display: flex; align-items: center; gap: 2px; height: 100%; white-space: nowrap; transition: opacity 200ms var(--ease), filter 200ms var(--ease); }

@@ -2,7 +2,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Ban, Check, FileText, Flame, Hourglass, Lightbulb, MessageSquare, Package, Pin, Plus, Sparkles, Swords, Users, X, Zap } from "lucide-react";
-import { api, staged, usedThisWeek, CADENCES, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace, type Company } from "@/lib/api";
+import { api, staged, usedThisWeek, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace, type Company } from "@/lib/api";
 import { nextSwungId, wakeDrop } from "./motion/DotField.client";
 import { useWebMotion } from "./motion/useWebMotion";
 import { shownAt } from "./motion/webMotion";
@@ -101,6 +101,8 @@ const PAT_ROW = { top: 58, h: 46 }; // where the first trend row starts inside t
 const PAT_ROOM = PAT_H + 36; // 24px clear of the stack labels
 // The two channels Kairos posts to (team, 2026-12-03: LinkedIn and Instagram only).
 const PLAN_CHANNELS: Channel[] = ["linkedin", "instagram"];
+// What the question starts on (team, 2026-12-03): LinkedIn three times a week, Instagram once.
+const PLAN_DEFAULT: Partial<Record<Channel, number>> = { linkedin: 3, instagram: 1 };
 const chLabel = (c: Channel) => CHANNELS.find((x) => x.id === c)?.label.replace(/ Reels?$/, "") ?? c;
 // Is this question still open? ("channels" or "context": the last ask_opened without its ask_resolved)
 const askOpen = (activity: ActivityEvent[], note: string) => [...activity].reverse().find((e) => (e.kind === "ask_opened" || e.kind === "ask_resolved") && e.note === note)?.kind === "ask_opened";
@@ -881,7 +883,7 @@ export function Canvas() {
       </div>
 
       <nav className={`${glass.glass} ${s.bar} ${s.dock}`} aria-label="Tools" data-ui>
-        <DockFace key={readyVid?.id ?? "none"} asking={asking} video={data.mode?.mode === "autopilot" ? undefined : readyVid} onDone={() => { setReplanning(false); reload(); }} channels={askCh ? <ChannelsAsk data={data} picking={replanning} onPicked={() => { setReplanning(false); reload(); }} /> : null}>
+        <DockFace key={readyVid?.id ?? "none"} asking={asking} video={data.mode?.mode === "autopilot" ? undefined : readyVid} onDone={() => { setReplanning(false); reload(); }}>
             <button type="button" className={s.ib} title="Add a file" aria-label="Add a file" onClick={() => fileInput.current?.click()}><I n="fileplus" /></button>
             <button type="button" className={s.ib} title="Replay the day (demo)" aria-label="Replay the day" onClick={() => { fitted.current = false; void replay(); }}><I n="replay" /></button>
             {data.mode && (
@@ -905,6 +907,9 @@ export function Canvas() {
         <input ref={fileInput} type="file" multiple hidden onChange={(e) => e.target.files && void addFiles(e.target.files)} />
       </nav>
       <SimMenu step={step} onStep={(on) => { setStep(on); void api.setStepMode(on); }} onRestart={() => void restart()} />
+
+      {/* The question pops up over the canvas, above the dock; the dock keeps its tools meanwhile. */}
+      {askCh && <ChannelsAsk data={data} picking={replanning} onPicked={() => { setReplanning(false); reload(); }} />}
 
       <div className={`${glass.glass} ${s.bar} ${s.zoom}`} data-ui>
         <button type="button" className={s.ib} onClick={() => { touched.current = true; zoomCenter(1 / 1.2); }} aria-label="Zoom out" title="Zoom out"><I n="minus" /></button>
@@ -1129,29 +1134,60 @@ function DecisionCard({ e, answered, at, channels, onDecide, folded }: {
 // "Where, and how often?" in the dock (stop 1b): a channel chip picked is connected (a short "Connecting",
 // then its account) and gets a weekly cadence that a tap cycles; Done once at least one is picked.
 function ChannelsAsk({ data, picking, onPicked }: { data: CanvasData; picking: boolean; onPicked: () => void }) {
-  const [pick, setPick] = useState<Partial<Record<Channel, number>>>(() => (picking ? Object.fromEntries((data.mode?.channels ?? []).filter((c) => PLAN_CHANNELS.includes(c)).map((c) => [c, data.mode?.cadence?.[c] ?? 1])) : {}));
-  const [connecting, setConnecting] = useState<Partial<Record<Channel, boolean>>>({});
-  const handle = `@${hostOf(data.company.url).replace(/\./g, "_")}`;
-  const toggle = (c: Channel) => {
-    if (pick[c]) return setPick((p) => ({ ...p, [c]: undefined }));
-    setPick((p) => ({ ...p, [c]: 1 }));
-    setConnecting((x) => ({ ...x, [c]: true }));
-    setTimeout(() => setConnecting((x) => ({ ...x, [c]: false })), 600);
-  };
+  const [pick, setPick] = useState<Partial<Record<Channel, number>>>(() => (picking ? Object.fromEntries((data.mode?.channels ?? []).filter((c) => PLAN_CHANNELS.includes(c)).map((c) => [c, data.mode?.cadence?.[c] ?? 1])) : { ...PLAN_DEFAULT }));
+  const [busy, setBusy] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
   const picked = PLAN_CHANNELS.filter((c) => pick[c]);
+  const step = (c: Channel, by: number) => setPick((p) => ({ ...p, [c]: Math.max(1, Math.min(7, (p[c] ?? 1) + by)) }));
+  const start = (plan: Partial<Record<Channel, number>>) => {
+    const list = PLAN_CHANNELS.filter((c) => plan[c]);
+    if (!list.length || busy) return;
+    setBusy(true);
+    // The card shrinks into the Company stack, where its answer turns up as the plan row.
+    const el = card.current, field = document.querySelector("[data-field]");
+    if (el && field && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const a = el.getBoundingClientRect(), to = field.getBoundingClientRect();
+      const dx = to.left + to.width / 2 - (a.left + a.width / 2), dy = to.bottom + to.height / 2 - (a.top + a.height / 2);
+      el.animate([{ transform: "none", opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(${Math.max(0.2, to.width / a.width)}, ${Math.max(0.12, to.height / a.height)})`, opacity: 0 }], { duration: 280, easing: "cubic-bezier(0.77, 0, 0.175, 1)", fill: "forwards" });
+    }
+    void api.pickChannels(list.map((c) => ({ channel: c, perWeek: plan[c] ?? 1 }))).then(onPicked).finally(() => setBusy(false));
+  };
+  const go = useRef(start);
+  go.current = start;
+  const now = useRef(pick);
+  now.current = pick;
+  useEffect(() => {
+    // Enter starts with what is set; Escape keeps the defaults and starts.
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Enter") { e.preventDefault(); go.current(now.current); }
+      else if (e.key === "Escape") { e.preventDefault(); go.current({ ...PLAN_DEFAULT }); }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   return (
-    <>
-      <span className={s.sayDot} aria-hidden />
-      <span className={s.say}>Where, and how often?</span>
-      {PLAN_CHANNELS.map((c) => (
-        <span key={c} className={s.chip2} data-on={pick[c] ? "" : undefined}>
-          <button type="button" className={s.ib} aria-pressed={!!pick[c]} title={pick[c] && !connecting[c] ? `${chLabel(c)} · ${handle}` : connecting[c] ? "Connecting" : chLabel(c)} data-connecting={connecting[c] || undefined} onClick={() => toggle(c)}><ChannelMark c={c} /></button>
-          {pick[c] && !connecting[c] && <Check className={`${s.i} ${s.connected}`} aria-label={`connected as ${handle}`} />}
-          {pick[c] && <button type="button" className={s.cad} title="Posts per week" onClick={() => setPick((p) => ({ ...p, [c]: CADENCES[(CADENCES.indexOf(p[c] ?? 1) + 1) % CADENCES.length] }))}>{pick[c]}x</button>}
-        </span>
-      ))}
-      <button type="button" className={s.yes} disabled={!picked.length || picked.some((c) => connecting[c])} onClick={() => void api.pickChannels(picked.map((c) => ({ channel: c, perWeek: pick[c] ?? 1 }))).then(onPicked)}>Done</button>
-    </>
+    <div ref={card} className={`${glass.glass} ${s.askCard}`} role="dialog" aria-label="How often should Kairos post?" data-ui>
+      <b className={s.askTitle}>How often should Kairos post?</b>
+      {PLAN_CHANNELS.map((c) => {
+        const on = !!pick[c];
+        return (
+          <div key={c} className={s.askRow} data-off={on ? undefined : ""}>
+            <ChannelMark c={c} />
+            <span className={s.askName}>{chLabel(c)}</span>
+            {on && (
+              <span className={s.stepper}>
+                <button type="button" aria-label={`Fewer ${chLabel(c)} posts`} disabled={(pick[c] ?? 1) <= 1} onClick={() => step(c, -1)}>−</button>
+                <b>{pick[c]}</b>
+                <button type="button" aria-label={`More ${chLabel(c)} posts`} disabled={(pick[c] ?? 1) >= 7} onClick={() => step(c, 1)}>+</button>
+                <small>per week</small>
+              </span>
+            )}
+            <button type="button" role="switch" aria-checked={on} aria-label={`Post to ${chLabel(c)}`} className={s.sw} onClick={() => setPick((p) => ({ ...p, [c]: on ? undefined : PLAN_DEFAULT[c] ?? 1 }))}><i /></button>
+          </div>
+        );
+      })}
+      <button type="button" className={s.askStart} disabled={!picked.length || busy} onClick={() => start(pick)}>Start</button>
+    </div>
   );
 }
 
