@@ -851,7 +851,8 @@ function judge(f: Flow, w: SampleWorkspace, d: SampleDecision, st?: SampleTrend)
   upsertTrend(s, tr);
   persist();
   emit({ type: "trend", trend: tr });
-  const auto = s.mode.mode === "autopilot";
+  // Over 80 Kairos makes the video without asking (162); only step mode still waits for Next.
+  const auto = !stepMode;
   const opened = ev("Verifier", "decision_opened", worth ? "Make a video" : "Not worth a video", d.event, {
     trendId: id, score: d.score, watchId: d.watch, sourceUrl: d.sourceUrl, event: d.event, mark: d.mark, reasons: d.reasons,
     verdict: worth ? "make" : "skip", angle: worth ? d.angle : undefined, auto: worth && auto,
@@ -877,7 +878,7 @@ function judge(f: Flow, w: SampleWorkspace, d: SampleDecision, st?: SampleTrend)
       later(f, VIDEO_MS, () => videoDone(f, load(), st));
     });
   };
-  if (auto) later(f, 1800, () => go(true));
+  if (auto) later(f, 800, () => go(true));
   else f.pending = { kind: "decision", id: eid, go };
 }
 
