@@ -51,9 +51,12 @@ export default function Live() {
           }
         } else if (m.type === "trend") {
           setTrends((ts) => [m.trend, ...ts.filter((t) => t.id !== m.trend.id)].sort((a, b) => b.score - a.score));
-        } else if (m.type === "proposal" && m.proposal.status === "draft" && !seen.current.has(m.proposal.id)) {
-          seen.current.add(m.proposal.id);
-          setReady((r) => [m.proposal, ...r]);
+        } else if (m.type === "proposal") {
+          if (m.proposal.status !== "draft") setReady((r) => r.filter((p) => p.id !== m.proposal.id));
+          else if (!seen.current.has(m.proposal.id)) {
+            seen.current.add(m.proposal.id);
+            setReady((r) => [m.proposal, ...r]);
+          }
         }
       });
     } catch (e) {

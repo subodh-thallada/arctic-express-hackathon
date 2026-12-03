@@ -8,6 +8,7 @@ import { sampleScore } from "./score";
 
 const KEY = "agency-sample-v1";
 const PRICE = 1; // credits per accepted piece; the real price is the team's to set
+const LABEL: Record<Channel, string> = { linkedin: "LinkedIn", instagram: "Instagram Reel", x: "X", youtube: "YouTube", tiktok: "TikTok" };
 
 type State = {
   company: Company | null;
@@ -16,6 +17,7 @@ type State = {
   wallet: Wallet;
   mode: Mode;
   replayDone: boolean;
+  replayStep?: number;
 };
 
 const SAMPLE_COMPANY: Company = {
@@ -224,8 +226,9 @@ function buildScript(): Step[] {
       t += 1500;
     });
     // verdict
+    const verdictAt = t;
     steps.push({
-      at: t,
+      at: verdictAt,
       run: (emit, s) => {
         const cur = s.trends.find((x) => x.id === st.id);
         if (!cur) return;
@@ -237,50 +240,58 @@ function buildScript(): Step[] {
         } else if (st.strength === "middle") {
           emit(ev("Verifier", "think", "Keeping an eye on it", st.note, { trendId: st.id, score: cur.score }));
         } else {
-          trigger(emit, s, st, cur, i);
+          const tr: Trend = { ...cur, status: "proposed", proposalId: `p-${st.id}`, updatedAt: new Date().toISOString() };
+          upsertTrend(s, tr);
+          emit({ type: "trend", trend: tr });
+          emit(ev("Verifier", "trigger", "Trend confirmed", `${st.note} Score ${cur.score}: making the content now.`, { trendId: st.id, score: cur.score }));
         }
       },
     });
+    if (st.strength === "strong") {
+      const make = (dt: number, agent: AgentName, action: string, note: string) =>
+        steps.push({ at: verdictAt + dt, run: (emit) => emit(ev(agent, "make", action, note, { trendId: st.id })) });
+      make(1200, "Writer", "Writing the LinkedIn post", `Angle: ${st.angle}`);
+      make(2000, "Video", "Making a short clip", "Hook, then the product. No real faces or voices. SAMPLE: placeholder preview.");
+      make(2600, "Writer", "Writing X, Reel, YouTube and TikTok", "Same idea, cut to each channel. All new words, nothing copied.");
+      steps.push({ at: verdictAt + 5200, run: (emit, s) => ready(emit, s, st) });
+    }
     t += st.strength === "strong" ? 9000 : 1500;
   });
   steps.push({ at: t, run: (emit, s) => { s.replayDone = true; emit(ev("Watcher", "idle", "Watching", "All watches checked. Next check in 10 minutes.")); } });
-  return steps;
+  return steps.sort((a, b) => a.at - b.at);
 }
 
-function trigger(emit: (m: LiveMessage) => void, s: State, st: SampleTrend, cur: Trend, i: number) {
+function ready(emit: (m: LiveMessage) => void, s: State, st: SampleTrend) {
   const pid = `p-${st.id}`;
-  emit(ev("Verifier", "trigger", "Trend confirmed", `${st.note} Score ${cur.score}: making the content now.`, { trendId: st.id, score: cur.score }));
+  const cur = s.trends.find((x) => x.id === st.id);
+  if (s.proposals[pid]) return; // already made on an earlier visit: never reset a decision
   const proposal: Proposal = {
-    id: pid, trendId: st.id, title: st.title, why: st.note, score: cur.score, sources: st.sources as Source[],
+    id: pid, trendId: st.id, title: st.title, why: st.note, score: cur?.score ?? 0, sources: st.sources as Source[],
     drafts: draftsFor(st), priceCredits: PRICE, status: "draft", createdAt: new Date().toISOString(),
   };
-  const tr: Trend = { ...cur, status: "proposed", proposalId: pid, updatedAt: new Date().toISOString() };
-  upsertTrend(s, tr);
-  emit({ type: "trend", trend: tr });
-  const later = (ms: number, f: () => void) => setTimeout(f, ms);
-  later(1200, () => emit(ev("Writer", "make", "Writing the LinkedIn post", `Angle: ${st.angle}`, { trendId: st.id })));
-  later(2600, () => emit(ev("Writer", "make", "Writing X, Reel, YouTube and TikTok", "Same idea, cut to each channel. All new words, nothing copied.", { trendId: st.id })));
-  later(2000, () => emit(ev("Video", "make", "Making a short clip", "Hook, then the product. No real faces or voices. SAMPLE: placeholder preview.", { trendId: st.id })));
-  later(5200, () => {
-    s.proposals[pid] = proposal;
-    save(s);
-    emit(ev("Publisher", "ready", "Waiting for your yes", "Draft ready. Nothing is posted or charged until you accept.", { trendId: st.id }));
-    emit({ type: "proposal", proposal });
-    if (s.mode.mode === "autopilot" && i >= 0) autopilot(emit, s, proposal);
-  });
+  s.proposals[pid] = proposal;
+  emit(ev("Publisher", "ready", "Waiting for your yes", "Draft ready. Nothing is posted or charged until you accept.", { trendId: st.id }));
+  emit({ type: "proposal", proposal });
+  if (s.mode.mode === "autopilot") setTimeout(() => autopilot(emit, proposal), 900);
 }
 
-function autopilot(emit: (m: LiveMessage) => void, s: State, p: Proposal) {
+function autopilot(emit: (m: LiveMessage) => void, p: Proposal) {
+  const s = load();
   const today = new Date().toDateString();
   const spent = s.wallet.items.filter((x) => x.kind === "accepted" && new Date(x.at).toDateString() === today).reduce((n, x) => n - x.credits, 0);
   const channel = s.mode.channels[0];
   if (!channel || spent + p.priceCredits > s.mode.dailyBudget || s.wallet.credits < p.priceCredits) {
-    emit(ev("Publisher", "think", "Holding for a human", "Autopilot limit reached: this one waits for you."));
+    emit(ev("Publisher", "think", "Holding for a human", "Outside the autopilot limits: this one waits for you.", { trendId: p.trendId }));
     return;
   }
-  void accept(p.id).then(() => publish(p.id, channel)).then(() =>
-    emit(ev("Publisher", "make", `Posted on autopilot (SAMPLE)`, `Inside today's budget, on ${channel}.`, { trendId: p.trendId })),
-  );
+  emit(ev("Publisher", "make", "Accepting on autopilot", `Inside today's budget (${spent + p.priceCredits} of ${s.mode.dailyBudget} credits).`, { trendId: p.trendId }));
+  void accept(p.id)
+    .then(() => publish(p.id, channel))
+    .then((np) => {
+      emit({ type: "proposal", proposal: np });
+      emit(ev("Publisher", "make", "Published on autopilot (SAMPLE)", `Marked as posted on ${LABEL[channel]}. Copy and post it from the proposal.`, { trendId: p.trendId }));
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("wallet-changed"));
+    });
 }
 
 let running: { stop: () => void } | null = null;
@@ -293,7 +304,19 @@ export function startReplay(onMessage: (m: LiveMessage) => void): () => void {
     onMessage(ev("Watcher", "idle", "Watching", "All watches checked. Next check in 10 minutes."));
     return () => {};
   }
-  const timers = buildScript().map((st) => setTimeout(() => { st.run(onMessage, s); save(s); }, st.at));
+  // Resume where an earlier visit stopped; each step reads the latest state, so a decision made
+  // on another screen in the meantime is never overwritten.
+  const steps = buildScript();
+  const from = s.replayStep ?? 0;
+  const base = from > 0 ? (steps[from]?.at ?? 0) - 300 : 0;
+  const timers = steps.slice(from).map((st, k) =>
+    setTimeout(() => {
+      const cur = load();
+      st.run(onMessage, cur);
+      cur.replayStep = from + k + 1;
+      save(cur);
+    }, st.at - base),
+  );
   const stop = () => timers.forEach(clearTimeout);
   running = { stop };
   return stop;

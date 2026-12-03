@@ -15,9 +15,6 @@ function VideoFrame({ video, channel, hook }: { video: NonNullable<Draft["video"
       ) : (
         <div className={s.placeholder}>
           <p className={s.hook}>{hook}</p>
-          <span className={s.play} aria-hidden>
-            <svg width="18" height="18" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
-          </span>
           <p className={s.frameLabel}>{video.label}</p>
         </div>
       )}
