@@ -66,7 +66,7 @@ function freshWs(w: SampleWorkspace): WsState {
       credits: 3,
       items: [{ id: "l-start", kind: "topup", title: "Starter credits (SAMPLE)", credits: 3, at: new Date().toISOString() }],
     },
-    mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "x"], paused: false, focus: "", videoTiming: "on_accept" },
+    mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "x"], paused: false, focus: "", videoTiming: "on_accept", rhythm: { count: 1, per: "day" }, follow: ["linkedin", "x"] },
     watches: [...w.watches.map((x) => ({ ...x, on: true })), ...sites.values()],
     learnings: [],
     replayDone: false,

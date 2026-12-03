@@ -56,6 +56,9 @@ export type Trend = {
   reason?: string; // why refused, in plain words
   why?: string; // one line: how the agents read it
   parts?: ScoreParts;
+  // A trending video this trend is about, shown with the platform's own player. Its format is remade;
+  // its footage is never reused.
+  reference?: { url: string; platform: Channel };
   sources: Source[];
   proposalId?: string;
   updatedAt: string;
@@ -106,6 +109,9 @@ export type Mode = {
   paused?: boolean; // "Pause everything": no watching, no drafts, no posts
   focus?: string; // "this week, focus on pricing news": what the watchers look at first
   videoTiming?: "on_accept" | "first"; // make the video after the yes (default) or before proposing
+  // How often to post: Kairos picks the best moment inside it, and makes an evergreen piece if nothing moves.
+  rhythm?: { count: number; per: "day" | "week" };
+  follow?: Channel[]; // platform trend pages to follow (Instagram, TikTok, YouTube, LinkedIn, X)
 };
 
 // A trend from before the user joined: what Kairos would have done (Start, "What you missed").
