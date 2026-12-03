@@ -12,7 +12,6 @@ import { WebNode } from "./WebNode";
 import styles from "./Knowledge.module.css";
 
 const ICONS = { box: Box, swords: Swords, play: Play, bulb: Lightbulb, plus: Plus } as const;
-const DOT_PITCH = 24;
 const PULSE_SECONDS = 5;
 
 type Point = Readonly<{ x: number; y: number; label: WebNodeData["label"] }>;
@@ -78,7 +77,6 @@ export function KnowledgeMap({ posted }: { posted: boolean }) {
           role="application"
           aria-label="Knowledge map: drag to move, scroll to zoom"
           tabIndex={0}
-          style={{ backgroundSize: `${DOT_PITCH * camera.scale}px ${DOT_PITCH * camera.scale}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}
           onPointerDown={(e) => { if (e.target instanceof Element && e.target.closest("button, aside, [data-map-card]")) return; begin(e, null, undefined, true); }}
           onPointerMove={move}
           onPointerUp={end}
@@ -100,10 +98,13 @@ export function KnowledgeMap({ posted }: { posted: boolean }) {
             {map.nodes.map((n) => {
               const show = map.shown.get(n.id)!;
               const Icon = show.icon ? ICONS[show.icon] : null;
-              const symbol = show.mark && n.kind !== "tool"
+              const symbol = show.thumb
+                // eslint-disable-next-line @next/next/no-img-element -- a poster already in public/videos
+                ? <img src={show.thumb} alt="" draggable={false} style={{ width: n.r * 2, height: n.r * 2, flex: "none", borderRadius: "50%", objectFit: "cover" }} />
+                : show.mark && n.kind !== "tool"
                 // eslint-disable-next-line @next/next/no-img-element -- a 12px brand mark from public/brand
                 ? <img src={show.mark} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
-                : Icon ? <Icon strokeWidth={1.75} /> : null;
+                : Icon ? <Icon strokeWidth={1.75} /> : <span style={{ width: 4, height: 4, borderRadius: 2, background: "currentColor", flex: "none" }} />;
               const lit = picked !== null && (n.id === picked || map.links.some((l) => (l.from === picked && l.to === n.id) || (l.to === picked && l.from === n.id)));
               return (
                 <WebNode

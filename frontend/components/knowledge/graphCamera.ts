@@ -14,9 +14,9 @@ export function zoomAt(camera: Camera, anchor: GraphPoint, factor: number): Came
   return { scale, x: anchor.x - world.x * scale, y: anchor.y - world.y * scale };
 }
 /** Room the first view keeps at the frame's sides and top, clear of the minimap and the zoom pill (187). */
-const OPEN_SIDE = 40;
-const OPEN_TOP = 40;
-const OPEN_BOTTOM = 130;
+const OPEN_SIDE = 16;
+const OPEN_TOP = 8;
+const OPEN_BOTTOM = 24;
 /**
  * The first view: the whole web, centred, as large as fits (never past 1.2x), so the same map holds from a
  * 1100 to a 1700 px window. Below the 0.5x floor it would be unreadable, so it stops there.

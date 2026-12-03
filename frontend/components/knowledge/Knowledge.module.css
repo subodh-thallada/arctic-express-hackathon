@@ -29,7 +29,7 @@
 .actions { display: flex; align-items: center; gap: 0.5rem; }
 .search { display: inline-flex; align-items: center; gap: 0.375rem; width: 12rem; height: 1.75rem; padding: 0 0.625rem; border: 1px solid var(--hairline); border-radius: 0.5rem; background: var(--surface); color: var(--text-secondary); }
 .search input { min-width: 0; flex: 1; border: 0; padding: 0; background: transparent; color: var(--text); font: inherit; font-size: 0.8125rem; outline: none; }
-.kinds { display: inline-flex; align-items: center; gap: 4px; height: 1.75rem; padding: 0 0.625rem; border: 1px solid var(--hairline); border-radius: 0.5rem; background: var(--surface); color: var(--text); font: inherit; font-size: 0.8125rem; }
+.kinds { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; height: 1.75rem; padding: 0 0.625rem; border: 1px solid var(--hairline); border-radius: 0.5rem; background: var(--surface); color: var(--text); font: inherit; font-size: 0.8125rem; }
 .segmented { display: inline-flex; padding: 2px; border-radius: 0.5rem; background: rgb(var(--ink-rgb) / 5%); }
 .segmented button { height: 1.5rem; padding: 0 0.625rem; border: 0; border-radius: 0.375rem; background: transparent; color: var(--text-secondary); font: inherit; font-size: 0.8125rem; }
 .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(var(--ink-rgb) / 8%); }
@@ -42,8 +42,8 @@
   cursor: grab;
   touch-action: none;
   outline: none;
-  /* The same faint dot grid as the main canvas, moved with the camera. */
-  background-image: radial-gradient(circle, var(--dot, rgb(var(--ink-rgb) / 18%)) 1px, transparent 1.2px);
+  /* Plain white behind the map: the team took the dot grid off this page (193). */
+  background: var(--surface);
   transition: opacity 160ms var(--ease-out);
 }
 .graphCanvas[data-framed="false"] { opacity: 0; }
