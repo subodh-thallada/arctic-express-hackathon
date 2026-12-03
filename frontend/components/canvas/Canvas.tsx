@@ -1,7 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Ban, Check, FileText, Hourglass, Lightbulb, Pin, Plus, Sparkles, X, Zap } from "lucide-react";
+import { Ban, Check, FileText, Flame, Hourglass, Lightbulb, MessageSquare, Package, Pin, Plus, Sparkles, Swords, Users, X, Zap } from "lucide-react";
 import { api, staged, usedThisWeek, CADENCES, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace, type Company } from "@/lib/api";
 import { nextSwungId, wakeDrop } from "./motion/DotField.client";
 import { useWebMotion } from "./motion/useWebMotion";
@@ -63,7 +63,7 @@ const LABEL: Record<StackId, { icon: keyof typeof P; word: string; brand?: { src
 };
 // The mock's stack widths and the gaps after each stack (Monitor leaves room for the score)
 // Every stack has one width and its rows never grow; text wraps to two lines at most (team, 2026-12-03).
-const WIDE: Record<StackId, number> = { company: 220, intelligence: 300, monitor: 260, generation: 180, distribution: 180 };
+const WIDE: Record<StackId, number> = { company: 220, intelligence: 340, monitor: 260, generation: 180, distribution: 220 };
 const GAPS: Partial<Record<StackId, number>> = { company: 56, intelligence: 48, monitor: 104, generation: 56 };
 // The feed lists what each call returned, the moment it returns (the working row above shows the call itself).
 const FIT_PAD = 0.2; // the stacks span ~80 % of the window (team, 2026-12-03)
@@ -124,7 +124,7 @@ function tw(text: string, font = "500 13px Figtree") {
 type Origin = "kairos" | "user" | null;
 type Row = Entry & {
   title: string; icon: ReactNode; dot?: "live" | "wait"; quiet?: boolean; origin?: Origin; pinned?: boolean; removable?: boolean; pinnable?: boolean; ghost?: StackId;
-  look?: "glass" | "card" | "chip" | "live" | "ghost"; asking?: boolean; connected?: boolean; hint?: string; fresh?: string; sub?: string; tag?: string; from?: string; fired?: boolean;
+  look?: "glass" | "card" | "chip" | "live" | "ghost"; cat?: string; asking?: boolean; connected?: boolean; hint?: string; fresh?: string; sub?: string; tag?: string; from?: string; fired?: boolean;
 };
 
 // A row is as wide as its stack; text that does not fit takes a second line.
@@ -132,6 +132,21 @@ const rowW = (r: { stack: StackId; title: string; sub?: string; dot?: unknown; t
   const text = r.look === "chip" ? tw(r.title, "400 13.5px Figtree") + (r.pinned ? 22 : 0) + (r.fresh ? tw(r.fresh, "400 11px 'IBM Plex Mono'") + 10 : 0) : Math.max(tw(r.title, "400 15px Figtree"), r.sub ? tw(r.sub, "400 12px Figtree") : 0);
   const lead = r.tag ? 12 + tw(r.tag.toUpperCase(), "400 10px 'IBM Plex Mono'") + 12 + 10 : r.look === "chip" ? 14 + 8 : 18 + 10;
   return { w: WIDE[r.stack], lines: 12 + lead + text + (r.dot ? 18 : 0) + 12 + 2 > WIDE[r.stack] ? 2 : 1 };
+};
+
+// What Kairos learned comes as "Category: answer" in five fixed categories. The row shows the category as a
+// small grey label in its own column and the answer after it, so the stack reads as a short list of facts.
+const CATS: Record<string, ReactNode> = {
+  "What you sell": <Package className={s.i} />,
+  Competitors: <Swords className={s.i} />,
+  Audience: <Users className={s.i} />,
+  "Talked about now": <Flame className={s.i} />,
+  "Your voice": <MessageSquare className={s.i} />,
+};
+const learnedAs = (text: string) => {
+  const at = text.indexOf(": ");
+  const label = at > 0 ? text.slice(0, at) : "";
+  return CATS[label] ? { label, answer: text.slice(at + 2).trim() } : null;
 };
 
 function knowledgeShown(list: Knowledge[]) {
@@ -205,9 +220,14 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
       row({ id: `ghost:${st}:${i}`, stack: st, look: "ghost", title: "", icon: null, from: st === "intelligence" ? "site" : `ghost:intelligence:${i}`, h: st === "monitor" ? 56 : 36 });
   };
 
-  for (const k of knowledgeShown(d.knowledge)) {
+  // The five categories keep one order for every company; anything else Kairos knows follows them.
+  const catAt = (k: Knowledge) => { const c = learnedAs(k.text); return c ? Object.keys(CATS).indexOf(c.label) : Object.keys(CATS).length; };
+  for (const k of [...knowledgeShown(d.knowledge)].sort((a, b) => catAt(a) - catAt(b))) {
     const from = !k.from ? undefined : k.from === "site" ? "site" : `file:${k.from}`;
-    row({ id: `k:${k.id}`, stack: "intelligence", look: "chip", title: brief(k.text), hint: k.text, fresh: k.fresh, icon: <InsightMark k={k} />, origin: k.origin, pinned: k.pinned, removable: true, pinnable: true, from });
+    const cat = learnedAs(k.text);
+    // A list of companies gets a second line instead of losing its last name.
+    if (cat) row({ id: `k:${k.id}`, stack: "intelligence", look: "chip", cat: cat.label, title: cat.answer, hint: k.text, icon: CATS[cat.label], h: cat.answer.includes(", ") && cat.answer.length > 22 ? 54 : 36, origin: k.origin, pinned: k.pinned, removable: true, pinnable: true, from });
+    else row({ id: `k:${k.id}`, stack: "intelligence", look: "chip", title: brief(k.text), hint: k.text, fresh: k.fresh, icon: <InsightMark k={k} />, origin: k.origin, pinned: k.pinned, removable: true, pinnable: true, from });
   }
   // Every Keenable call still working: a black row with its method, until its result comes back.
   const keen = d.activity.filter((e) => e.agent === "Keenable");
@@ -784,7 +804,8 @@ export function Canvas() {
                   >
                     {r.tag && <span className={s.tag}>{r.tag}</span>}
                     {r.icon}
-                    <span className={s.tx} title={r.hint}>
+                    {r.cat && <span className={s.cat}>{r.cat}</span>}
+                    <span className={s.tx} title={r.hint} data-ans={r.cat ? "" : undefined}>
                       <span className={s.ti} data-one={r.h <= (r.look === "chip" ? 36 : r.sub || r.look === "live" ? 56 : 44) ? "" : undefined}>{r.title}</span>
                       {r.sub && <small>{r.sub}</small>}
                       {r.look === "live" && <i className={s.shim} />}
