@@ -20,6 +20,8 @@ export interface OnboardInput {
   autopilot?: boolean;
   publishWebhookUrl?: string;
   uploadPostUser?: string;
+  linkedinAuthor?: string;
+  instagramUserId?: string;
 }
 
 export function normalizeWebsite(raw: string): string {
@@ -50,6 +52,8 @@ export async function createBrand(input: OnboardInput): Promise<Brand> {
     contactEmail: input.contactEmail,
     publishWebhookUrl: input.publishWebhookUrl,
     uploadPostUser: input.uploadPostUser,
+    linkedinAuthor: input.linkedinAuthor,
+    instagramUserId: input.instagramUserId,
     status: "onboarding",
     createdAt: now(),
     updatedAt: now(),

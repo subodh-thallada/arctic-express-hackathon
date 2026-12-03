@@ -33,4 +33,6 @@ Log:
 
 - 2026-12-03: paid steps, video engine and radar: Higgsfield one Soul v2 image ($0.004) and one Wan 3.0 480p 4 s clip (about $0.15); two PixVerse attempts and one Seedance-free test failed and are refunded per Higgsfield docs. One research subagent (~184k tokens) on trend sites. RapidAPI: two metadata lookups
 
+- 2026-12-03: paid step, direct posting (D-017): one web-fetch subagent read the LinkedIn and Meta publishing docs (~140k tokens). No LinkedIn or Instagram call was made, as no tokens exist yet (Q-007)
+
 ## Completed

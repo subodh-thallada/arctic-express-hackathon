@@ -188,6 +188,42 @@ export const config = {
     get uploadPostBaseUrl() {
       return str("UPLOAD_POST_BASE_URL", "https://api.upload-post.com").replace(/\/+$/, "");
     },
+    /** Wait between status checks while LinkedIn or Instagram processes an uploaded clip. */
+    get pollMs() {
+      return num("PUBLISH_POLL_MS", 5000);
+    },
+    /** Status checks before a clip that never finishes processing counts as a failed post. */
+    get pollTries() {
+      return num("PUBLISH_POLL_TRIES", 36);
+    },
+  },
+
+  /** LinkedIn's own Posts API. One token posts for every brand whose author (member or page) it is allowed to post as. */
+  linkedin: {
+    get accessToken() {
+      return str("LINKEDIN_ACCESS_TOKEN");
+    },
+    /** LinkedIn retires a version about a year after release, so it is a setting, not a constant. */
+    get version() {
+      return str("LINKEDIN_VERSION", "202611");
+    },
+    get baseUrl() {
+      return str("LINKEDIN_API_BASE", "https://api.linkedin.com").replace(/\/+$/, "");
+    },
+  },
+
+  /** Meta's Instagram content publishing API. One token posts for every Instagram account it was granted. */
+  instagram: {
+    get accessToken() {
+      return str("INSTAGRAM_ACCESS_TOKEN");
+    },
+    /** graph.facebook.com for a token from Facebook Login; graph.instagram.com for one from Instagram Login. */
+    get graphBase() {
+      return str("INSTAGRAM_GRAPH_BASE", "https://graph.facebook.com").replace(/\/+$/, "");
+    },
+    get version() {
+      return str("META_GRAPH_VERSION", "v27.0");
+    },
   },
 
   radar: {

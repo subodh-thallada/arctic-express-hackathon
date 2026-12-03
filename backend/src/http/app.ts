@@ -145,7 +145,7 @@ export function createApp() {
 
   api.patch("/brands/:id", async (req, res) => {
     const b = await mustBrand(req.params.id);
-    const allowed = ["name", "oneLiner", "audience", "voice", "keywords", "trendQueries", "competitors", "channels", "autopilot", "contactEmail", "publishWebhookUrl", "uploadPostUser", "status", "showcase", "guardrails", "team"] as const;
+    const allowed = ["name", "oneLiner", "audience", "voice", "keywords", "trendQueries", "competitors", "channels", "autopilot", "contactEmail", "publishWebhookUrl", "uploadPostUser", "linkedinAuthor", "instagramUserId", "status", "showcase", "guardrails", "team"] as const;
     const patch: Partial<Brand> = {};
     for (const k of allowed) if (k in req.body) (patch as Record<string, unknown>)[k] = req.body[k];
     if (patch.channels && !patch.channels.every((c: Channel) => (POST_CHANNELS as readonly string[]).includes(c))) throw new HttpError(400, "bad channels");

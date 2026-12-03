@@ -1,9 +1,12 @@
 /**
- * Turn an accepted proposal into posts. With Upload-Post and a connected profile, post directly; otherwise hand the
- * startup a share link per network (X and LinkedIn composers open prefilled) plus the media and caption to upload.
+ * Turn an accepted proposal into posts. A brand that connected LinkedIn or Instagram posts there through the network's
+ * own API; any other channel goes through Upload-Post when the brand has a profile there; otherwise the startup gets a
+ * share link per network (X and LinkedIn composers open prefilled) plus the media and caption to upload.
  * A startup's own Zapier/Make hook gets the full package either way.
  */
 import { emit } from "../activity";
+import { instagramConfigured, postToInstagram } from "../integrations/instagram";
+import { linkedinConfigured, postToLinkedIn } from "../integrations/linkedin";
 import { intentUrl, pushWebhook, uploadPost, uploadPostConfigured } from "../integrations/publish";
 import { store } from "../store";
 import type { Brand, Channel, Proposal, Publication } from "../types";
@@ -42,29 +45,76 @@ export function mediaUrl(p: Proposal): { video?: string; image?: string } {
 /** Networks that cannot take a text-only post. */
 const NEEDS_MEDIA: Channel[] = ["instagram", "tiktok", "youtube"];
 
+export type DirectMethod = "linkedin_api" | "instagram_api" | "upload_post";
+
+/** The clip is still being made, so a post by API waits for it rather than going out without it. */
+export function clipRendering(p: Proposal): boolean {
+  const v = p.media.find((m) => m.kind === "video");
+  return v?.status === "queued" || v?.status === "running";
+}
+
+/**
+ * How a channel posts by API for this brand, or null when the startup posts it by hand. The network's own API wins
+ * over Upload-Post (D-017); a network that needs media gets no route when there is no clip or cover and none is coming.
+ */
+export function routeFor(brand: Brand, p: Proposal, channel: Channel): DirectMethod | null {
+  const route: DirectMethod | null =
+    channel === "linkedin" && brand.linkedinAuthor && linkedinConfigured()
+      ? "linkedin_api"
+      : channel === "instagram" && brand.instagramUserId && instagramConfigured()
+        ? "instagram_api"
+        : uploadPostConfigured() && brand.uploadPostUser
+          ? "upload_post"
+          : null;
+  const media = mediaUrl(p);
+  if (route && NEEDS_MEDIA.includes(channel) && !media.video && !media.image && !clipRendering(p)) return null;
+  return route;
+}
+
+/** Post one channel by API with the startup's edit if they made one. Null means no route: hand it over instead. */
+export async function postDirect(brand: Brand, p: Proposal, channel: Channel): Promise<{ method: DirectMethod; url?: string } | null> {
+  const method = routeFor(brand, p, channel);
+  if (!method) return null;
+  const drafted = captionFor(p, channel);
+  const text = p.edits?.[channel] ?? drafted.text;
+  const media = mediaUrl(p);
+  switch (method) {
+    case "linkedin_api": {
+      const r = await postToLinkedIn({ author: brand.linkedinAuthor!, text, title: drafted.title ?? p.content.hook, videoUrl: media.video, imageUrl: media.image });
+      return { method, url: r.url || undefined };
+    }
+    case "instagram_api": {
+      const r = await postToInstagram({ userId: brand.instagramUserId!, caption: text, videoUrl: media.video, imageUrl: media.image });
+      return { method, url: r.url || undefined };
+    }
+    case "upload_post": {
+      const r = await uploadPost({
+        user: brand.uploadPostUser!,
+        channels: [channel],
+        text,
+        title: drafted.title,
+        videoUrl: media.video,
+        imageUrl: media.video ? undefined : media.image,
+      });
+      return { method, url: r.results?.[channel]?.url };
+    }
+  }
+}
+
 export async function publishProposal(brand: Brand, proposal: Proposal): Promise<Proposal> {
   const media = mediaUrl(proposal);
   const pubs: Publication[] = [];
   for (const channel of brand.channels) {
-    const { text, title } = captionFor(proposal, channel);
-    const hasMedia = Boolean(media.video || media.image);
-    if (uploadPostConfigured() && brand.uploadPostUser && (hasMedia || !NEEDS_MEDIA.includes(channel))) {
-      try {
-        const r = await uploadPost({
-          user: brand.uploadPostUser,
-          channels: [channel],
-          text,
-          title,
-          videoUrl: media.video,
-          imageUrl: media.video ? undefined : media.image,
-        });
-        const url = r.results?.[channel]?.url;
-        pubs.push({ channel, method: "upload_post", status: "posted", url, at: now() });
-        continue;
-      } catch (err) {
-        pubs.push({ channel, method: "upload_post", status: "failed", error: (err as Error).message.slice(0, 300), at: now() });
+    const { text } = captionFor(proposal, channel);
+    try {
+      const direct = await postDirect(brand, proposal, channel);
+      if (direct) {
+        pubs.push({ channel, method: direct.method, status: "posted", url: direct.url, at: now() });
         continue;
       }
+    } catch (err) {
+      pubs.push({ channel, method: routeFor(brand, proposal, channel)!, status: "failed", error: (err as Error).message.slice(0, 300), at: now() });
+      continue;
     }
     const link = intentUrl(channel, text);
     pubs.push({ channel, method: link ? "intent" : "manual", status: "ready", url: link ?? media.video ?? media.image, at: now() });

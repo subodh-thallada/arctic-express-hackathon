@@ -33,6 +33,10 @@ export interface Brand {
   publishWebhookUrl?: string;
   /** Upload-Post profile ("user") whose connected accounts receive the posts. */
   uploadPostUser?: string;
+  /** Who LinkedIn posts appear as: urn:li:person:… or urn:li:organization:…. Set, it posts through LinkedIn's API. */
+  linkedinAuthor?: string;
+  /** The Instagram professional account id that Reels and photos post to through Meta's API. */
+  instagramUserId?: string;
   status: "onboarding" | "active" | "paused" | "failed";
   /** Who works there, in a few words (the company card's "team"). */
   team?: string;
@@ -200,7 +204,7 @@ export interface Evidence {
 
 export interface Publication {
   channel: Channel;
-  method: "upload_post" | "intent" | "webhook" | "manual";
+  method: "linkedin_api" | "instagram_api" | "upload_post" | "intent" | "webhook" | "manual";
   status: "ready" | "posted" | "failed";
   url?: string;
   error?: string;
@@ -233,6 +237,8 @@ export interface Proposal {
   videoRefunded?: boolean;
   /** Distribute as soon as the video is ready (admin API and Autopilot accepts). */
   publishWhenReady?: boolean;
+  /** Channels that post by API once the clip finishes, so the post carries the video and not just the text. */
+  postWhenReady?: Channel[];
   publications: Publication[];
   error?: string;
   createdAt: string;

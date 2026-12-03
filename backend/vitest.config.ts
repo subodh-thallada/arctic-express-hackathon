@@ -13,6 +13,8 @@ export default defineConfig({
       BOAT_API_KEY: "",
       HIGGSFIELD_API_KEY: "",
       UPLOAD_POST_API_KEY: "",
+      LINKEDIN_ACCESS_TOKEN: "",
+      INSTAGRAM_ACCESS_TOKEN: "",
       HF_KEY: "",
       HF_API_KEY: "",
       SCHEDULER_ENABLED: "false",

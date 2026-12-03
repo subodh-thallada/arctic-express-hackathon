@@ -4,12 +4,11 @@
  */
 import { emit } from "../activity";
 import { higgsfieldConfigured } from "../integrations/higgsfield";
-import { uploadPost, uploadPostConfigured } from "../integrations/publish";
 import { store } from "../store";
 import type { Brand, Channel, Proposal } from "../types";
 import { HttpError, now, truncate } from "../util";
 import { chargeProposal, refundVideo } from "./billing";
-import { captionFor, mediaUrl, publishProposal } from "./distribute";
+import { captionFor, clipRendering, postDirect, publishProposal, routeFor } from "./distribute";
 import { startRender, type MediaOutcome } from "./media";
 import { learn, ledger } from "./memory";
 
@@ -72,11 +71,32 @@ export async function acceptProposal(id: string, opts: AcceptOptions = {}): Prom
     const after = (await store().proposals.get(p.id))!;
     const video = after.media.find((m) => m.kind === "video");
     if (video?.status === "failed" || video?.status === "skipped") await refundVideo(brand, after);
-    if (!opts.publish) return after;
+    if (!opts.publish) return by === "human" ? autoPost(p.id) : after;
     if (video?.status === "queued" || video?.status === "running") return (await store().proposals.update(p.id, { publishWhenReady: true }))!;
     return publishProposal(brand, after);
   }
-  return opts.publish ? publishProposal(brand, accepted) : accepted;
+  if (opts.publish) return publishProposal(brand, accepted);
+  return by === "human" ? autoPost(p.id) : accepted;
+}
+
+/**
+ * After a human yes, every channel the brand connected by API posts on its own: at once, or when the clip is done.
+ * Autopilot is left out because it posts only to the channels the startup allowed it (scheduler.ts). A failed post
+ * never undoes the yes: the credit is spent and the channel stays open to publish by hand (D-017).
+ */
+export async function autoPost(id: string): Promise<Proposal> {
+  const p = (await store().proposals.get(id))!;
+  const brand = await store().brands.get(p.brandId);
+  if (!brand) return p;
+  for (const channel of brand.channels) {
+    if (!routeFor(brand, p, channel)) continue;
+    await publishChannel(id, channel).catch((err) =>
+      emit("publish.failed", `${LABEL[channel]} did not post: ${(err as Error).message.slice(0, 200)}`, {
+        brandId: brand.id, agent: "Publisher", kind: "think", action: `Could not post to ${LABEL[channel]}`, trendId: p.origin.refId,
+      }),
+    );
+  }
+  return (await store().proposals.get(id))!;
 }
 
 export async function rejectProposal(id: string, reason?: string): Promise<Proposal> {
@@ -111,8 +131,9 @@ export async function editDraft(id: string, channel: Channel, text: string): Pro
 }
 
 /**
- * Publish one channel of an accepted pack. With Upload-Post and a connected profile it posts and returns the link;
- * otherwise the link is null and the screen copies the text and opens the network (product.md "copy and open").
+ * Publish one channel of an accepted pack. With a connected account (the network's own API or Upload-Post) it posts
+ * and returns the link; otherwise the link is null and the screen copies the text and opens the network
+ * (product.md "copy and open"). A post by API waits for a clip still rendering, so it goes out with the video.
  */
 export async function publishChannel(id: string, channel: Channel, by: "human" | "autopilot" = "human"): Promise<Proposal> {
   const p = await store().proposals.get(id);
@@ -120,16 +141,25 @@ export async function publishChannel(id: string, channel: Channel, by: "human" |
     throw new HttpError(409, "Accept the pack before publishing it.");
   }
   const brand = (await store().brands.get(p.brandId)) as Brand;
-  let link: string | null = null;
-  if (uploadPostConfigured() && brand.uploadPostUser) {
-    const { text, title } = captionFor(p, channel);
-    const media = mediaUrl(p);
-    const r = await uploadPost({ user: brand.uploadPostUser, channels: [channel], text: p.edits?.[channel] ?? text, title, videoUrl: media.video, imageUrl: media.video ? undefined : media.image });
-    link = r.results?.[channel]?.url ?? null;
+  // A second click, or Autopilot after an automatic post, must not put the same pack on the network twice.
+  if (p.published?.some((x) => x.channel === channel && x.link)) return p;
+  if (routeFor(brand, p, channel) && clipRendering(p)) {
+    const updated = (await store().proposals.update(id, { postWhenReady: [...new Set([...(p.postWhenReady ?? []), channel])], updatedAt: now() }))!;
+    await emit("publish.waiting", `${LABEL[channel]} posts as soon as the clip is done.`, {
+      brandId: p.brandId, agent: "Publisher", kind: "think", action: `Waiting for the clip to post to ${LABEL[channel]}`, trendId: p.origin.refId,
+    });
+    return updated;
   }
+  const direct = await postDirect(brand, p, channel);
+  const link = direct?.url ?? null;
   const published = [...(p.published ?? []).filter((x) => x.channel !== channel), { channel, link }];
-  const updated = (await store().proposals.update(id, { status: "published", published, updatedAt: now() }))!;
-  await emit("publish.channel", link ? `Posted to ${LABEL[channel]}.` : `Ready on ${LABEL[channel]}: the text is copied, paste it and post.`, {
+  const updated = (await store().proposals.update(id, {
+    status: "published",
+    published,
+    postWhenReady: (p.postWhenReady ?? []).filter((c) => c !== channel),
+    updatedAt: now(),
+  }))!;
+  await emit("publish.channel", direct ? `Posted to ${LABEL[channel]}.` : `Ready on ${LABEL[channel]}: the text is copied, paste it and post.`, {
     brandId: p.brandId,
     agent: "Publisher",
     kind: "make",
@@ -166,6 +196,18 @@ export async function onMediaOutcome(o: MediaOutcome): Promise<void> {
   if (o.proposal.publishWhenReady) {
     await store().proposals.update(o.proposal.id, { publishWhenReady: false });
     await publishProposal(brand, (await store().proposals.get(o.proposal.id))!);
+  }
+  const waiting = o.proposal.postWhenReady ?? [];
+  if (waiting.length) {
+    // Cleared before posting, so a later report of the same clip finds nothing left to post.
+    await store().proposals.update(o.proposal.id, { postWhenReady: [] });
+    for (const channel of waiting) {
+      await publishChannel(o.proposal.id, channel, o.proposal.acceptedBy ?? "human").catch((err) =>
+        emit("publish.failed", `${LABEL[channel]} did not post: ${(err as Error).message.slice(0, 200)}`, {
+          brandId: brand.id, agent: "Publisher", kind: "think", action: `Could not post to ${LABEL[channel]}`, trendId: o.proposal.origin.refId,
+        }),
+      );
+    }
   }
   if (o.status === "completed") {
     await emit("media.video_ready", `The short video for "${truncate(titleOf(o.proposal), 60)}" is done.`, {

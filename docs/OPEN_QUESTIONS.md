@@ -36,9 +36,10 @@ Settles it: user creates a key at https://open.higgsfield.ai and puts "id:secret
 Who: user · Opened: 2026-12-03 · Blocks: rendered images and videos
 
 ## Q-007 — Direct posting to the networks
-Known: without UPLOAD_POST_API_KEY the agency hands over share links (X and LinkedIn composers open prefilled) and the media plus caption for Instagram, TikTok and YouTube. Upload-Post's free tier allows 10 uploads a month and excludes TikTok (upload-post.com/pricing, read by agent 2026-12-03)
-Settles it: user signs up at upload-post.com, connects the startup's accounts to a profile, sets UPLOAD_POST_API_KEY and the brand's uploadPostUser
-Who: user · Opened: 2026-12-03 · Blocks: fully hands-off posting
+Known: LinkedIn and Instagram post through their own APIs (D-017) once a token is set and the brand names its account. Without UPLOAD_POST_API_KEY the agency hands over share links for X (composer opens prefilled) and the media plus caption for TikTok and YouTube. Upload-Post's free tier allows 10 uploads a month and excludes TikTok (upload-post.com/pricing, read by agent 2026-12-03)
+Still open for LinkedIn and Instagram: whose accounts the demo posts to, and the tokens. LinkedIn needs an app with the "Share on LinkedIn" product (w_member_social) or Community Management (w_organization_social); Instagram needs a Meta app with instagram_content_publish (or instagram_business_content_publish) on a professional account
+Settles it: user creates the LinkedIn and Meta apps, puts LINKEDIN_ACCESS_TOKEN and INSTAGRAM_ACCESS_TOKEN in backend/.env, and PATCHes the brand's linkedinAuthor and instagramUserId; for the other networks, signs up at upload-post.com and sets UPLOAD_POST_API_KEY and uploadPostUser
+Who: user · Opened: 2026-12-03 · Blocks: hands-off posting (LinkedIn and Instagram: only the tokens)
 
 ## Q-008 — Does Autopilot need the subscription before the screens can sell one?
 Known: product.md ("CREEM: Subscription") ties Autopilot to the plan, and the backend enforces that by default (AUTOPILOT_REQUIRES_PLAN). The Kairos screens have no subscribe step (Plan only tops up credits), so with the gate on the Autopilot switch silently snaps back. The deployment runs with AUTOPILOT_REQUIRES_PLAN=false: Autopilot still only takes packs scoring 80+, inside the daily budget and the credit balance

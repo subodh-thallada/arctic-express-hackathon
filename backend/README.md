@@ -14,7 +14,8 @@ paste a website ─▶ brief (Keenable Fetch + Verda) ─▶ Creem wallet + Keen
                                                           │
                        proposal: LinkedIn, X post/thread, IG/TikTok/YT scripts, cover image (Higgsfield)
                                                           │
-            accept ─▶ Creem debit (idempotent) ─▶ video render (Higgsfield) ─▶ post (Upload-Post) or share links
+            accept ─▶ Creem debit (idempotent) ─▶ video render (Higgsfield) ─▶ post (LinkedIn and Instagram APIs,
+                                                                               Upload-Post) or share links
             reject ─▶ free                       Autopilot plan accepts on the startup's behalf
 ```
 
@@ -43,7 +44,9 @@ CLI-mode webhook queue, and polls Higgsfield jobs. With it (set automatically on
 | `MONGODB_URI`, `MONGODB_DB`, `MONGODB_PREFIX` | Persistence; without a URI the store is in memory |
 | `HF_KEY` | Higgsfield `id:secret`; renders cover images and videos (Q-006) |
 | `HIGGSFIELD_WEBHOOK_SECRET` | Verifies Higgsfield webhooks once revealed in their console |
-| `UPLOAD_POST_API_KEY` | Posts straight to the networks (Q-007); otherwise share links are handed over |
+| `LINKEDIN_ACCESS_TOKEN` | Posts through LinkedIn's Posts API for every brand with a `linkedinAuthor` (D-017). Scope `w_member_social` for a person, `w_organization_social` for a page. `LINKEDIN_VERSION` defaults to 202611 |
+| `INSTAGRAM_ACCESS_TOKEN` | Posts Reels and photos through Meta's API for every brand with an `instagramUserId` (D-017). `INSTAGRAM_GRAPH_BASE` is graph.facebook.com for a Facebook Login token, graph.instagram.com for an Instagram Login one. `META_GRAPH_VERSION` defaults to v27.0 |
+| `UPLOAD_POST_API_KEY` | Posts straight to the other networks (Q-007); otherwise share links are handed over |
 | `BOAT_API_KEY` | Deploy target |
 | `ADMIN_TOKEN` | Bearer token for every `/api` route except webhooks, `/api/status`, `/api/store` |
 | `PUBLIC_BASE_URL` | Public origin for webhooks (the deploy script sets it) |
@@ -52,6 +55,20 @@ Prices are env overrides too (Q-005): `CREDITS_PER_POST`, `CREDITS_PER_VIDEO`, `
 `AUTOPILOT_PRICE_CENTS`, `AUTOPILOT_MONTHLY_CREDITS`, `STARTER_CREDITS`. Tuning: `SCAN_INTERVAL_MINUTES`,
 `TREND_MIN_SOURCES`, `TREND_WINDOW_HOURS`, `VIRAL_THRESHOLD`, `MAX_PROPOSALS_PER_SCAN`, `VIDEO_RENDER_ON`
 (`accept` or `proposal`, D-011), `AUTOPILOT_REQUIRES_PLAN`.
+
+### Posting to LinkedIn and Instagram (D-017)
+
+Connect a brand by naming the account its posts appear as; the tokens stay in the environment:
+
+```bash
+curl -X PATCH $BASE/api/brands/$ID -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"linkedinAuthor": "urn:li:organization:123", "instagramUserId": "17841400000000000"}'
+```
+
+On a yes, each connected channel posts by itself: at once, or as soon as the clip finishes so the post carries the
+video. LinkedIn takes the clip, else the cover, else text; Instagram takes a Reel, else a photo, and is skipped
+without media. A failed post emits `publish.failed` and leaves the channel to publish by hand; a channel that
+already posted is never posted again. Autopilot posts only to its allowed channels, by the same route.
 
 ## The Kairos app (frontend/) and where it runs
 
