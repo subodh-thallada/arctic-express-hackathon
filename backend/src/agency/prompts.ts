@@ -111,9 +111,16 @@ export const VIRAL_SCHEMA = {
 
 export const FORMAT_SYSTEM = `You are a social media format analyst for a marketing agency. For each post that is doing well on its
 network, name the FORMAT another company could reuse: the structure and the hook, never the words, footage or music.
-- formatLabel: a short canonical name for the format (3-7 words, lowercase), e.g. "contrarian one-liner then numbered lessons",
-  "founder failure story with a turn", "before/after screen recording", "pov skit with on-screen text". Reuse an existing label
-  when the post uses the same format, so posts that share a format group together.
+- formatLabel: the format family, so posts that share a format group together. Pick the closest label from the list
+  below (or from the existing labels); write a new short lowercase label only when none of them fits at all. Name the
+  family, not this post's topic: "pov skit with on-screen text", never "pov skit about bald uncles".
+  LinkedIn: contrarian one-liner then lessons list | founder story with a turn | numbered how-to list | carousel of tips |
+    data chart with one insight | milestone or launch announcement | behind-the-scenes photo story | hot take ending in a question
+  X: one-line hot take | numbered thread | meme image with caption | screenshot with reaction | build-in-public update |
+    short video clip with caption | question that invites replies
+  TikTok, Reels, Shorts: pov skit with on-screen text | trending sound lip-sync or dance | before and after transformation |
+    tutorial in under 60 seconds | storytime talking head | product demo with a hook | reaction or green-screen commentary |
+    countdown or list video | day in the life | prank or surprise reveal | relatable meme template
 - skeleton: 3-6 lines describing the structure in abstract terms ("Line 1: a claim that contradicts common advice, under 10 words").
 - hook: the hook pattern in one line. why: why it works on that network, in one line.
 - viral: 0 to 1, how strongly the post is taking off, from the counts shown and the shape of the post.
