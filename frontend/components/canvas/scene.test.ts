@@ -49,6 +49,20 @@ describe("pickScene", () => {
     expect(sourceKind(w("x", "competitor"))).toBe("Search");
     expect(sourceKind(w("x", "community"))).toBe("Fetch");
   });
+  it("never shows a social network as a source: Keenable reads the open web, those are only places to post", () => {
+    const social = pickScene({ ...base, watches: [w("li", "site", { target: "https://www.linkedin.com/company/x" }), w("xx", "site", { target: "https://x.com/someone" }), w("ok")] }, now);
+    expect(social.sources.map((x) => x.id)).toEqual(["ok"]);
+    expect(social.moreSources).toBe(0);
+  });
+  it("the latest posted video, with where it went", () => {
+    const posted = pickScene({ ...base, proposals: [...base.proposals, { ...p("p9", "y", "published", "2026-12-03T11:30:00Z"), published: [{ channel: "linkedin", link: "https://example.com/post" }] }] }, now);
+    expect(posted.lastPosted?.id).toBe("p9");
+  });
+  it("puts a ready video before a newer one still generating", () => {
+    const gen = { ...p("p3", "hot", "draft", "2026-12-03T11:55:00Z"), drafts: { tiktok: { text: "", video: { url: null, label: "", state: "rendering" as const } } } };
+    expect(pickScene({ ...base, proposals: [gen, p("p2", "older", "draft", "2026-12-03T11:51:00Z")] }, now).pack?.id).toBe("p2");
+  });
+  it("counts the distinct pages the agents read", () => expect(s.pagesRead).toBe(1));
   it("with nothing waiting, falls back to the best trend and no video", () => {
     const e = pickScene({ ...base, proposals: [] }, now);
     expect(e.trend?.id).toBe("hot");

@@ -20,8 +20,8 @@ describe("layoutGrid", () => {
 
   it("puts each card in its column, top down", () => {
     expect(at("company")).toMatchObject({ col: 0, row: 0 });
-    expect(at("file:d1")).toMatchObject({ col: 0, row: 1 });
-    expect(at("learned")).toMatchObject({ col: 0, row: 2 });
+    expect(at("file:d1")).toMatchObject({ col: 0, row: 2 }); // the company card takes two rows
+    expect(at("learned")).toMatchObject({ col: 0, row: 3 });
     expect(["source:a", "source:b", "source:c", "more"].map((id) => at(id).row)).toEqual([0, 1, 2, 3]);
     expect(at("trend:hot")).toMatchObject({ col: 2, row: 0 });
     expect(at("declined:no")).toMatchObject({ col: 2, row: 1 });
@@ -48,7 +48,7 @@ describe("snap and positions", () => {
     const placed = placeAll(layoutGrid(scene), { "source:c": { col: 0, row: 0 } });
     const cells = placed.map((p) => `${p.col}:${p.row}`);
     expect(new Set(cells).size).toBe(cells.length);
-    expect(placed.find((p) => p.id === "source:c")).toMatchObject({ col: 0, row: 3 });
+    expect(placed.find((p) => p.id === "source:c")).toMatchObject({ col: 0, row: 4 });
   });
 });
 

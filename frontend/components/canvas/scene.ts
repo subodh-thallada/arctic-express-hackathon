@@ -15,7 +15,13 @@ export type Scene = {
   learned: Learning[];
   learnedToday: number;
   file: Drop | null;
+  lastPosted: Proposal | null;
+  pagesRead: number;
 };
+
+// Keenable reads the open web; these networks cannot be read, only posted to.
+const POST_ONLY = ["linkedin.com", "x.com", "twitter.com", "instagram.com", "tiktok.com", "facebook.com", "threads.net"];
+const postOnly = (w: Watch) => w.kind === "site" && POST_ONLY.some((h) => hostOf(w.target) === h || hostOf(w.target).endsWith(`.${h}`));
 
 const POSTED: Proposal["status"][] = ["accepted", "published", "taken_down"];
 const SHOWN = 3;
@@ -35,7 +41,7 @@ export function sourceKind(w: Watch): "Monitor" | "Search" | "Fetch" {
 }
 
 export function pickScene(d: SceneInput, now: number): Scene {
-  const on = d.watches.filter((w) => w.on);
+  const on = d.watches.filter((w) => w.on && !postOnly(w));
   const lastRead = new Map<string, string>();
   for (const e of d.activity) if (e.agent === "Watcher" && e.sourceUrl) lastRead.set(hostOf(e.sourceUrl), e.at);
   const readAt = (w: Watch) => lastRead.get(hostOf(w.target)) ?? "";
@@ -43,7 +49,11 @@ export function pickScene(d: SceneInput, now: number): Scene {
   const rest = on.filter((w) => !w.addedByUser).map((w, i) => ({ w, i })).sort((a, b) => readAt(b.w).localeCompare(readAt(a.w)) || a.i - b.i).map((x) => x.w);
   const sources = [...added, ...rest].slice(0, SHOWN);
 
-  const drafts = d.proposals.filter((p) => p.status === "draft").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // A video that is ready for a yes comes before a newer one still generating.
+  const generating = (p: Proposal) => Object.values(p.drafts).some((x) => x?.video?.state === "rendering");
+  const drafts = d.proposals
+    .filter((p) => p.status === "draft")
+    .sort((a, b) => Number(generating(a)) - Number(generating(b)) || b.createdAt.localeCompare(a.createdAt));
   const pack = drafts[0] ?? null;
   const ranked = [...d.trends].filter((t) => t.status !== "refused").sort((a, b) => b.score - a.score);
   const trend = (pack && d.trends.find((t) => t.id === pack.trendId)) || ranked[0] || null;
@@ -65,5 +75,7 @@ export function pickScene(d: SceneInput, now: number): Scene {
     learned: learned.slice(0, SHOWN),
     learnedToday: learned.filter((l) => l.at.slice(0, 10) === today).length,
     file: files[files.length - 1] ?? null,
+    lastPosted: [...posted].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null,
+    pagesRead: new Set(d.activity.filter((e) => e.sourceUrl).map((e) => e.sourceUrl)).size,
   };
 }

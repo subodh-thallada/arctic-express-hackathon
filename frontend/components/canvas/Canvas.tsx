@@ -21,9 +21,13 @@ const ago = (iso: string, now: number) => {
 };
 const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const posKey = (c: Company) => `kairos-canvas-cells:${c.url}`;
+const short = (x: string) => {
+  const first = x.split(/[.,;:]/)[0].trim();
+  return first.length > 28 ? `${first.slice(0, 27)}…` : first;
+};
 
 type Thumb = { kind: "site"; host: string } | { kind: "query" } | { kind: "video"; url?: string | null; rendering?: boolean } | { kind: "stack"; count: number };
-type Card = { icon: LucideIcon; label: string; title: string; line: string; live?: boolean; faded?: boolean; thumb?: Thumb };
+type Card = { icon: LucideIcon; label: string; title: string; line: string; live?: boolean; faded?: boolean; thumb?: Thumb; chips?: string[]; dots?: number; generating?: boolean };
 
 // Entering from the website box, the canvas assembles itself: company and sources scale in one by
 // one, the wires draw out, then the trend and the video arrive, and last the button.
@@ -308,17 +312,28 @@ export function Canvas() {
               >
                 <div className={`${s.eyebrow} ${s.labelRow}`}><card.icon {...ICON} aria-hidden />{card.label}</div>
                 {card.thumb && card.thumb.kind !== "site" && card.thumb.kind !== "query" && <ThumbView t={card.thumb} />}
+                {card.generating && <div className={`${s.media} ${s.videoThumb} ${s.shimmer}`} aria-hidden />}
                 <div className={s.titleRow}>
                   {card.thumb && (card.thumb.kind === "site" || card.thumb.kind === "query") && <ThumbView t={card.thumb} />}
                   <div className={s.titleText}>
                     <div className={s.title}>{card.title}</div>
-                    <div className={s.line}>
-                      {card.live && <span className={s.dot} data-pulse />}
-                      {card.line}
-                    </div>
+                    {card.line && (
+                      <div className={s.line}>
+                        {card.live && <span className={s.dot} data-pulse />}
+                        {card.line}
+                      </div>
+                    )}
                   </div>
                 </div>
-                {it.kind === "pack" && scene.pack && (
+                {card.chips && card.chips.length > 0 && (
+                  <div className={s.chips2}>{card.chips.map((c, i) => <span key={`${i}-${c}`} className={s.factChip}>{c}</span>)}</div>
+                )}
+                {card.dots ? (
+                  <div className={s.pageDots} title={`${card.dots} pages read`} aria-label={`${card.dots} pages read`}>
+                    {Array.from({ length: Math.min(card.dots, 40) }, (_, i) => <i key={i} />)}
+                  </div>
+                ) : null}
+                {it.kind === "pack" && scene.pack && !card.generating && (
                   <div className={building ? s.lateIn : undefined} style={building ? { animationDelay: `${stage.buttonAt}ms` } : undefined}>
                     <Decide p={scene.pack} onDone={reload} />
                   </div>
@@ -342,6 +357,22 @@ export function Canvas() {
         <span className={s.muted}>{data.company.name}</span>
       </Link>
       <div className={`${s.pillbox} ${s.lite} ${s.creditsPill}`} data-ui>
+        {data.mode && (
+          <div className={s.modeSwitch} role="radiogroup" aria-label="How Kairos posts">
+            {(["approve", "autopilot"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={data.mode!.mode === m}
+                title={m === "approve" ? "You approve each video" : `Kairos posts on its own, up to ${data.mode!.dailyBudget} a day`}
+                onClick={() => void api.setMode({ ...data.mode!, mode: m }).then(reload)}
+              >
+                {m === "approve" ? "Review" : "Autopilot"}
+              </button>
+            ))}
+          </div>
+        )}
         <span className={s.dot} />
         <span>{data.wallet?.credits ?? "–"} credits</span>
       </div>
@@ -383,10 +414,18 @@ function describe(it: Item, d: CanvasData, sc: NonNullable<ReturnType<typeof pic
   const on = live.has(it.id);
   switch (it.kind) {
     case "company":
-      return { icon: Building2, label: "Company", title: d.company.name, line: hostOf(d.company.url) };
+      return {
+        icon: Building2,
+        label: "Company",
+        title: d.company.name,
+        line: "",
+        // Three facts read from the site, then one chip per file dropped in.
+        chips: [d.company.sells, d.company.audience, d.company.tone].filter(Boolean).map(short).slice(0, 3).concat(d.drops.filter((f) => f.kind !== "note").map((f) => f.name)),
+        dots: sc.pagesRead,
+      };
     case "file": {
       const f = d.drops.find((x) => x.id === it.ref);
-      return f ? { icon: File, label: "File", title: f.name, line: "Used next run" } : null;
+      return f ? { icon: File, label: "File", title: f.name, line: "Considered next run" } : null;
     }
     case "learned":
       return { icon: Sparkles, label: "Learned", title: sc.learned[0]?.text ?? "", line: `${d.learnings.length} so far` };
@@ -417,10 +456,22 @@ function describe(it: Item, d: CanvasData, sc: NonNullable<ReturnType<typeof pic
       const p = sc.pack!;
       const chans = Object.keys(p.drafts).map((c) => CHANNELS.find((x) => x.id === c)?.label ?? c).join(", ");
       const v = Object.values(p.drafts).map((x) => x?.video).find(Boolean);
-      return { icon: Play, label: "Waiting for your yes", title: p.title, line: chans, live: on, thumb: { kind: "video", url: v?.url, rendering: v?.state === "rendering" } };
+      const generating = v?.state === "rendering";
+      return generating
+        ? { icon: Play, label: "Video", title: "Generating", line: "", live: true, generating }
+        : { icon: Play, label: "Waiting for your yes", title: p.title, line: chans, live: on, thumb: { kind: "video", url: v?.url } };
     }
     case "past":
-      return { icon: Layers, label: "Past videos", title: sc.pastCount ? `${sc.pastCount} videos` : "None yet", line: sc.pastCount ? `${sc.pastThisWeek} this week` : "Approved videos land here", live: on, thumb: { kind: "stack", count: sc.pastCount } };
+      const last = sc.lastPosted;
+      const where = last?.published?.[0];
+      return {
+        icon: Layers,
+        label: sc.pastCount ? `Past videos · ${sc.pastCount}` : "Past videos",
+        title: last ? last.title : "None yet",
+        line: last ? `${where ? CHANNELS.find((x) => x.id === where.channel)?.label ?? where.channel : "Approved"}${isSample ? " · sample" : ""}` : "Approved videos land here",
+        live: on,
+        thumb: { kind: "stack", count: sc.pastCount },
+      };
   }
 }
 
@@ -437,7 +488,7 @@ function ThumbView({ t }: { t: Thumb }) {
   if (t.kind === "query") return <span className={s.fav}><Search {...ICON} /></span>;
   if (t.kind === "video")
     return (
-      <div className={`${s.media} ${s.scene} ${s.videoThumb}`}>
+      <div className={`${s.media} ${s.scene} ${s.videoThumb} ${s.pop}`}>
         {t.url && !t.rendering ? <video src={t.url} muted loop playsInline autoPlay /> : <span className={`${s.play} ${t.rendering ? s.rendering : ""}`}><Play size={18} strokeWidth={1.5} fill="#f3f3f1" /></span>}
       </div>
     );
@@ -514,7 +565,6 @@ function Details({ it, data, scene, reload, onRemove }: { it: Item; data: Canvas
             {t.parts && <div className={s.eyebrow}>Sources {t.parts.sources} · Recent {t.parts.recency} · Moving {t.parts.movement} · Fit {t.parts.fit}</div>}
             {t.why && <div>{t.why}</div>}
             {t.sources.slice(0, 3).map((x) => <a key={x.url} href={x.url} target="_blank" rel="noreferrer">{x.site || hostOf(x.url)} ↗</a>)}
-            <div className={s.muted}>Keenable Time Machine: early access</div>
           </>
         );
       })()}

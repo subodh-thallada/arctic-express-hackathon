@@ -66,7 +66,7 @@ function freshWs(w: SampleWorkspace): WsState {
       credits: 3,
       items: [{ id: "l-start", kind: "topup", title: "Starter credits (SAMPLE)", credits: 3, at: new Date().toISOString() }],
     },
-    mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "x"], paused: false, focus: "", videoTiming: "on_accept", rhythm: { count: 1, per: "day" }, follow: ["linkedin", "x"] },
+    mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "x"], paused: false, focus: "", videoTiming: "first", rhythm: { count: 1, per: "day" }, follow: ["linkedin", "x"] },
     watches: [...w.watches.map((x) => ({ ...x, on: true })), ...sites.values()],
     learnings: [],
     replayDone: false,
@@ -417,7 +417,7 @@ function packFor(t: SampleTrend, c: Company, timing: Mode["videoTiming"]): Parti
     tiktok: {
       text: t.drafts?.tiktok ?? t.drafts?.instagram ?? t.angle,
       video: first
-        ? { url: null, state: "ready", label: "Short video for TikTok, Reels and Shorts (SAMPLE: the generated clip plays here)" }
+        ? { url: null, state: "rendering", label: "Short video for TikTok, Reels and Shorts (SAMPLE: the generated clip plays here)" }
         : { url: null, state: "still", label: "Still preview (SAMPLE). The video is made when you accept, so a no costs nothing." },
     },
   };
@@ -493,11 +493,23 @@ function buildScript(w: SampleWorkspace): Step[] {
       make(2600, "Writer", "Writing the X post", () => "Same idea, cut short. All new words, nothing copied.");
       make(3900, "Writer", "Checking your never list", (s) => `Kept: ${(s.company?.never ?? NEVER).join(" · ")}.`);
       steps.push({ at: verdictAt + 5200, run: (emit, s) => ready(emit, s, st) });
+      // Making a clip takes a while; the pack waits in a generating state until it is done.
+      steps.push({ at: verdictAt + 5200 + VIDEO_MS, run: (emit, s) => videoDone(emit, s, st) });
     }
     t += st.strength === "strong" ? 9000 : 1500;
   });
   steps.push({ at: t, run: (emit, s) => { s.replayDone = true; emit(ev("Watcher", "idle", "Watching", "All watches checked. Next check in 10 minutes.")); } });
   return steps.sort((a, b) => a.at - b.at);
+}
+
+const VIDEO_MS = 6000;
+
+function videoDone(emit: (m: LiveMessage) => void, s: WsState, st: SampleTrend) {
+  const p = s.proposals[`p-${st.id}`];
+  if (!p) return;
+  s.proposals[p.id] = { ...p, drafts: renderVideo(p.drafts, "ready") };
+  emit(ev("Video", "ready", "Video ready", "The clip is made. It waits for your yes. (SAMPLE)", { trendId: st.id }));
+  emit({ type: "proposal", proposal: s.proposals[p.id] });
 }
 
 function ready(emit: (m: LiveMessage) => void, s: WsState, st: SampleTrend) {
