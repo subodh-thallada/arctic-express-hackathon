@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { Company } from "@/lib/api";
-import s from "../start.module.css";
+import s from "./start.module.css";
 
 type Text = "sells" | "audience" | "tone" | "team";
 const FIELDS: { key: Text; label: string; placeholder: string; long?: boolean }[] = [

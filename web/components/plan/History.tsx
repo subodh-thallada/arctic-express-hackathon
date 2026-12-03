@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { LedgerItem } from "@/lib/api";
 import { deltaLabel, filterLedger, newestFirst, shortTime, type LedgerFilter } from "./ledger";
-import s from "../plan.module.css";
+import s from "./plan.module.css";
 
 const FILTERS: { id: LedgerFilter; label: string; empty: string }[] = [
   { id: "all", label: "All", empty: "Nothing yet. Accepted pieces show up here." },
@@ -45,7 +45,7 @@ export function History({ items }: { items: LedgerItem[] }) {
               <span className={`${s.kindDot} ${s[`kind_${it.kind}`]}`} aria-hidden />
               <div className={s.rowMain}>
                 {it.kind === "accepted" && it.proposalId ? (
-                  <Link href={`/proposal/${it.proposalId}`} className={s.rowTitle}>{it.title}</Link>
+                  <Link href={`/?p=${it.proposalId}`} className={s.rowTitle}>{it.title}</Link>
                 ) : (
                   <span className={s.rowTitle}>{it.title}</span>
                 )}

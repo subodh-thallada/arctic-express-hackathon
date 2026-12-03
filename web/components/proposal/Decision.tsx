@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { notifyWallet } from "@/components/Shell";
 import { api, CHANNELS, REJECT_REASONS, type Channel, type Proposal } from "@/lib/api";
 import { plural, readError } from "./readError";
-import s from "../[id]/proposal.module.css";
+import s from "./proposal.module.css";
 
 type Pending = "accept" | "reject" | "publish" | null;
 type Props = { proposal: Proposal; channel: Channel | null; onChange: (p: Proposal) => void };
@@ -91,7 +91,7 @@ export function Decision({ proposal, channel, onChange }: Props) {
   const errorBox = error && (
     <p className="error" role="alert">
       {error.text}
-      {error.topUp && <Link href="/plan" className={s.errorLink}>Top up</Link>}
+      {error.topUp && <Link href="/?plan=1" className={s.errorLink}>Top up</Link>}
     </p>
   );
 
@@ -101,7 +101,7 @@ export function Decision({ proposal, channel, onChange }: Props) {
         <p className="eyebrow">Decision</p>
         <p className={s.outcome}>Rejected: {proposal.rejectReason ?? "no reason given"}. No credits used.</p>
         <p className={s.note}>The agents keep watching. The next one shows up on Live.</p>
-        <Link href="/live" className="btn btn-quiet">Back to Live</Link>
+        <Link href="/" className="btn btn-quiet">Back to Live</Link>
       </section>
     );
   }

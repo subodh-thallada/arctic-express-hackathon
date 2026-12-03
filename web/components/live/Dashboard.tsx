@@ -24,7 +24,7 @@ function host(url?: string) {
   }
 }
 
-export default function Live() {
+export function Dashboard() {
   const [company, setCompany] = useState<Company | null>(null);
   const [lanes, setLanes] = useState<Partial<Record<AgentName, ActivityEvent>>>({});
   const [log, setLog] = useState<ActivityEvent[]>([]);
@@ -154,7 +154,7 @@ export default function Live() {
           {ready.length > 0 && (
             <div className={s.readyStack}>
               {ready.slice(0, 1).map((p) => (
-                <Link key={p.id} href={`/proposal/${p.id}`} className={`glass ${s.ready}`}>
+                <Link key={p.id} href={`/?p=${p.id}`} className={`glass ${s.ready}`}>
                   <span className="eyebrow" style={{ color: "var(--accent)" }}>Ready for you</span>
                   <h3>{p.title}</h3>
                   <p className="muted">Posts for {Object.keys(p.drafts).length} channels{Object.values(p.drafts).some((d) => d?.video) ? " and a short clip" : ""}. {p.priceCredits} credit{p.priceCredits === 1 ? "" : "s"} if you accept, free to reject.</p>
@@ -162,7 +162,7 @@ export default function Live() {
                 </Link>
               ))}
               {ready.slice(1).map((p) => (
-                <Link key={p.id} href={`/proposal/${p.id}`} className={`glass ${s.readySmall}`}>
+                <Link key={p.id} href={`/?p=${p.id}`} className={`glass ${s.readySmall}`}>
                   <span className="eyebrow">Also ready</span>
                   <span className={s.readySmallTitle}>{p.title}</span>
                   <span className={s.status}>Review →</span>
@@ -201,7 +201,7 @@ export default function Live() {
                   <div className={s.rowFoot}>
                     <span className="faint mono">{t.sources.length} source{t.sources.length === 1 ? "" : "s"}</span>
                     {t.status === "proposed" && (
-                      <Link href={t.proposalId ? `/proposal/${t.proposalId}` : "/proposal/latest"} className={s.status}>Proposed · open →</Link>
+                      <Link href={t.proposalId ? `/?p=${t.proposalId}` : "/"} className={s.status}>Proposed · open →</Link>
                     )}
                     {t.status === "refused" && (
                       <span className={s.statusMuted}>Not confident enough: not proposed{t.reason ? ` · ${t.reason}` : ""}</span>

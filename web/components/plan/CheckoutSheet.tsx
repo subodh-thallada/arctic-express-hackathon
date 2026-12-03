@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "@/lib/api";
-import s from "../plan.module.css";
+import s from "./plan.module.css";
 
 type Phase = "idle" | "paying" | "done" | "error";
 

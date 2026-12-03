@@ -1,6 +1,6 @@
 "use client";
 import { isSample, THRESHOLD, type Proposal, type Source } from "@/lib/api";
-import s from "../[id]/proposal.module.css";
+import s from "./proposal.module.css";
 
 // Plain YYYY-MM-DD is a calendar day; reading it as UTC keeps it from shifting a day west of Greenwich.
 function formatDate(d: string | null): string {

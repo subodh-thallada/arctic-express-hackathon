@@ -2,13 +2,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, isSample, type Mode, type Wallet } from "@/lib/api";
 import { notifyWallet } from "@/components/Shell";
-import { CheckoutSheet } from "./_parts/CheckoutSheet";
-import { History } from "./_parts/History";
-import { ModeCard } from "./_parts/ModeCard";
-import { spentToday } from "./_parts/ledger";
+import { CheckoutSheet } from "./CheckoutSheet";
+import { History } from "./History";
+import { ModeCard } from "./ModeCard";
+import { spentToday } from "./ledger";
 import s from "./plan.module.css";
 
-export default function PlanPage() {
+export function PlanView() {
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [mode, setMode] = useState<Mode | null>(null);
   const [error, setError] = useState("");

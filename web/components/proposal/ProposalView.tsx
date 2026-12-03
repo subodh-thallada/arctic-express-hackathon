@@ -1,12 +1,11 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, CHANNELS, type Channel, type Proposal, type Trend } from "@/lib/api";
-import { Decision } from "../_parts/Decision";
-import { DraftPanel } from "../_parts/DraftPanel";
-import { readError } from "../_parts/readError";
-import { WhyNow } from "../_parts/WhyNow";
+import { Decision } from "./Decision";
+import { DraftPanel } from "./DraftPanel";
+import { readError } from "./readError";
+import { WhyNow } from "./WhyNow";
 import s from "./proposal.module.css";
 
 type Load =
@@ -20,6 +19,7 @@ const STATUS_LABEL: Record<Proposal["status"], string> = {
   accepted: "Accepted",
   rejected: "Rejected",
   published: "Published",
+  taken_down: "Taken down",
 };
 
 // api.ts has no proposal list, so the trends that carry a proposal stand in for one.
@@ -72,9 +72,7 @@ function Skeleton() {
   );
 }
 
-export default function ProposalPage() {
-  const params = useParams<{ id: string }>();
-  const id = params?.id ?? "latest";
+export function ProposalView({ id, onClose }: { id: string; onClose?: () => void }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [channel, setChannel] = useState<Channel | null>(null);
   const [company, setCompany] = useState<string | null>(null);
@@ -115,7 +113,7 @@ export default function ProposalPage() {
   const update = (p: Proposal) => setLoad((l) => (l.kind === "ready" ? { ...l, proposal: p } : l));
 
   return (
-    <div className="page">
+    <div className={s.view}>
       <div className={s.head}>
         <div className={s.headLeft}>
           <p className="eyebrow">Proposal</p>
@@ -126,6 +124,7 @@ export default function ProposalPage() {
             </span>
           )}
         </div>
+        {onClose && <button className="btn btn-quiet btn-small" onClick={onClose} aria-label="Close the pack">Close ✕</button>}
       </div>
 
       {load.kind === "loading" && <Skeleton />}
@@ -134,7 +133,7 @@ export default function ProposalPage() {
         <div className={`glass ${s.panel} fade-up`} style={{ maxWidth: 560, margin: "48px auto 0" }}>
           <div className="state">
             <p>Nothing to approve yet. The agents are watching — you&apos;ll see it on Live the moment something is ready.</p>
-            <Link href="/live" className="btn btn-primary">Go to Live</Link>
+            <Link href="/" className="btn btn-primary">Go to Live</Link>
           </div>
         </div>
       )}
@@ -145,7 +144,7 @@ export default function ProposalPage() {
           <p className="error" role="alert">{load.message}</p>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <button className="btn btn-quiet" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
-            <Link href="/live" className="btn btn-primary">Go to Live</Link>
+            <Link href="/" className="btn btn-primary">Go to Live</Link>
           </div>
         </div>
       )}

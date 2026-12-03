@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, isSample, type Company } from "@/lib/api";
-import { CompanyCard, CompanyCardSkeleton, MAX_COMPETITORS } from "./_start/CompanyCard";
+import { CompanyCard, CompanyCardSkeleton, MAX_COMPETITORS } from "./CompanyCard";
 import s from "./start.module.css";
 
 const STEPS = ["Reading your site", "Finding competitors", "Writing your profile"];
@@ -25,7 +25,7 @@ function toUrl(raw: string): string | null {
   }
 }
 
-export default function Start() {
+export function StartScreen({ onDone }: { onDone?: () => void }) {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("hero");
   const [raw, setRaw] = useState("");
@@ -96,7 +96,7 @@ export default function Start() {
     setSaveError(null);
     api
       .saveCompany(clean)
-      .then(() => router.push("/live"))
+      .then(() => (onDone ? onDone() : router.push("/")))
       .catch((e: unknown) => {
         setSaveError(e instanceof Error ? e.message : String(e));
         setSaving(false);
@@ -165,7 +165,7 @@ export default function Start() {
           <p className={`muted ${s.saved} fade-up`}>
             <span className="dot is-live" aria-hidden />
             Watching for {saved.name}.{" "}
-            <Link href="/live" className={s.savedLink}>
+            <Link href="/" className={s.savedLink}>
               Go to Live →
             </Link>
           </p>

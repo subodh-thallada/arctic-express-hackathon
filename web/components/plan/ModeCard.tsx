@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { api, CHANNELS, type Channel, type Mode } from "@/lib/api";
-import s from "../plan.module.css";
+import s from "./plan.module.css";
 
 const MIN_BUDGET = 1;
 const MAX_BUDGET = 20;

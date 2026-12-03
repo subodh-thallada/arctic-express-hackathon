@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, CHANNELS, type Channel, type Draft, type Proposal } from "@/lib/api";
 import { readError } from "./readError";
-import s from "../[id]/proposal.module.css";
+import s from "./proposal.module.css";
 
 const VERTICAL: Channel[] = ["instagram", "tiktok"];
 
@@ -66,7 +66,7 @@ export function DraftPanel({ proposal, channel, onChannel, onSaved, trendTitle, 
   };
 
   const name = companyName || "Your company";
-  const statusWord = { draft: "draft", accepted: "accepted", rejected: "rejected", published: "published" }[proposal.status];
+  const statusWord = { draft: "draft", accepted: "accepted", rejected: "rejected", published: "published", taken_down: "taken down" }[proposal.status];
 
   return (
     <section className={`${s.col} fade-up`} aria-label="The draft">
