@@ -1377,7 +1377,7 @@ function SimMenu({ step, onStep, onRestart }: { step: boolean; onStep: (on: bool
 // against the tick where Kairos makes a video, and one word for where it is going (128).
 function Patterns({ at, watches }: { at: { x: number; y: number; w: number }; watches: Watch[] }) {
   const top = watches.filter((w) => w.on && w.heat !== undefined).sort((a, b) => b.heat! - a.heat!).slice(0, 3);
-  const word = (w: Watch, i: number) => (w.heat! >= THRESHOLD.propose ? "Hot · video" : i === 0 || w.direction === "up" ? "Heating up" : w.heat! >= 30 ? "Warm" : "Cooling");
+  const word = (w: Watch, i: number) => (w.heat! >= THRESHOLD.propose ? "Hot · video" : i === 0 ? "Heating up" : w.heat! >= 30 ? "Warm" : "Cooling"); // one row heats up at a time (161)
   return (
     <div className={`${glass.glass} ${s.patterns}`} style={{ position: "absolute", left: at.x, top: at.y, width: at.w, height: PAT_H }} data-empty={top.length ? undefined : ""} data-ui>
       <div className={s.patHead}><b>Trending in your market</b><span className={s.patSub}>Kairos makes a video when one gets hot enough</span></div>

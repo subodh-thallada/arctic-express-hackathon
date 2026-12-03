@@ -793,6 +793,12 @@ function research(f: Flow, w: SampleWorkspace) {
 function watch(f: Flow, w: SampleWorkspace) {
   f.watching = true;
   emit(ev("Watcher", "idle", "Watching", "All quiet."));
+  // The presenter needs no key: ~10 s into watching the top trend climbs over the line by itself, once per
+  // run (161). E fires it at once; step mode keeps it manual.
+  later(f, 10000, () => {
+    const fired = (load().log ?? []).some((e) => e.kind === "decision_opened");
+    if (!stepMode && f.watching && !f.busy && !fired) void simulate("event");
+  });
   const ms = researchFor(w).monitors;
   let i = 0;
   if (ms.length && !f.check)
@@ -820,7 +826,7 @@ function decide(f: Flow, w: SampleWorkspace, d: SampleDecision, st?: SampleTrend
   const from = load().watches.find((x) => x.id === d.watch)?.heat;
   if (from === undefined || d.score < THRESHOLD.propose) return judge(f, w, d, st);
   f.busy = true;
-  const steps = climb(from, d.score);
+  const steps = climb(from, d.score, 18); // ~4 s, so the room sees the bar travel to the tick (161)
   steps.forEach((h, i) =>
     later(f, (i + 1) * 220, () => {
       const s = load();
