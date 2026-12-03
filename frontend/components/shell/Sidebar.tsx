@@ -2,17 +2,18 @@
 // The side panel, after the team's earlier many-minions shell (f94831f), turned light: it has no surface of its
 // own and sits on the white page beside the one inset window. Four places are real and switch one view state;
 // the foot utilities are inert on purpose.
-import { ChartNoAxesColumn, CreditCard, Ellipsis, LogOut, PanelLeft, Radar, SlidersHorizontal, SquarePlay, Workflow, type LucideIcon } from "lucide-react";
+import { ChartNoAxesColumn, CreditCard, Ellipsis, LogOut, PanelLeft, Radar, Share2, SlidersHorizontal, SquarePlay, Workflow, type LucideIcon } from "lucide-react";
 import type { Wallet } from "@/lib/api";
 import { SUBSCRIPTION } from "@/lib/plans";
 import { useWallet } from "./useWallet";
 import s from "./shell.module.css";
 
-export type ViewId = "canvas" | "monitors" | "library" | "subscription";
+export type ViewId = "canvas" | "monitors" | "library" | "knowledge" | "subscription";
 export const VIEWS: { id: ViewId; label: string; icon: LucideIcon }[] = [
   { id: "canvas", label: "Canvas", icon: Workflow },
   { id: "monitors", label: "Monitors", icon: Radar },
   { id: "library", label: "Library", icon: SquarePlay },
+  { id: "knowledge", label: "Knowledge", icon: Share2 },
   { id: "subscription", label: "Subscription", icon: CreditCard },
 ];
 const FOOT: { label: string; icon: LucideIcon }[] = [
