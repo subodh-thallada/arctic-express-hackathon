@@ -100,7 +100,7 @@ function Detail({ t }: { t: Trend }) {
           ))}
         </div>
       )}
-      <a className={s.graphLink} href={`/intelligence?t=${encodeURIComponent(t.id)}`}>See how it decided →</a>
+      <a className={s.graphLink} href={`/graph?t=${encodeURIComponent(t.id)}`}>See how it decided →</a>
       <ul className={s.sources}>
         {t.sources.map((src) => (
           <li key={src.url}>
@@ -187,7 +187,7 @@ function Row({ t, p, now, open, selected, onOpen, onToggle, onChanged }: {
               <button className="btn btn-small btn-primary" disabled={busy} onClick={accept}>Accept · {p.priceCredits} credit{p.priceCredits === 1 ? "" : "s"}</button>
               <button className="btn btn-small" disabled={busy} onClick={() => setRejecting(true)}>Reject</button>
               <button className="btn btn-small btn-quiet" onClick={onOpen}>Open →</button>
-              <a className={s.graphLink} href={`/intelligence?t=${encodeURIComponent(t.id)}`}>See how it decided</a>
+              <a className={s.graphLink} href={`/graph?t=${encodeURIComponent(t.id)}`}>See how it decided</a>
             </>
           )}
           {err && <span className="error">{err}</span>}

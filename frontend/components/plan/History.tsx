@@ -45,7 +45,7 @@ export function History({ items }: { items: LedgerItem[] }) {
               <span className={`${s.kindDot} ${s[`kind_${it.kind}`]}`} aria-hidden />
               <div className={s.rowMain}>
                 {it.kind === "accepted" && it.proposalId ? (
-                  <Link href={`/?p=${it.proposalId}`} className={s.rowTitle}>{it.title}</Link>
+                  <Link href={`/agents?p=${it.proposalId}`} className={s.rowTitle}>{it.title}</Link>
                 ) : (
                   <span className={s.rowTitle}>{it.title}</span>
                 )}

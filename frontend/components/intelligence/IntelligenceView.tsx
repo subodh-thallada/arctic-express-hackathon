@@ -135,7 +135,7 @@ function Card({ node, events, trend, proposal, scrubbing, onClose, onFocus }: {
       )}
       <div className={s.cardActions}>
         {node.trendId && <button className={s.btn} onClick={() => onFocus(node.trendId!)}>Only this trend</button>}
-        {proposal && <Link className={s.btn} href={`/?p=${proposal.id}`}>Open the pack →</Link>}
+        {proposal && <Link className={s.btn} href={`/agents?p=${proposal.id}`}>Open the pack →</Link>}
       </div>
     </aside>
   );

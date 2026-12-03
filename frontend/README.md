@@ -1,23 +1,23 @@
-# web/: the Kairos frontend
+# frontend/: the Kairos web app (Next.js)
 
 Kairos watches a startup's market, scores what moves, and makes a pack (posts and a short video) that waits
 for one yes. The frontend is three tabs on a left rail:
 
 | Tab | Route | What it does |
 |---|---|---|
-| Start | `/start` (and `/` on the first run) | One box for the website URL, "Start from" examples, then the company steps: company, what we watch, how we post, the drop |
-| Agents | `/` | The five agents as a live strip with one NOW line, the watch list, the focus line, every trend as a row in four stages (Waiting for you, Watching, Posted, Declined) with the Kairos line at 80, and the pack as a panel beside the list (`/?p=<proposalId>`) |
-| Knowledge graph | `/intelligence` (`?t=<trendId>` focuses one trend) | Agents, sources, trends and packs as a graph, from the same events and records |
+| Start | `/start` (`/` opens here until a company is set up) | One box for the website URL, "Start from" examples, then the company steps: company, what we watch, how we post, the drop |
+| Agents | `/agents` (with no company yet: the neutral sample company and a banner) | The five agents as a live strip with one NOW line, the watch list, the focus line, every trend as a row in four stages (Waiting for you, Watching, Posted, Declined) with the Kairos line at 80, and the pack as a panel beside the list (`/agents?p=<proposalId>`) |
+| Knowledge graph | `/graph` (`?t=<trendId>` focuses one trend) | Agents, sources, trends and packs as a graph, from the same events and records |
 
 Plan and mode opens as a drawer from the credit row at the foot of the rail (`/plan` also works, and is
-where a CREEM checkout returns to).
+where a CREEM checkout returns to). Old paths `/live`, `/intelligence`, `/company`, `/proposal/<id>` redirect.
 
 ## Run it
 
 ```bash
-npm --prefix web install
-npm --prefix web run dev                                            # http://localhost:3000, built-in sample data
-NEXT_PUBLIC_API_BASE=http://localhost:8000 npm --prefix web run dev # against your backend
+npm --prefix frontend install
+npm --prefix frontend run dev                                            # http://localhost:3000, built-in sample data
+NEXT_PUBLIC_API_BASE=http://localhost:8000 npm --prefix frontend run dev # against your backend
 ```
 
 | `NEXT_PUBLIC_API_BASE` | What runs |
@@ -29,7 +29,7 @@ The backend must allow the frontend origin (CORS). All calls are JSON; `GET` wit
 
 ## The contract
 
-`web/lib/api.ts` is the contract: every type the screens read, and the one `api` object every screen calls.
+`frontend/lib/api.ts` is the contract: every type the screens read, and the one `api` object every screen calls.
 A non-2xx answer is shown to the user as is (its text), so send plain sentences ("Not enough credits.").
 
 | Call | Method and path | Request | Response |

@@ -12,12 +12,16 @@ export default function Page() {
   }, []);
   return (
     <>
-      <StartComposer company={company} onStarted={() => window.location.assign("/")} />
-      <CompanySetup firstRun={false} />
-      <div style={{ maxWidth: 640, margin: "0 auto", padding: "0 16px 48px", display: "grid", gap: 16 }}>
-        <DropZone />
-        <Learned />
-      </div>
+      <StartComposer company={company} onStarted={() => window.location.assign("/agents")} />
+      {company && (
+        <>
+          <CompanySetup firstRun={false} />
+          <div style={{ maxWidth: 640, margin: "0 auto", padding: "0 16px 48px", display: "grid", gap: 16 }}>
+            <DropZone />
+            <Learned />
+          </div>
+        </>
+      )}
     </>
   );
 }

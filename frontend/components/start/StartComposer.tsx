@@ -53,6 +53,7 @@ export function StartComposer({ company, onStarted }: { company?: Company | null
       }
       const base = mode ?? (await api.getMode());
       await api.setMode({ ...base, mode: auto ? "autopilot" : "approve", channels: channels.length ? channels : base.channels });
+      localStorage.removeItem("kairos-auto-sample"); // a company the user chose, not the stand-in
       window.dispatchEvent(new Event("wallet-changed"));
       if (picked && raw === picked.url) window.dispatchEvent(new Event("workspace-changed"));
       onStarted?.();

@@ -30,13 +30,15 @@ const ICON = {
 };
 const TABS = [
   { href: "/start", label: "Start", icon: ICON.start },
-  { href: "/", label: "Agents", icon: ICON.agents, count: true },
-  { href: "/intelligence", label: "Knowledge graph", icon: ICON.graph },
+  { href: "/agents", label: "Agents", icon: ICON.agents, count: true },
+  { href: "/graph", label: "Knowledge graph", icon: ICON.graph },
 ];
+const AUTO_SAMPLE = "kairos-auto-sample";
+
 const PLACE: Record<string, { label: string; icon: React.ReactNode }> = {
   "/start": { label: "Start", icon: ICON.start },
-  "/": { label: "Agents", icon: ICON.agents },
-  "/intelligence": { label: "Knowledge graph", icon: ICON.graph },
+  "/agents": { label: "Agents", icon: ICON.agents },
+  "/graph": { label: "Knowledge graph", icon: ICON.graph },
   "/plan": { label: "Plan and mode", icon: ICON.plan },
 };
 
@@ -100,13 +102,13 @@ function Rail({ open, onToggle, onPlan, ready }: { open: boolean; onToggle: () =
   return (
     <nav className={s.rail} aria-label="Kairos">
       <div className={s.railHead}>
-        <Link href="/" className={s.word}>{open ? "Kairos" : "K"}</Link>
+        <Link href="/agents" className={s.word}>{open ? "Kairos" : "K"}</Link>
         <button className={s.iconBtn} onClick={onToggle} aria-label={open ? "Collapse the menu" : "Open the menu"} title={open ? "Collapse" : "Open"}>
           {ICON.collapse}
         </button>
       </div>
       {open && (
-        <form className={s.search} role="search" onSubmit={(e) => { e.preventDefault(); router.push(q.trim() ? `/?q=${encodeURIComponent(q.trim())}` : "/"); }}>
+        <form className={s.search} role="search" onSubmit={(e) => { e.preventDefault(); router.push(q.trim() ? `/agents?q=${encodeURIComponent(q.trim())}` : "/agents"); }}>
           {ICON.search}
           <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search trends" aria-label="Search trends" aria-keyshortcuts="Meta+K Control+K" />
           <span className={s.keys}><kbd>⌘</kbd><kbd>K</kbd></span>
@@ -114,7 +116,7 @@ function Rail({ open, onToggle, onPlan, ready }: { open: boolean; onToggle: () =
       )}
       <ul className={s.items}>
         {TABS.map((it) => {
-          const cur = !ready ? it.href === "/start" : it.href === "/" ? path === "/" : path.startsWith(it.href);
+          const cur = path.startsWith(it.href);
           return (
             <li key={it.href}>
               <Link href={it.href} className={`${s.item} ${cur ? s.on : ""}`} title={open ? undefined : it.label} aria-current={cur ? "page" : undefined}>
@@ -231,7 +233,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [check]);
 
   const place = PLACE[path] ?? { label: "Kairos", icon: null };
-  const firstRun = company === null;
+  const onStart = path.startsWith("/start");
+  const [autoSample, setAutoSample] = useState(false);
+
+  // A tab the user clicked never bounces to Start: with no company yet, Agents and the graph open
+  // on the neutral sample company, with a banner saying so.
+  useEffect(() => {
+    if (company === null && isSample && !onStart && path !== "/") {
+      localStorage.setItem(AUTO_SAMPLE, "1");
+      api.selectWorkspace("fieldnote").then(() => window.dispatchEvent(new Event("workspace-changed")));
+    }
+    setAutoSample(!!company && localStorage.getItem(AUTO_SAMPLE) === "1");
+  }, [company, onStart, path]);
 
   let body: React.ReactNode;
   if (down)
@@ -243,10 +256,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div><button className="btn btn-primary" onClick={() => { setDown(null); check(); }}>Try again</button></div>
       </div>
     );
-  else if (company === undefined) body = <div className="state"><span className="spinner" /></div>;
-  // First run: Start is the only thing to do until a company is saved; then Agents takes over.
-  else if (firstRun) body = <StartComposer onStarted={() => { router.push("/"); check(); }} />;
-  else body = <main key={ws}>{children}</main>;
+  else if (company === undefined || (company === null && isSample && !onStart && path !== "/")) body = <div className="state"><span className="spinner" /></div>;
+  // A real backend with no company yet: Start is the only thing to do.
+  else if (company === null && !onStart && path !== "/") body = <StartComposer onStarted={() => { router.push("/agents"); check(); }} />;
+  else
+    body = (
+      <main key={ws}>
+        {autoSample && !onStart && (
+          <p className={s.banner}>
+            Sample company. <Link href="/start">Paste your website on Start</Link> to use your own.
+          </p>
+        )}
+        {children}
+      </main>
+    );
 
   return (
     <div className={`${s.frame} ${open ? "" : s.compact}`}>
@@ -254,11 +277,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <div className={s.main}>
         <header className={s.top}>
           <span className={s.where}>
-            <span className={s.icon}>{firstRun ? ICON.start : place.icon}</span>
-            {firstRun ? "Start" : place.label}
+            <span className={s.icon}>{place.icon}</span>
+            {place.label}
             {company && <span className={s.company}>· {company.name}</span>}
             {isSample && (
-              <button className={s.sample} title="Everything here is sample data. Click to start the sample over." onClick={() => { api.resetSample(); window.location.href = "/"; }}>
+              <button className={s.sample} title="Everything here is sample data. Click to start the sample over." onClick={() => { api.resetSample(); localStorage.removeItem(AUTO_SAMPLE); window.location.href = "/"; }}>
                 Sample data · reset
               </button>
             )}
