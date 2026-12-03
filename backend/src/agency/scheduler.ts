@@ -1,15 +1,18 @@
 /**
  * The 24/7 loop. A slow cycle scans every active brand (competitors every few cycles, they move slower);
  * a fast cycle drains async work: finished renders, the Creem event queue, and autopilot approvals.
+ * A long-running server drives it with timers; on Vercel a cron calls tick() instead (D-018).
  */
 import { emit } from "../activity";
 import { config } from "../config";
 import { store } from "../store";
-import { drainPendingEvents } from "./billing";
+import type { Brand } from "../types";
+import { drainPendingEvents, ensureCatalog, ensureWebhookDelivery } from "./billing";
 import { pollRenders } from "./media";
+import { ensureWatches } from "./onboard";
 import { acceptProposal, onMediaOutcome, publishChannel } from "./proposals";
 import { ACT_NOW_AT } from "./score";
-import { scanBrand } from "./scan";
+import { rescore, scanBrand } from "./scan";
 
 let scanTimer: NodeJS.Timeout | null = null;
 let pollTimer: NodeJS.Timeout | null = null;
@@ -40,6 +43,19 @@ export async function scanAll(): Promise<void> {
  * waits for a human. Each pack is judged once.
  */
 export async function runAutopilot(): Promise<void> {
+  // Packs Autopilot already declined, so the strip says it once; kept in the store because instances share no memory (D-018).
+  const saved = ((await store().settings.get(HELD))?.value as string[] | undefined) ?? [];
+  const held = new Set(saved);
+  try {
+    await autopilotPass(held);
+  } finally {
+    if (held.size > saved.length) await store().settings.upsert({ id: HELD, value: [...held].slice(-500) });
+  }
+}
+
+const HELD = "autopilot_held";
+
+async function autopilotPass(held: Set<string>): Promise<void> {
   for (const b of await store().brands.find({ status: "active", autopilot: true })) {
     if (b.paused) continue;
     if (config.agency.autopilotRequiresPlan && b.plan !== "autopilot") continue;
@@ -88,9 +104,6 @@ export async function runAutopilot(): Promise<void> {
   }
 }
 
-/** Packs Autopilot already declined to take this process lifetime, so the strip says it once. */
-const held = new Set<string>();
-
 export async function pollOnce(): Promise<void> {
   if (polling) return;
   polling = true;
@@ -118,6 +131,69 @@ export function stopScheduler(): void {
   scanTimer = pollTimer = null;
 }
 
+/** Brands a cron tick should scan: active, not paused, last scanned longer ago than the interval; never-scanned and stalest first. */
+export function dueBrands(brands: Brand[], atMs: number, intervalMinutes: number): Brand[] {
+  const cut = atMs - intervalMinutes * 60_000;
+  return brands
+    .filter((b) => b.status === "active" && !b.paused && (!b.lastScanAt || Date.parse(b.lastScanAt) <= cut))
+    .sort((a, b) => (a.lastScanAt ?? "").localeCompare(b.lastScanAt ?? ""));
+}
+
+/** A scan has taken up to 237 s (PLANS.md), so a tick starts another only while most of its 300 s is left. */
+const TICK_SCAN_WINDOW_MS = 45_000;
+
+export interface TickReport {
+  setup: boolean;
+  scanned: string[];
+}
+
+/**
+ * One cron run on Vercel (D-018), in place of the timers: the async work the poll timer drained, then due brands one
+ * at a time while the function has room. A brand left over is the stalest next tick.
+ */
+export async function tick(): Promise<TickReport> {
+  const started = Date.now();
+  const setup = await setUpDeployment();
+  await pollOnce();
+  const scanned: string[] = [];
+  for (const b of dueBrands(await store().brands.find({ status: "active" }), started, config.agency.scanIntervalMinutes)) {
+    if (Date.now() - started > TICK_SCAN_WINDOW_MS) break;
+    // Competitors move slower: every third scan of a brand looks at them, as the timer cycle did.
+    const n = (((await store().settings.get(`scan_cycle:${b.id}`))?.value as number | undefined) ?? 0) + 1;
+    await store().settings.upsert({ id: `scan_cycle:${b.id}`, value: n });
+    await scanBrand(b.id, { competitors: n % COMPETITOR_EVERY === 1 }).catch((err) =>
+      emit("scan.failed", (err as Error).message.slice(0, 200), { brandId: b.id }),
+    );
+    scanned.push(b.id);
+  }
+  if (scanned.length) await runAutopilot().catch((e) => console.warn("[tick] autopilot", (e as Error).message));
+  return { setup, scanned };
+}
+
+/**
+ * What a long-running server did at boot, once per deployment: Creem catalog and webhook, monitors pointed at this
+ * URL, scores recomputed under the current rule (D-013). Returns whether it ran.
+ */
+async function setUpDeployment(): Promise<boolean> {
+  const key = `${process.env.VERCEL_DEPLOYMENT_ID ?? "local"} ${config.publicBaseUrl}`;
+  if ((await store().settings.get("deploy_setup"))?.value === key) return false;
+  await ensureCatalog().catch((e) => console.warn("[setup] creem catalog", (e as Error).message));
+  await ensureWebhookDelivery().catch((e) => console.warn("[setup] creem webhook", (e as Error).message));
+  for (const b of await store().brands.find({ status: "active" })) {
+    await rescore(b).catch((e) => console.warn(`[setup] rescore ${b.id}`, (e as Error).message));
+    if (config.publicBaseUrl) await ensureWatches(b).catch((e) => console.warn(`[setup] watches ${b.id}`, (e as Error).message));
+  }
+  await store().settings.upsert({ id: "deploy_setup", value: key });
+  return true;
+}
+
 export function schedulerState() {
-  return { running: Boolean(scanTimer), scanning, cycle, scanIntervalMinutes: config.agency.scanIntervalMinutes, pollSeconds: config.agency.pollSeconds };
+  return {
+    mode: process.env.VERCEL ? "cron" : "timers",
+    running: Boolean(scanTimer),
+    scanning,
+    cycle,
+    scanIntervalMinutes: config.agency.scanIntervalMinutes,
+    pollSeconds: config.agency.pollSeconds,
+  };
 }

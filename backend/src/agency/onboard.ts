@@ -303,13 +303,17 @@ export async function ensureWatches(brand: Brand): Promise<Watch[]> {
     wanted.push({ kind: "competitor", query: `New launches, announcements, campaigns and viral posts from ${rivals.join(", ")}` });
   }
   const webhookUrl = config.publicBaseUrl ? `${config.publicBaseUrl}/api/webhooks/keenable` : undefined;
-  // Monitors made before the server had a public URL were polled; switch them to push now that it has one.
+  // Monitors made before the server had a public URL were polled, and ones made by an earlier server push to its URL
+  // (the Boat VM before Vercel, D-018): point both at this one.
   if (webhookUrl) {
-    for (const w of existing.filter((e) => e.keenableMonitorId && !e.webhookSecret)) {
+    for (const w of existing.filter((e) => e.keenableMonitorId && (!e.webhookSecret || e.webhookUrl !== webhookUrl))) {
       const m = await keenable.attachWebhook(w.keenableMonitorId!, webhookUrl).catch(() => null);
-      if (m?.webhook?.secret) {
-        await store().watches.update(w.id, { webhookSecret: m.webhook.secret });
-        w.webhookSecret = m.webhook.secret;
+      // A webhook that only moved may keep its secret, so the answer can come back without one.
+      const secret = m?.webhook?.secret ?? w.webhookSecret;
+      if (m && secret) {
+        await store().watches.update(w.id, { webhookSecret: secret, webhookUrl });
+        w.webhookSecret = secret;
+        w.webhookUrl = webhookUrl;
       }
     }
   }
@@ -330,6 +334,7 @@ export async function ensureWatches(brand: Brand): Promise<Watch[]> {
       query: w.query,
       keenableMonitorId: m.id,
       webhookSecret: m.webhook?.secret,
+      webhookUrl: m.webhook?.secret ? webhookUrl : undefined,
       status: "active",
       createdAt: now(),
     };

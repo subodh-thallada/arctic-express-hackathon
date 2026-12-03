@@ -4,7 +4,7 @@
  * the demo never switch each other's company.
  */
 import { Router, raw, type Request, type Response } from "express";
-import { emit, onActivity } from "../activity";
+import { emit, tailEvents } from "../activity";
 import { balance, checkout } from "../agency/billing";
 import { hashtags } from "../agency/distribute";
 import { learn } from "../agency/memory";
@@ -17,7 +17,7 @@ import { config } from "../config";
 import { higgsfieldConfigured } from "../integrations/higgsfield";
 import { store } from "../store";
 import { POST_CHANNELS, type ActivityEvent, type AgentName, type Finding, type Brand, type Channel, type Drop, type DropKind, type Proposal, type Signal, type Trend, type WatchItem } from "../types";
-import { HttpError, hostOf, newId, now, truncate } from "../util";
+import { HttpError, hostOf, later, newId, now, truncate } from "../util";
 
 /* ------------------------------- Contract shapes (mirror frontend/lib/api.ts) ------------------------------- */
 
@@ -77,6 +77,8 @@ const MINE = "kairos_mine";
 /** Set by POST /replay: the visitor's next live connection plays the stored day of events again. */
 const REPLAY = "kairos_replay";
 const REPLAY_GAP_MS = 350;
+/** Under the 300 s cap of a Vercel Hobby function (D-018). */
+const LIVE_MAX_MS = 270_000;
 
 function cookies(req: Request): Record<string, string> {
   const out: Record<string, string> = {};
@@ -477,7 +479,7 @@ export function contractRouter(): Router {
     }
     const b = await saveCompanyCard(card);
     setCookies(req, res, { [WS]: b.id, [MINE]: [...new Set([...mine(req), b.id])].join(".") });
-    if (isNew || !b.lastScanAt) void scanBrand(b.id, { competitors: true }).catch(() => {});
+    if (isNew || !b.lastScanAt) later(scanBrand(b.id, { competitors: true }), "scan");
     res.json(companyOf(b));
   });
 
@@ -569,7 +571,7 @@ export function contractRouter(): Router {
       brandId: b.id, agent: "Watcher", kind: "think", action: on ? `Watching ${w.label} again` : `Stopped watching ${w.label}`,
     });
     await rescore(updated).catch(() => {});
-    if (w.kind === "topic" || w.kind === "competitor") void ensureWatches(updated).catch(() => {});
+    if (w.kind === "topic" || w.kind === "competitor") later(ensureWatches(updated), "watches");
     res.json(await watchesOf(updated));
   });
 
@@ -585,7 +587,7 @@ export function contractRouter(): Router {
     const item: WatchItem = { id: `u-${newId("w").slice(2)}`, label, kind: isUrl ? "site" : "topic", target: isUrl ? host : t, on: true, addedByUser: true };
     const updated = (await store().brands.update(b.id, { watchItems: [item, ...watchList(b)], updatedAt: now() }))!;
     await emit("watch.added", "On the list now. First reading in the next check.", { brandId: b.id, agent: "Watcher", kind: "think", action: `Added ${label}` });
-    if (!isUrl) void ensureWatches(updated).catch(() => {});
+    if (!isUrl) later(ensureWatches(updated), "watches");
     res.json(await watchesOf(updated));
   });
 
@@ -773,7 +775,7 @@ export function contractRouter(): Router {
       await emit("watch.focus", m.focus ? "Matching sources are read first, from this check on." : "Back to the normal order.", {
         brandId: b.id, agent: "Watcher", kind: "think", action: m.focus ? `New focus: ${truncate(m.focus, 60)}` : "Focus cleared",
       });
-      if (m.focus && !updated.paused && !isScanning(b.id)) void scanBrand(b.id, { competitors: false }).catch(() => {});
+      if (m.focus && !updated.paused && !isScanning(b.id)) later(scanBrand(b.id, { competitors: false }), "scan");
     }
     if (Boolean(m.paused) !== Boolean(b.paused)) {
       await emit("watch.pause", m.paused ? "Nothing is watched, made or posted until you resume." : "Picking up where it stopped.", {
@@ -885,6 +887,10 @@ export function contractRouter(): Router {
       return void res.end();
     }
     let since = now();
+    // EventSource sends back the last id it saw when it reconnects; activity ids are timestamps, so it resumes there.
+    const lastId = req.header("last-event-id");
+    const resumeAt = lastId && !Number.isNaN(Date.parse(lastId)) ? lastId : undefined;
+    const sendActivity = (ev: ActivityEvent) => res.write(`id: ${ev.at}\ndata: ${JSON.stringify({ type: "activity", event: activityOf(ev) })}\n\n`);
     const trends = (await store().trends.find({ brandId: b.id }, { sort: "updatedAt", desc: true, limit: 80 })).filter((t) => typeof t.score === "number");
     // Read in parallel, sent in order: a fresh page is complete as soon as possible.
     const [kTrends, kProps] = await Promise.all([
@@ -905,14 +911,15 @@ export function contractRouter(): Router {
         }
       })();
     } else {
-      const recent = await store().events.find({ brandId: b.id }, { sort: "at", desc: true, limit: 15 });
-      for (const ev of recent.reverse()) send({ type: "activity", event: activityOf(ev) });
+      const recent = (await store().events.find({ brandId: b.id }, { sort: "at", desc: true, limit: 15 })).filter((e) => !resumeAt || e.at > resumeAt);
+      for (const ev of recent.reverse()) sendActivity(ev);
+      since = recent.at(-1)?.at ?? resumeAt ?? since;
     }
-    if (b.paused) send({ type: "activity", event: { id: newId("evt"), agent: "Watcher", kind: "idle", action: "Paused", note: "Nothing is watched, made or posted until you resume.", at: now() } });
+    if (b.paused && !resumeAt) send({ type: "activity", event: { id: newId("evt"), agent: "Watcher", kind: "idle", action: "Paused", note: "Nothing is watched, made or posted until you resume.", at: now() } });
 
-    const off = onActivity((ev) => {
-      if (ev.brandId === b.id) send({ type: "activity", event: activityOf(ev) });
-    });
+    const off = tailEvents(b.id, sendActivity, { since: replaying ? now() : since });
+    // A Vercel function is cut at its max duration (D-018); ending first lets EventSource reconnect after `retry`.
+    const end = process.env.VERCEL ? setTimeout(() => res.end(), LIVE_MAX_MS) : undefined;
     // Trend and pack changes are read from the store, so every process that writes them shows up here.
     const poll = setInterval(async () => {
       try {
@@ -934,6 +941,7 @@ export function contractRouter(): Router {
       off();
       clearInterval(poll);
       clearInterval(ping);
+      clearTimeout(end);
     });
   });
 

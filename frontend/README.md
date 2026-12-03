@@ -27,12 +27,12 @@ NEXT_PUBLIC_API_BASE=http://localhost:8000 npm --prefix frontend run dev # again
 | a URL | Every call goes to that backend; nothing else changes. If it does not answer, the app shows "The backend is not answering" with the reason and a Try again button, not a crash. |
 | `same-origin` | The real agency in `backend/`: calls go to this app's own `/api`, which `next.config.ts` proxies to `KAIROS_BACKEND_URL` + `/k/api`, so no CORS is needed and the active workspace is a cookie per visitor. This is how the Vercel deployment runs (D-014). |
 
-The deployed app: https://kairos-agency-gamma.vercel.app (Vercel project `kairos-agency`, deployed from this folder with
-`vercel deploy --prod`; it holds `NEXT_PUBLIC_API_BASE=same-origin` and `KAIROS_BACKEND_URL`, the agency on Boat).
+The deployed app: https://kairos-agency-gamma.vercel.app (Vercel project `kairos-agency`, Root Directory `frontend`, built
+from `main` on every push; it holds `NEXT_PUBLIC_API_BASE=same-origin` and `KAIROS_BACKEND_URL`, the agency on Vercel, D-018).
 Locally against the same agency:
 
 ```bash
-NEXT_PUBLIC_API_BASE=same-origin KAIROS_BACKEND_URL=https://box-node-7d629b5b71dce8ee-8787.on.boat.dev npm --prefix frontend run dev
+NEXT_PUBLIC_API_BASE=same-origin KAIROS_BACKEND_URL=https://kairos-agency-api.vercel.app npm --prefix frontend run dev
 ```
 
 The backend must allow the frontend origin (CORS). All calls are JSON; `GET` without a body, `POST` with one.

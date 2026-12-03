@@ -24,12 +24,31 @@ paste a website ─▶ brief (Keenable Fetch + Verda) ─▶ Creem wallet + Keen
 cd backend
 npm install
 npm run dev          # http://localhost:8787, needs backend/.env
-npm test             # 44 tests, no network, no keys
-npm run deploy:boat  # 24/7 on a Boat VM with a public HTTPS URL
+npm test             # no network, no keys
 ```
 
 Without `PUBLIC_BASE_URL` the server still receives everything: it polls Keenable monitor results, drains Creem's
-CLI-mode webhook queue, and polls Higgsfield jobs. With it (set automatically on Boat), all three push by webhook.
+CLI-mode webhook queue, and polls Higgsfield jobs. With it (set on Vercel), all three push by webhook.
+
+### On Vercel (D-018)
+
+The agency runs as one Vercel function in the project `kairos-agency-api`, https://kairos-agency-api.vercel.app
+(Root Directory `backend`). `src/scripts/build-vercel.ts` bundles `src/serverless.ts` with esbuild and writes the Build
+Output API by hand: every path goes to the function, which streams, may run 300 s, and parses no body (webhook
+signatures need it raw). Vercel's own Node builder cannot be used: it keeps this code's extensionless imports, which
+Node's ESM loader does not resolve.
+
+A function has no timers that outlive a request, so the scheduler is a route: `GET /api/cron/tick` with
+`Authorization: Bearer $CRON_SECRET` (or the admin token). Each tick runs, once per deployment, what the server did at
+boot (Creem catalog and webhook, monitors pointed at this URL, rescore), then the poll work (renders, Creem queue,
+Autopilot), then scans due brands, stalest first, while it has room. `.github/workflows/tick.yml` calls it every 10
+minutes; Vercel Cron calls it once a day, the most Hobby allows. Work that outlives a reply runs under `waitUntil`; the
+live streams read events from Mongo as well as from this instance, end at 270 s and resume by `Last-Event-ID`; a scan
+holds a lease row so two instances never scan one brand at once.
+
+Both Vercel projects build from `main` on every push. By hand: `vercel link --repo` once at the repo root, then
+`vercel deploy --prod` inside `backend/` or `frontend/`. `npm run deploy:boat` still deploys to a Boat VM, which the
+agency left on 2026-12-03 (stopped, not deleted).
 
 ## Environment (`backend/.env`, never committed)
 
@@ -46,7 +65,8 @@ CLI-mode webhook queue, and polls Higgsfield jobs. With it (set automatically on
 | `UPLOAD_POST_API_KEY` | Posts straight to the networks (Q-007); otherwise share links are handed over |
 | `BOAT_API_KEY` | Deploy target |
 | `ADMIN_TOKEN` | Bearer token for every `/api` route except webhooks, `/api/status`, `/api/store` |
-| `PUBLIC_BASE_URL` | Public origin for webhooks (the deploy script sets it) |
+| `PUBLIC_BASE_URL` | Public origin for webhooks (https://kairos-agency-api.vercel.app on Vercel) |
+| `CRON_SECRET` | Bearer token for `/api/cron/tick`; Vercel Cron sends it, and the GitHub workflow reads it from the repo's secrets |
 
 Prices are env overrides too (Q-005): `CREDITS_PER_POST`, `CREDITS_PER_VIDEO`, `PACK_CREDITS`, `PACK_PRICE_CENTS`,
 `AUTOPILOT_PRICE_CENTS`, `AUTOPILOT_MONTHLY_CREDITS`, `STARTER_CREDITS`. Tuning: `SCAN_INTERVAL_MINUTES`,
@@ -57,7 +77,7 @@ Prices are env overrides too (Q-005): `CREDITS_PER_POST`, `CREDITS_PER_VIDEO`, `
 
 ```
 browser ──▶ https://kairos-agency-gamma.vercel.app  (frontend/, Next.js on Vercel)
-              /api/*  ── rewrite (next.config.ts) ──▶  Boat VM  /k/api/*  (this server, contract.ts)
+              /api/*  ── rewrite (next.config.ts) ──▶  https://kairos-agency-api.vercel.app  /k/api/*  (this server, contract.ts)
 ```
 
 `/k/api` serves the screen contract written in `frontend/README.md` (types in `frontend/lib/api.ts`) from the agency's own
@@ -66,8 +86,8 @@ mode (Review or Autopilot, daily budget, pause, focus, video timing), the watch 
 missed, workspaces, and `/live` (Server-Sent Events: the current trends and packs on connect, then every agent step).
 The active workspace is an HttpOnly cookie per visitor; ready workspaces are brands with `showcase: true`.
 
-Deploying the app: `cd web && vercel deploy --prod`. The project `kairos-agency` holds two variables for production
-and preview: `NEXT_PUBLIC_API_BASE=same-origin` and `KAIROS_BACKEND_URL=<the Boat URL>`.
+The project `kairos-agency` (Root Directory `frontend`) builds from `main` on every push and holds two variables for
+production and preview: `NEXT_PUBLIC_API_BASE=same-origin` and `KAIROS_BACKEND_URL=https://kairos-agency-api.vercel.app`.
 
 The score is product.md's (D-013, `src/agency/score.ts`): independent sources 40, recency 30, movement between our
 readings 20, fit 10. Under 50 declined with the reason, 50+ proposed once the fit is judged, 80+ "act now" and the only
@@ -111,6 +131,6 @@ Send `Authorization: Bearer $ADMIN_TOKEN` (or `?token=` on the event stream).
   reversed; video prompts pass the moderation API first; webhooks drive plan state.
 - **Verda**: every model call (brief, story labels, fit, virality, content).
 - **Higgsfield**: Soul v2 cover images, Seedance 2.0 videos (9:16 by default).
-- **Boat**: the always-on VM and public URL.
+- **Vercel**: hosts the agency and its cron (D-018); Boat hosted it before.
 - Free feeds: Google Trends daily RSS and Hacker News; Reddit is read through Keenable because its public JSON now
   needs OAuth.

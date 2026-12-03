@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { waitUntil } from "@vercel/functions";
 
 export const now = () => new Date().toISOString();
 
@@ -7,6 +8,14 @@ export function newId(prefix: string): string {
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Work that outlives the reply. On Vercel the instance is frozen once the response ends, so the promise is handed to
+ * waitUntil, which keeps it alive up to the function's max duration (D-018); a long-running server just lets it run.
+ */
+export function later(job: Promise<unknown>, label: string): void {
+  waitUntil(job.catch((err) => console.warn(`[${label}]`, (err as Error).message)));
+}
 
 export function hostOf(url: string): string {
   try {

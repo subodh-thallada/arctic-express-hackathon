@@ -1,0 +1,23 @@
+# The agency's clock (D-018). Vercel Hobby runs a cron at most once a day, so this calls the tick every 10 minutes;
+# the tick itself decides which brands are due a scan (SCAN_INTERVAL_MINUTES, 30 by default).
+name: Agency tick
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: agency-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Call /api/cron/tick
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS --max-time 320 -H "Authorization: Bearer $CRON_SECRET" https://kairos-agency-api.vercel.app/api/cron/tick

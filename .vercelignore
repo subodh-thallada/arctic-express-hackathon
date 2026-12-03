@@ -1,0 +1,10 @@
+# CLI deploys upload from the repo root (each project has its own Root Directory); secrets never go up.
+**/.env
+**/.env.local
+**/.env.*.local
+**/node_modules
+**/.next
+**/.next-gate
+notes
+notch
+frontend/screenshots

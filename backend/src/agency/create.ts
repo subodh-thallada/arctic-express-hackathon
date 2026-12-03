@@ -8,7 +8,7 @@ import { higgsfieldConfigured } from "../integrations/higgsfield";
 import type { Brand, ContentPackage, Drop, Evidence, MediaJob, PostFormat, Proposal, Signal, Trend } from "../types";
 import { NETWORK_LABEL } from "./platforms";
 import { skeletonLines } from "./scan";
-import { newId, now, truncate } from "../util";
+import { later, newId, now, truncate } from "../util";
 import { startRender } from "./media";
 import { DEFAULT_GUARDRAILS } from "./onboard";
 import { CREATE_SYSTEM, createSchema } from "./prompts";
@@ -219,7 +219,7 @@ export async function createProposal(brand: Brand, moment: Moment): Promise<Prop
     data: { proposalId: proposal.id, model: `${res.provider}/${res.model}`, ms: res.ms },
   });
   // The cover image is cheap, so every draft gets one; the video waits for payment unless the startup chose "first" (D-011).
-  void startRender(proposal.id, "image").catch((e) => console.warn("[create] image", (e as Error).message));
-  if (videoFirst) void startRender(proposal.id, "video").catch((e) => console.warn("[create] video", (e as Error).message));
+  later(startRender(proposal.id, "image"), "create image");
+  if (videoFirst) later(startRender(proposal.id, "video"), "create video");
   return proposal;
 }

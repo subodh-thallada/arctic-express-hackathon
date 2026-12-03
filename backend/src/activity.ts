@@ -68,10 +68,47 @@ export function onActivity(fn: Listener): () => void {
   return () => listeners.delete(fn);
 }
 
+/** How far back each read looks past the newest event seen: an instance stamps `at` a moment before it inserts. */
+const LOOKBACK_MS = 10_000;
+
+/**
+ * Every event for a stream, wherever it was emitted. Listeners only hear this process; on Vercel the scan, the webhook
+ * and the stream often run in different instances (D-018), so the store is read too and each event is sent once.
+ */
+export function tailEvents(
+  brandId: string | undefined,
+  send: (ev: ActivityEvent) => void,
+  opts: { since?: string; everyMs?: number } = {},
+): () => void {
+  const floor = opts.since ?? now();
+  let newest = floor;
+  const sent = new Set<string>();
+  const deliver = (ev: ActivityEvent) => {
+    if (sent.has(ev.id) || ev.at <= floor) return;
+    sent.add(ev.id);
+    if (sent.size > 1000) sent.delete(sent.values().next().value!);
+    if (ev.at > newest) newest = ev.at;
+    send(ev);
+  };
+  const off = onActivity((ev) => {
+    if (!brandId || ev.brandId === brandId) deliver(ev);
+  });
+  const timer = setInterval(async () => {
+    try {
+      const from = new Date(Date.parse(newest) - LOOKBACK_MS).toISOString();
+      const rows = await store().events.find(brandId ? { brandId } : {}, { sort: "at", desc: true, limit: 50 });
+      for (const ev of rows.filter((e) => e.at > from).reverse()) deliver(ev);
+    } catch {
+      /* the next tick retries */
+    }
+  }, opts.everyMs ?? 2000);
+  return () => {
+    off();
+    clearInterval(timer);
+  };
+}
+
 /** Admin stream: named "activity" events, optionally for one brand. */
 export function subscribe(res: Response, brandId?: string): () => void {
-  return onActivity((ev) => {
-    if (brandId && ev.brandId && brandId !== ev.brandId) return;
-    res.write(`event: activity\ndata: ${JSON.stringify(ev)}\n\n`);
-  });
+  return tailEvents(brandId, (ev) => res.write(`event: activity\ndata: ${JSON.stringify(ev)}\n\n`));
 }

@@ -708,9 +708,34 @@ const inFlight = new Map<string, Promise<ScanReport>>();
 export function scanBrand(brandId: string, opts: { competitors?: boolean } = {}): Promise<ScanReport> {
   const running = inFlight.get(brandId);
   if (running) return running;
-  const job = runScan(brandId, opts).finally(() => inFlight.delete(brandId));
+  const job = leased(brandId, () => runScan(brandId, opts)).finally(() => inFlight.delete(brandId));
   inFlight.set(brandId, job);
   return job;
+}
+
+/** Past the 300 s a Vercel function may run, a lease is from a scan that was cut off and no longer holds. */
+const LEASE_MS = 6 * 60_000;
+
+/**
+ * The same rule across processes: on Vercel each request may run in its own instance (D-018). The lease is a row whose
+ * id is the brand's, and inserting a second row with the same id fails, so only one scan holds it.
+ */
+async function leased(brandId: string, run: () => Promise<ScanReport>): Promise<ScanReport> {
+  const id = `scan_lease:${brandId}`;
+  const take = () => store().settings.insert({ id, value: now() }).then(() => true, () => false);
+  if (!(await take())) {
+    const since = (await store().settings.get(id))?.value as string | undefined;
+    if (since && Date.now() - Date.parse(since) < LEASE_MS) {
+      return { brandId, newSignals: 0, newCompetitorPosts: 0, newViralPosts: 0, proposedTrends: 0, refusedTrends: 0, proposals: [], errors: ["a scan is already running"] };
+    }
+    await store().settings.remove(id);
+    if (!(await take())) throw new Error("another scan took the lease");
+  }
+  try {
+    return await run();
+  } finally {
+    await store().settings.remove(id).catch(() => {});
+  }
 }
 
 export function isScanning(brandId: string): boolean {

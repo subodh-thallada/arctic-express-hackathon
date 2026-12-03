@@ -6,7 +6,7 @@ import { createProposal } from "../agency/create";
 import { completeOnboarding, createBrand, ensureWatches, removeWatches, type OnboardInput } from "../agency/onboard";
 import { acceptProposal, rejectProposal } from "../agency/proposals";
 import { isScanning, scanBrand } from "../agency/scan";
-import { schedulerState } from "../agency/scheduler";
+import { schedulerState, tick } from "../agency/scheduler";
 import { startRender } from "../agency/media";
 import { publishProposal } from "../agency/distribute";
 import { config } from "../config";
@@ -16,7 +16,7 @@ import { llmConfigured } from "../integrations/llm";
 import { uploadPostConfigured } from "../integrations/publish";
 import { store } from "../store";
 import { POST_CHANNELS, type Brand, type Channel } from "../types";
-import { HttpError, now, safeEqual } from "../util";
+import { HttpError, later, now, safeEqual } from "../util";
 import { contractRouter } from "./contract";
 import { webhooks } from "./webhooks";
 
@@ -26,9 +26,7 @@ const running = new Set<string>();
 function background(key: string, fn: () => Promise<unknown>): boolean {
   if (running.has(key)) return false;
   running.add(key);
-  void fn()
-    .catch((err) => console.warn(`[bg ${key}]`, (err as Error).message))
-    .finally(() => running.delete(key));
+  later(fn().finally(() => running.delete(key)), `bg ${key}`);
   return true;
 }
 
@@ -64,6 +62,15 @@ export function createApp() {
   app.use("/k/api", contractRouter());
 
   app.get("/health", (_req, res) => void res.json({ ok: true, at: now() }));
+
+  // Vercel Cron and the GitHub Actions schedule both call this in place of the timers (D-018). Vercel sends
+  // CRON_SECRET as a bearer token; the admin token is accepted too, for a tick run by hand.
+  app.get("/api/cron/tick", async (req, res) => {
+    const given = req.header("authorization")?.replace(/^Bearer /, "") ?? "";
+    const allowed = [process.env.CRON_SECRET, config.adminToken].filter((t): t is string => Boolean(t));
+    if (!given || !allowed.some((t) => safeEqual(given, t))) throw new HttpError(401, "missing or wrong cron secret");
+    res.json(await tick());
+  });
 
   app.get("/api/status", async (_req, res) => {
     res.json({
@@ -107,8 +114,11 @@ export function createApp() {
       res.write(": connected\n\n");
       const off = subscribe(res, brandId);
       const ping = setInterval(() => res.write(": ping\n\n"), 25_000);
+      // Ended before Vercel's 300 s cap so EventSource reconnects instead of seeing an error (D-018).
+      const end = process.env.VERCEL ? setTimeout(() => res.end(), 270_000) : undefined;
       req.on("close", () => {
         clearInterval(ping);
+        clearTimeout(end);
         off();
       });
       return;

@@ -247,6 +247,8 @@ export interface Watch {
   competitor?: string;
   keenableMonitorId?: string;
   webhookSecret?: string;
+  /** Where Keenable pushes this monitor's results; a server on a new URL re-points it (D-018). */
+  webhookUrl?: string;
   lastResultId?: string;
   status: "active" | "deleted";
   createdAt: string;

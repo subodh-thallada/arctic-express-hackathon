@@ -11,3 +11,4 @@ models/
 *.gguf
 docs/local/
 .DS_Store
+.vercel/
