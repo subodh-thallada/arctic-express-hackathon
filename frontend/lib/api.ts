@@ -15,6 +15,8 @@ export const CHANNELS: { id: Channel; label: string }[] = [
 
 export type Company = {
   url: string;
+  // Running counts for the Patterns panel (sources read, posts scanned, references found); SAMPLE in the sample.
+  stats?: { sources: number; posts: number; references: number };
   name: string;
   sells: string;
   audience: string;
@@ -142,6 +144,11 @@ export type Missed = { id: string; title: string; date: string | null; score: nu
 // A source the agents watch. The user can switch it off or add one.
 export type Watch = {
   id: string;
+  // How hot the trend this Monitor watches is right now, 0-100; at THRESHOLD.propose it is worth a video.
+  heat?: number;
+  direction?: "up" | "flat" | "down";
+  points?: number[]; // the heat at each check, oldest first (the Patterns sparkline)
+  trend?: string; // the trend it watches, in a few words ("Agent checkout")
   label: string;
   kind: "competitor" | "topic" | "community" | "site";
   target: string; // a URL or a search phrase

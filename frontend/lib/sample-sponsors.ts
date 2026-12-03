@@ -34,6 +34,8 @@ export const CREEM_WS: SampleWorkspace = {
       { id: "m-checkout", label: "\u201cagent checkout\u201d", kind: "topic", target: "agent checkout", from: "f-checkout", method: "Search" },
     ],
   },
+  // The Patterns panel's stand-ins as the team gave them (124), SAMPLE.
+  patterns: { titles: { "m-checkout": "Agent checkout", "m-polar": "Polar usage billing", "m-agentspay": "How agents pay" }, stats: { sources: 38, posts: 214, references: 4 } },
   // display-content.md section 2 (SAMPLE). The angle uses only what notes/tracks/creem.md states.
   story: {
     rejected: {

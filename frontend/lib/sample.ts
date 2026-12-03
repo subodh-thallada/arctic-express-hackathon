@@ -5,6 +5,7 @@ import type {
   Knowledge, ActivityEvent, AgentName, Channel, Company, Draft, Drop, DropKind, Learning, LiveMessage, Missed, Mode, Proposal, Source, Trend, Wallet, Watch, Workspace,
 } from "./api";
 import { THRESHOLD, usedThisWeek } from "./api";
+import { climb, drift, history, startHeat } from "./heat";
 import { SAMPLE_TRENDS } from "./sample-trends";
 import { CREEM_WS, KEENABLE_WS } from "./sample-sponsors";
 import type { SampleDecision, SampleInsight, SampleResearch, SampleStory, SampleTrend, SampleWorkspace } from "./sample-types";
@@ -623,12 +624,19 @@ function researchSteps(w: SampleWorkspace, steps: Step[]): number {
 function monitorSteps(w: SampleWorkspace, steps: Step[]): number {
   const r = researchFor(w);
   const fill = (x: string, s: WsState) => x.replaceAll("{site}", host(s.company?.url ?? w.company.url)).replaceAll("{name}", s.company?.name ?? w.company.name);
+  // The Monitor that will fire starts hottest, the minor one next (README "Demo flow", 123).
+  const st = storyFor(w);
+  const order = [st.fires?.watch, st.rejected?.watch, ...r.monitors.map((m) => m.id)].filter((x, i, a): x is string => !!x && a.indexOf(x) === i);
+  const heatOf = (id: string) => {
+    const h = startHeat(Math.max(0, order.indexOf(id)));
+    return { ...h, points: history(h), trend: w.patterns?.titles[id] };
+  };
   let t = 0;
   r.monitors.forEach((m) => {
     t += 1100;
     steps.push({ at: t, run: (emit, s) => {
       const label = fill(m.label, s);
-      if (!s.watches.some((x) => x.id === m.id)) s.watches = [...s.watches, { id: m.id, label, kind: m.kind, target: fill(m.target, s), on: true, from: `k-${m.from}` }];
+      if (!s.watches.some((x) => x.id === m.id)) s.watches = [...s.watches, { id: m.id, label, kind: m.kind, target: fill(m.target, s), on: true, from: `k-${m.from}`, ...heatOf(m.id) }];
       emit(kev("monitor_created", m.method, label, { watchId: m.id, from: `k-${m.from}` }));
     } });
   });
@@ -636,6 +644,8 @@ function monitorSteps(w: SampleWorkspace, steps: Step[]): number {
     t += 500;
     steps.push({ at: t, run: (emit, s) => emit(kev("monitor_checked", m.method, `${fill(m.label, s)}: nothing new`, { watchId: m.id })) });
   });
+  const stats = w.patterns?.stats;
+  if (stats) steps.push({ at: t + 100, run: (_e, s) => { if (s.company) s.company = { ...s.company, stats }; } });
   return t + 300;
 }
 
@@ -752,8 +762,16 @@ function watch(f: Flow, w: SampleWorkspace) {
     f.check = setInterval(() => {
       if (!live(f)) return;
       const m = ms[i++ % ms.length];
-      const x = load().watches.find((y) => y.id === m.id);
-      if (x?.on) emit(kev("monitor_checked", m.method, `${x.label}: nothing new`, { watchId: m.id }));
+      const s = load();
+      const x = s.watches.find((y) => y.id === m.id);
+      if (!x?.on) return;
+      // Each check nudges the trend's heat a little; it never crosses the line by itself.
+      if (x.heat !== undefined && !f.busy) {
+        const d = drift(x.heat!, Math.floor(Math.random() * 5) - 2);
+        s.watches = s.watches.map((y) => (y.id === m.id ? { ...y, ...d, points: [...(y.points ?? []), d.heat].slice(-12) } : y));
+        persist();
+      }
+      emit(kev("monitor_checked", m.method, `${x.label}: nothing new`, { watchId: m.id }));
     }, 6000);
 }
 
@@ -761,6 +779,23 @@ function watch(f: Flow, w: SampleWorkspace) {
 // its reasons, the verdict. Under 80 it says so and goes back to watching; over 80, Review waits for "Make a
 // video" or "Skip", Autopilot goes on by itself.
 function decide(f: Flow, w: SampleWorkspace, d: SampleDecision, st?: SampleTrend) {
+  // The Monitor's heat climbs to the score and crosses the line, then the card opens from that row.
+  const from = load().watches.find((x) => x.id === d.watch)?.heat;
+  if (from === undefined || d.score < THRESHOLD.propose) return judge(f, w, d, st);
+  f.busy = true;
+  const steps = climb(from, d.score);
+  steps.forEach((h, i) =>
+    later(f, (i + 1) * 220, () => {
+      const s = load();
+      s.watches = s.watches.map((x) => (x.id === d.watch ? { ...x, heat: h, direction: "up", points: [...(x.points ?? []), h].slice(-12) } : x));
+      persist();
+      emit(ev("Watcher", "think", `Heat ${h}`, d.event, { watchId: d.watch }));
+      if (i === steps.length - 1) judge(f, w, d, st);
+    }),
+  );
+}
+
+function judge(f: Flow, w: SampleWorkspace, d: SampleDecision, st?: SampleTrend) {
   const s = load();
   const m = researchFor(w).monitors.find((x) => x.id === d.watch);
   if (m && s.watches.find((x) => x.id === m.id)?.on) emit(kev("monitor_fired", m.method, d.fired, { watchId: m.id, sourceUrl: d.sourceUrl }));

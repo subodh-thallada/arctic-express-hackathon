@@ -2,7 +2,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Ban, Check, FileText, Hourglass, Lightbulb, Pin, Plus, Sparkles, X, Zap } from "lucide-react";
-import { api, isSample, usedThisWeek, CADENCES, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace } from "@/lib/api";
+import { api, isSample, usedThisWeek, CADENCES, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace, type Company } from "@/lib/api";
 import { nextSwungId, wakeDrop } from "./motion/DotField.client";
 import { useWebMotion } from "./motion/useWebMotion";
 import { shownAt } from "./motion/webMotion";
@@ -93,6 +93,9 @@ function InsightMark({ k }: { k: Knowledge }) {
   if (k.mark === "globe") return <I n="globe" />;
   return KN_ICON[k.kind];
 }
+// PATTERNS, above Intelligence and Monitor: the top trends the Monitors are watching right now (124).
+const PAT_H = 132;
+const PAT_ROOM = PAT_H + 28;
 // The two channels Kairos posts to (team, 2026-12-03: LinkedIn and Instagram only).
 const PLAN_CHANNELS: Channel[] = ["linkedin", "instagram"];
 const chLabel = (c: Channel) => CHANNELS.find((x) => x.id === c)?.label.replace(/ Reels?$/, "") ?? c;
@@ -439,7 +442,7 @@ export function Canvas() {
     const feed = intel && mon ? Math.max(feedTop.current, intel.h, mon.h) + 24 + 180 : 0; // the Keenable panel under them
     // The camera holds still while rows come and go: the frame it fits only ever grows.
     frame.current = Math.max(frame.current, tall, feed, FRAME_MIN);
-    return { x: -24, y: -24, w: last.x + last.w + 48, h: frame.current + 48 };
+    return { x: -24, y: -24 - PAT_ROOM, w: last.x + last.w + 48, h: frame.current + 48 + PAT_ROOM };
   }, [laid]);
   // The canvas fills the window: fitted on load, when the window changes and as the stacks grow, until the
   // user pans or zooms it themselves.
@@ -613,6 +616,9 @@ export function Canvas() {
   const planRow = all.get("plan");
   const firstIntel = list("intelligence")[0];
   if (planRow && firstIntel) wire("plan>intel", R(planRow.b), L(firstIntel.b), false, "plan");
+  // A thin wire rises from the Monitor stack into Patterns: what the Monitors see is what it sums up.
+  const patX = monStack.x + monStack.w / 2;
+  wires.push({ id: "mon>pat", d: `M${patX},${TOP - 30} V${-PAT_ROOM + PAT_H}`, a: [patX, TOP - 30], b: [patX, -PAT_ROOM + PAT_H], on: false, ghost: !data.watches.some((w) => w.heat !== undefined) });
   if (tile) for (const c of dist) wire(`${tile.id}>${c.id}`, [tile.b.x + tile.b.w, tile.b.y + TILE.h / 2], L(c.b), c.row.dot === "live", undefined, c.row.look === "ghost");
   const pastWire: Wire | null = null;
 
@@ -823,6 +829,7 @@ export function Canvas() {
           )}
 
           <Feed events={data.activity} at={feedAt} watches={data.watches} working={working} />
+          <Patterns at={{ x: intel.x, y: -PAT_ROOM, w: monStack.x + monStack.w - intel.x }} watches={data.watches} stats={data.company.stats} activity={data.activity} />
 
           {pop && popAt && (
             <div className={`${s.g} ${s.pop}`} style={{ left: popAt.x, top: popAt.y }} data-ui onPointerDown={(e) => e.stopPropagation()}>
@@ -1129,6 +1136,56 @@ function SimMenu({ step, onStep, onRestart }: { step: boolean; onStep: (on: bool
         </div>
       )}
     </div>
+  );
+}
+
+// PATTERNS: the top three trends the Monitors watch, by heat, each with its sparkline against the line at 80,
+// and three running counts. A faint outline until the Monitors are set up; the sample's numbers are SAMPLE.
+function Patterns({ at, watches, stats, activity }: { at: { x: number; y: number; w: number }; watches: Watch[]; stats?: Company["stats"]; activity: ActivityEvent[] }) {
+  const top = watches.filter((w) => w.on && w.heat !== undefined).sort((a, b) => b.heat! - a.heat!).slice(0, 3);
+  const since = activity.findIndex((e) => e.kind === "idle");
+  const checks = since < 0 ? 0 : activity.slice(since).filter((e) => e.kind === "monitor_checked").length;
+  const counts = stats && top.length ? [[stats.sources + checks, "sources read"], [stats.posts + 3 * checks, "posts scanned"], [stats.references, "references found"]] as const : null;
+  return (
+    <div className={`${glass.glass} ${s.patterns}`} style={{ position: "absolute", left: at.x, top: at.y, width: at.w, height: PAT_H }} data-empty={top.length ? undefined : ""} data-ui>
+      <div className={s.patHead}><span className={eyebrow.eyebrow}>Patterns</span><span className={s.patSub}>top trends right now</span></div>
+      <div className={s.patBody}>
+        {top.map((w, i) => {
+          const hot = w.heat! >= THRESHOLD.propose;
+          const pts = w.points?.length ? w.points : [w.heat!];
+          const delta = pts[pts.length - 1] - pts[0];
+          return (
+            <div key={w.id} className={s.patTrend} data-hot={hot || undefined}>
+              <span className={s.patTitle} title={w.label}><span className={s.patRank}>{i + 1}</span> {w.trend ?? short(w.label, 24)}</span>
+              <Spark points={pts} />
+              <b className={s.patHeat}>{w.heat}</b>
+              <span className={s.patDelta}>{delta >= 0 ? "+" : ""}{delta} today</span>
+            </div>
+          );
+        })}
+        {counts && (
+          <div className={s.patStats}>
+            {counts.map(([n, l]) => <span key={l}><b>{n}</b> {l}</span>)}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// A 60x22 sparkline on a 0-100 scale, with a hairline at the line a trend must cross and its last point marked.
+function Spark({ points }: { points: number[] }) {
+  const W = 60, H = 22;
+  const y = (v: number) => H - (Math.max(0, Math.min(100, v)) / 100) * H;
+  const x = (i: number) => (points.length < 2 ? W : (i / (points.length - 1)) * W);
+  const d = points.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const last = points[points.length - 1];
+  return (
+    <svg className={s.spark2} width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden>
+      <line x1={0} x2={W} y1={y(THRESHOLD.propose)} y2={y(THRESHOLD.propose)} className={s.sparkLine} />
+      <path d={d} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={x(points.length - 1)} cy={y(last)} r={2} fill="currentColor" />
+    </svg>
   );
 }
 

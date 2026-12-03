@@ -371,3 +371,20 @@
 .sim:hover, .sim:focus-within { opacity: 1; }
 .simMenu { position: absolute; right: 0; top: 40px; min-width: 200px; }
 .connected { width: 12px; height: 12px; flex: none; }
+/* Structure only for the Patterns panel (124); the design engineer owns how it looks and moves. */
+.patterns { position: absolute; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; z-index: 3; }
+.patterns[data-empty] { opacity: 0.45; }
+.patHead { display: flex; align-items: baseline; gap: 8px; }
+.patSub { font-size: 12px; color: var(--muted); }
+.patBody { display: flex; gap: 12px; align-items: stretch; flex: 1; min-height: 0; }
+.patTrend { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 8px; row-gap: 2px; align-items: center; color: var(--muted); }
+.patTrend[data-hot] { color: var(--ink); }
+.patRank { font: 400 11px "IBM Plex Mono", monospace; color: var(--muted); }
+.patTitle { grid-column: 1 / -1; font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spark2 { grid-column: 1 / 2; color: var(--ink); }
+.sparkLine { stroke: var(--ink); stroke-width: 0.5; opacity: 0.35; }
+.patHeat { font-size: 22px; font-weight: 500; color: var(--ink); justify-self: start; }
+.patTrend[data-hot] .patHeat { font-weight: 700; }
+.patDelta { grid-column: 1 / -1; font: 400 11px "IBM Plex Mono", monospace; color: var(--muted); }
+.patStats { display: flex; flex-direction: column; justify-content: center; gap: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.patStats b { color: var(--ink); font-weight: 500; }
