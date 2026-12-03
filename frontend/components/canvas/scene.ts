@@ -1,0 +1,69 @@
+// What the canvas shows at once. The design keeps it to a few cards (company, three sources,
+// the check, one trend, one declined, the video, past videos, learned), so this picks the ones that
+// matter right now from the full data.
+import type { ActivityEvent, Drop, Learning, Proposal, Trend, Watch } from "@/lib/api";
+
+export type SceneInput = { watches: Watch[]; trends: Trend[]; proposals: Proposal[]; learnings: Learning[]; drops: Drop[]; activity: ActivityEvent[] };
+export type Scene = {
+  sources: Watch[];
+  moreSources: number;
+  trend: Trend | null;
+  pack: Proposal | null;
+  declined: Trend | null;
+  pastCount: number;
+  pastThisWeek: number;
+  learned: Learning[];
+  learnedToday: number;
+  file: Drop | null;
+};
+
+const POSTED: Proposal["status"][] = ["accepted", "published", "taken_down"];
+const SHOWN = 3;
+const WEEK = 7 * 24 * 3600 * 1000;
+
+export function hostOf(u: string): string {
+  try {
+    return new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+// Keenable Monitors watch a page, Search runs a query, Fetch reads a community page on each check.
+export function sourceKind(w: Watch): "Monitor" | "Search" | "Fetch" {
+  return w.kind === "site" ? "Monitor" : w.kind === "community" ? "Fetch" : "Search";
+}
+
+export function pickScene(d: SceneInput, now: number): Scene {
+  const on = d.watches.filter((w) => w.on);
+  const lastRead = new Map<string, string>();
+  for (const e of d.activity) if (e.agent === "Watcher" && e.sourceUrl) lastRead.set(hostOf(e.sourceUrl), e.at);
+  const readAt = (w: Watch) => lastRead.get(hostOf(w.target)) ?? "";
+  const added = on.filter((w) => w.addedByUser).reverse();
+  const rest = on.filter((w) => !w.addedByUser).map((w, i) => ({ w, i })).sort((a, b) => readAt(b.w).localeCompare(readAt(a.w)) || a.i - b.i).map((x) => x.w);
+  const sources = [...added, ...rest].slice(0, SHOWN);
+
+  const drafts = d.proposals.filter((p) => p.status === "draft").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const pack = drafts[0] ?? null;
+  const ranked = [...d.trends].filter((t) => t.status !== "refused").sort((a, b) => b.score - a.score);
+  const trend = (pack && d.trends.find((t) => t.id === pack.trendId)) || ranked[0] || null;
+  const declined = d.trends.filter((t) => t.status === "refused").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
+
+  const posted = d.proposals.filter((p) => POSTED.includes(p.status));
+  const today = new Date(now).toISOString().slice(0, 10);
+  const learned = [...d.learnings].sort((a, b) => b.at.localeCompare(a.at));
+  const files = d.drops.filter((f) => f.kind !== "note");
+
+  return {
+    sources,
+    moreSources: on.length - sources.length,
+    trend,
+    pack: pack && trend && pack.trendId === trend.id ? pack : null,
+    declined,
+    pastCount: posted.length,
+    pastThisWeek: posted.filter((p) => now - Date.parse(p.createdAt) < WEEK).length,
+    learned: learned.slice(0, SHOWN),
+    learnedToday: learned.filter((l) => l.at.slice(0, 10) === today).length,
+    file: files[files.length - 1] ?? null,
+  };
+}
