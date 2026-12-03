@@ -70,6 +70,7 @@ const FIT_PAD = 0.2; // the stacks span ~80 % of the window (team, 2026-12-03)
 const FRAME_MIN = 600; // five insights, two calls at work and the Keenable panel under them: the usual run never moves the camera
 const FEED_ROWS = 8;
 const FEED_STEP = 34; // a feed line (32) and the gap under it
+const FEED_SPARE = 5; // lines kept past the window, so the strip can trail a burst without showing its end
 // With milliseconds, so the crawl's speed shows.
 const hms = (iso: string) => { const d = new Date(iso); return `${hm(iso, true)}.${String(d.getMilliseconds()).padStart(3, "0")}`; };
 const hm = (iso: string, sec = false) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(sec ? { second: "2-digit" } : {}) });
@@ -1298,7 +1299,7 @@ function Feed({ events, at, watches, working, company }: { events: ActivityEvent
     const tick = () => {
       const n = reduced ? 1 : burst(i);
       const ls = Array.from({ length: n }, (_, k) => ({ ...pool[(i + k) % pool.length], id: i + k, at: Date.now() + k }));
-      setCrawl((c) => [...ls.reverse(), ...c].slice(0, FEED_ROWS + 1));
+      setCrawl((c) => [...ls.reverse(), ...c].slice(0, FEED_ROWS + FEED_SPARE));
       // Each line stands for a few pages read in parallel, so the counter spins in steps of 1-4.
       setCount((c) => ({
         pages: c.pages + ls.filter((l) => l.method === "Fetch").reduce((a, l) => a + 1 + (l.id % 4), 0),
@@ -1317,14 +1318,31 @@ function Feed({ events, at, watches, working, company }: { events: ActivityEvent
   const strip = useRef<HTMLDivElement>(null);
   const top = last[0]?.id;
   const was = useRef<string | undefined>(undefined);
+  // The strip moves as one piece: new lines join above the window and the whole strip glides down after them at
+  // an even pace, however many arrive at once. `off` is how far it still has to travel.
+  const off = useRef(0);
+  const raf = useRef(0);
   useLayoutEffect(() => {
     const el = strip.current, before = was.current;
     was.current = top;
     if (!el || !top || before === undefined || before === top || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    // From where the strip is now, so a line that arrives mid-move does not make it jump.
-    const now = parseFloat(getComputedStyle(el).translate.split(" ")[1] ?? "") || 0;
-    el.animate([{ translate: `0 ${now - FEED_STEP}px` }, { translate: "0 0" }], { duration: 280, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
-  }, [top]);
+    const at = last.findIndex((x) => x.id === before);
+    const added = at < 0 ? 1 : at;
+    off.current = Math.max(off.current - added * FEED_STEP, -FEED_SPARE * FEED_STEP);
+    el.style.translate = `0 ${off.current}px`;
+    if (raf.current) return;
+    let then = performance.now();
+    const glide = (t: number) => {
+      const dt = Math.min(64, t - then);
+      then = t;
+      off.current *= Math.exp(-dt / 110);
+      if (off.current > -0.3) off.current = 0;
+      el.style.translate = `0 ${off.current}px`;
+      raf.current = off.current ? requestAnimationFrame(glide) : 0;
+    };
+    raf.current = requestAnimationFrame(glide);
+  }, [top]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
   if (!last.length) return null;
   const icon = (m?: string) => (m === "Monitor" ? "radar" : m === "Fetch" ? "download" : "search");
   return (
