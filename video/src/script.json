@@ -1,0 +1,12 @@
+[
+  {"id": "hook", "text": "A trend lives for a few hours. An agency needs a week. By the time your post is ready, the moment is gone."},
+  {"id": "intro", "text": "This is Kairos, Greek for the right moment. An AI marketing agency that watches your market live, and makes the post and the video the minute a trend appears."},
+  {"id": "start", "text": "You paste one thing: your website. Here, creem.io. Kairos reads it with Keenable Fetch, and builds the company layer. Product, audience, tone, competitors."},
+  {"id": "watch", "text": "Then Keenable Search and Monitors watch the live web around the clock. Competitor changelogs, news, Reddit, Hacker News and public trend pages, streamed onto one canvas."},
+  {"id": "score", "text": "Every signal gets a confidence score out of a hundred: independent sources, recency, momentum, and brand fit. Weak ones are declined, and you see why. Eighty and up means act now."},
+  {"id": "make", "text": "For a hot trend, Kairos writes the post in your voice, and renders a short video on Higgsfield, with every source attached."},
+  {"id": "approve", "text": "You press Approve. That is the only moment you pay. One credit, charged through CREEM. Reject costs nothing."},
+  {"id": "business", "text": "Watching is free. A yes spends credits from a CREEM plan, with top ups. A clip costs us about fifteen cents, so the margin is real."},
+  {"id": "stack", "text": "It runs around the clock on a Boat VM, writes with Verda inference, sees with Keenable, and earns with CREEM."},
+  {"id": "close", "text": "Kairos. First to spot it. Fastest to post it. And you only pay for a yes."}
+]

@@ -38,4 +38,6 @@ Log:
 
 - 2026-12-03 ~14:35 UTC: paid steps, move to Vercel (D-018): two Vercel Hobby projects (no charge). The first tick by hand re-pointed 12 Keenable monitors and the Creem webhook at Vercel and scanned Creem in 186 s: about 60 Keenable requests (free tier), about 10 Verda calls (cost not reported), 3 Soul v2 cover images (about $0.012); 3 clips were refused by the daily cap, so no video spend. Boat VM bx_xysedbe9 stopped at 14:34 UTC, so its $0.036/h stops (the disk is kept at least 14 days, notes/sponsors/boat.md). Scan durations read from the stored events: 10 scans, median 42 s, at most 237 s
 
+- 2026-12-03 ~10:05-10:26 EET: paid steps, pitch video (video/, Remotion): one live creem.io run on the deployed canvas recorded headless (site read, crawl shown as 812 pages and 17 searches on Keenable, inside the free tier; Verda calls not reported). Voice from Microsoft Edge TTS (free), music made in numpy. No Higgsfield spend: no trend crossed the video line during the recording
+
 ## Completed
