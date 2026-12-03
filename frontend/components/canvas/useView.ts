@@ -25,7 +25,8 @@ export function useView(box: React.RefObject<HTMLDivElement | null>) {
       if (!r) return;
       // pad below 1 is a share of the window (0.12 leaves 12 % around the content), else pixels per side
       const [w, h] = pad < 1 ? [r.width * (1 - pad), r.height * (1 - pad)] : [r.width - pad * 2, r.height - pad * 2];
-      const k = clamp(Math.min(w / b.w, h / b.h, 1.6));
+      // Never so small that rows are unreadable, never so large that a short canvas looks blown up.
+      const k = Math.min(1.6, Math.max(0.6, Math.min(w / b.w, h / b.h)));
       setView({ k, x: r.width / 2 - (b.x + b.w / 2) * k, y: r.height / 2 - (b.y + b.h / 2) * k });
     },
     [box],

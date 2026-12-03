@@ -18,5 +18,9 @@ describe("brief", () => {
   it("never returns more than 40 characters", () => {
     expect(brief("Audience: supercalifragilisticexpialidocious developers everywhere").length).toBeLessThanOrEqual(40);
   });
+  it("takes a longer label, a name or a hyphenated topic", () => {
+    expect(brief("Jensen Huang keynote: 5 sources today")).toBe("Jensen Huang keynote: 5 sources today");
+    expect(brief("Meeting-bot fatigue: 6 new posts today")).toBe("Meeting-bot fatigue: 6 new posts today");
+  });
   it("drops a trailing full stop", () => expect(brief("Voice: plain, dry.")).toBe("Voice: plain, dry"));
 });

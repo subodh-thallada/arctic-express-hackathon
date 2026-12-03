@@ -6,7 +6,7 @@ import type {
 } from "./api";
 import { SAMPLE_TRENDS } from "./sample-trends";
 import { CREEM_WS, KEENABLE_WS } from "./sample-sponsors";
-import type { SampleResearch, SampleTrend, SampleWorkspace } from "./sample-types";
+import type { SampleInsight, SampleResearch, SampleTrend, SampleWorkspace } from "./sample-types";
 import { sampleScoreParts } from "./score";
 
 const KEY = "kairos-sample-v3";
@@ -33,22 +33,54 @@ const FIELDNOTE_WS: SampleWorkspace = {
   ],
   trends: SAMPLE_TRENDS as SampleTrend[],
   research: {
+    // The final demo content (firstmate round6/display-content.md, section 1); SAMPLE, not checked facts.
+    file: { name: "brand-voice.md", insight: { id: "f-voice", text: "Voice: plain, dry, no exclamation marks", mark: "file", fresh: "file" } },
     steps: [
-      { method: "Search", what: "{site}", result: "{site}: 14 pages", finding: { id: "f-sells", text: "Sells: AI meeting notes" } },
-      { method: "Fetch", what: "{site}/pricing", result: "{site}/pricing, reading", finding: { id: "f-price", text: "Pricing: free seat, then per seat" } },
-      { method: "Fetch", what: "{site}/about", result: "{site}/about, reading", finding: { id: "f-team", text: "Team: three founders, no marketer" } },
-      { method: "Search", what: "\u201c{name} alternatives\u201d", result: "\u201c{name} alternatives\u201d: 9 results", finding: { id: "f-comp", text: "Competitors: Notion, Fireflies, Otter" } },
-      { method: "Fetch", what: "{site}/blog", result: "{site}/blog, reading", finding: { id: "f-voice", text: "Voice: plain, dry" } },
-      { method: "Search", what: "\u201c{name} reviews\u201d", result: "\u201c{name} reviews\u201d: 6 results", finding: { id: "f-aud", text: "Audience: small teams in calls" } },
+      { lane: "site", method: "Search", what: "site:{site}", result: "site:{site}: 14 results" },
+      { lane: "competitors", method: "Search", what: "\u201cAI meeting notes alternatives\u201d", result: "\u201cAI meeting notes alternatives\u201d: 9 results" },
+      { lane: "audience", method: "Fetch", what: "reddit.com/r/productivity", result: "reddit.com/r/productivity: 25 threads", finding: { id: "f-nobot", text: "People want notes without a bot", mark: "reddit", fresh: "today" } },
+      { lane: "site", method: "Fetch", what: "{site}/pricing", result: "{site}/pricing: 3 plans" },
+      { lane: "competitors", method: "Fetch", what: "notion.com/releases", result: "notion.com/releases: 1 new post", finding: { id: "f-notion", text: "Notion ships AI features every week", mark: "notion", fresh: "2d" } },
+      { lane: "audience", method: "Search", what: "\u201cnotes without a bot\u201d", result: "\u201cnotes without a bot\u201d: 12 results" },
+      { lane: "site", method: "Fetch", what: "{site}/blog", result: "{site}/blog: 6 posts" },
+      { lane: "competitors", method: "Fetch", what: "otter.ai/blog", result: "otter.ai/blog: 3 posts", finding: { id: "f-otter", text: "Otter launched sales-call summaries", mark: "globe", fresh: "2d" } },
+      { lane: "audience", method: "Fetch", what: "news.ycombinator.com", result: "news.ycombinator.com: 6 matches", finding: { id: "f-botfatigue", text: "Meeting-bot fatigue: 6 new posts today", mark: "hackernews", fresh: "today" } },
     ],
     monitors: [
-      { id: "m-notion", label: "notion.com/releases", kind: "site", target: "https://www.notion.com/releases", from: "f-comp", method: "Monitor" },
-      { id: "m-notetaker", label: "\u201cnotetaker launch\u201d", kind: "topic", target: "notetaker launch", from: "f-sells", method: "Search", firstCheck: "6 results, 2 new" },
+      { id: "m-notion", label: "notion.com/releases", kind: "site", target: "https://www.notion.com/releases", from: "f-notion", method: "Monitor" },
+      { id: "m-otter", label: "otter.ai/blog", kind: "site", target: "https://otter.ai/blog", from: "f-otter", method: "Monitor" },
+      { id: "m-nobot", label: "\u201cnotes without a bot\u201d", kind: "topic", target: "notes without a bot", from: "f-nobot", method: "Search" },
     ],
   },
 };
 const WORKSPACES: SampleWorkspace[] = [CREEM_WS, KEENABLE_WS, FIELDNOTE_WS];
-const wsById = (id: string) => WORKSPACES.find((w) => w.id === id) ?? FIELDNOTE_WS;
+// Any other site runs the same replay with rows read off its domain only: what Keenable did, never claims
+// about the company, and no trend fires (there is no checked story to tell about it).
+function generic(h: string): SampleWorkspace {
+  const name = h.split(".")[0].replace(/^./, (c) => c.toUpperCase());
+  return {
+    id: `site:${h}`,
+    company: { url: `https://${h}`, name, sells: "", audience: "", tone: "", team: "", competitors: [] },
+    facts: [],
+    watches: [],
+    trends: [],
+    research: {
+      steps: [
+        { lane: "site", method: "Search", what: "site:{site}", result: "site:{site}: 12 results", finding: { id: "f-pages", text: "{site}: 12 pages to read", mark: "globe", fresh: "today" } },
+        { lane: "competitors", method: "Search", what: "\u201c{name} alternatives\u201d", result: "\u201c{name} alternatives\u201d: 8 results", finding: { id: "f-alt", text: "8 pages compare {name}", mark: "globe", fresh: "today" } },
+        { lane: "site", method: "Fetch", what: "{site}", result: "{site}: home page read" },
+        { lane: "audience", method: "Search", what: "\u201c{name}\u201d reviews", result: "\u201c{name}\u201d reviews: 5 results", finding: { id: "f-reviews", text: "5 reviews mention {name}", mark: "globe", fresh: "today" } },
+        { lane: "site", method: "Fetch", what: "{site}/blog", result: "{site}/blog: read" },
+        { lane: "audience", method: "Fetch", what: "news.ycombinator.com", result: "news.ycombinator.com: 30 stories" },
+      ],
+      monitors: [
+        { id: "m-blog", label: "{site}/blog", kind: "site", target: "https://{site}/blog", from: "f-pages", method: "Monitor" },
+        { id: "m-name", label: "\u201c{name}\u201d", kind: "topic", target: "{name}", from: "f-reviews", method: "Search" },
+      ],
+    },
+  };
+}
+const wsById = (id: string) => (id.startsWith("site:") ? generic(id.slice(5)) : WORKSPACES.find((w) => w.id === id) ?? FIELDNOTE_WS);
 const withNever = (c: Company): Company => ({ ...c, never: c.never ?? NEVER });
 
 type WsState = {
@@ -136,15 +168,17 @@ export function selectWorkspace(id: string) {
 
 function matchWorkspace(text: string): SampleWorkspace {
   const u = text.toLowerCase();
-  return WORKSPACES.find((w) => w.id !== "fieldnote" && u.includes(w.id)) ?? FIELDNOTE_WS;
+  const known = WORKSPACES.find((w) => u.includes(w.id) || u.includes(host(w.company.url)));
+  if (known) return known;
+  const h = host(text.trim().split(/\s/)[0].toLowerCase());
+  return h.includes(".") ? generic(h) : FIELDNOTE_WS;
 }
 export function readSite(url: string) {
-  const w = matchWorkspace(url);
-  return wait(withNever({ ...w.company, url: w.id === "fieldnote" ? url.trim() || w.company.url : w.company.url }), 1400);
+  return wait(withNever(matchWorkspace(url).company), 900);
 }
 export function saveCompany(c: Company) {
   const r = root();
-  r.active = matchWorkspace(c.url + " " + c.name).id;
+  r.active = matchWorkspace(c.url || c.name).id;
   wsState(r.active).company = c;
   persist();
   return wait(c);
@@ -155,7 +189,7 @@ export function getCompany() {
 
 // The last 30 days for a company that just joined: what Kairos would have proposed. Real dated pages.
 export function getMissed() {
-  const w = wsById(matchWorkspace(root().active ?? "").id);
+  const w = wsById(activeId());
   const now = Date.now();
   const items: Missed[] = w.trends.map((t) => {
     const parts = sampleScoreParts(t.sources);
@@ -494,11 +528,12 @@ function upsertTrend(s: WsState, t: Trend) {
 // found so far (lib/score.ts), so the bar moves for a reason. Weak ones first, so refusals are
 // on screen before the trigger.
 // What Keenable finds on a workspace without written research: read off its company card.
-function researchFor(w: SampleWorkspace): Required<SampleResearch> {
-  if (w.research?.steps.length && w.research.monitors) return { steps: w.research.steps, monitors: w.research.monitors };
+function researchFor(w: SampleWorkspace): SampleResearch & { monitors: NonNullable<SampleResearch["monitors"]> } {
+  if (w.research?.steps.length && w.research.monitors) return { ...w.research, monitors: w.research.monitors };
   const c = w.company;
   const lower = (x: string) => x.charAt(0).toLowerCase() + x.slice(1).replace(/\.$/, "");
   return {
+    file: w.research?.file,
     steps: w.research?.steps ?? [
       { method: "Search", what: "{site}", result: "{site}: 12 pages", finding: { id: "f-sells", text: `Sells: ${lower(c.sells)}` } },
       { method: "Fetch", what: "{site}/about", result: "{site}/about, reading", finding: { id: "f-team", text: `Team: ${lower(c.team ?? "small")}` } },
@@ -513,34 +548,59 @@ const host = (u: string) => u.replace(/^https?:\/\//, "").replace(/^www\./, "").
 const kev = (kind: ActivityEvent["kind"], method: ActivityEvent["method"], result: string, extra: Partial<ActivityEvent> = {}) =>
   ev("Keenable", kind, method ?? "", extra.note ?? result, { method, result, ...extra });
 
-// Keenable reads the company in front of you: a Search over the site, findings one by one, a Fetch of a
-// page, then the Monitors it starts from what it found.
+// Keenable reads the company in front of you: three lanes (your site, competitors, audience), two calls
+// working at once, so a black working row is always on screen while research runs (the longest phase,
+// ~12 s). Each call ends with its count in the feed and, for some, an insight row; then the Monitors start,
+// each from the insight that caused it.
+const CALL_MS = [2100, 1700, 2400, 1900, 2200, 1800, 2300, 2000, 1900];
 function researchSteps(w: SampleWorkspace, steps: Step[]): number {
   const r = researchFor(w);
-  let t = 300;
-  const at = (dt: number, run: Step["run"]) => steps.push({ at: (t += dt), run });
   const fill = (x: string, s: WsState) => x.replaceAll("{site}", host(s.company?.url ?? w.company.url)).replaceAll("{name}", s.company?.name ?? w.company.name);
-  // The longest part of the run: each call works for a while (the black row), then settles into a finding.
+  const insight = (i: SampleInsight, s: WsState, from: string) => {
+    const k: Knowledge = { id: `k-${i.id}`, kind: "finding", text: fill(i.text, s), origin: "kairos", from, mark: i.mark, fresh: i.fresh };
+    if (!(s.kn?.removed ?? []).includes(k.id)) s.findings = [...(s.findings ?? []).filter((x) => x.id !== k.id), k];
+    return k;
+  };
+  if (r.file) {
+    const f = r.file;
+    steps.push({ at: 200, run: (emit, s) => {
+      const id = "d-voice";
+      if (!(s.drops ?? []).some((d) => d.id === id)) s.drops = [...(s.drops ?? []), { id, kind: "brand", name: f.name, changed: "", at: new Date().toISOString() }];
+      const k = insight(f.insight, s, id);
+      emit(ev("Writer", "think", "Read", `${f.name}: ${k.text}`));
+    } });
+  }
+  const free = [600, 1100]; // two workers
+  let end = 0;
   r.steps.forEach((st, i) => {
-    at(i === 0 ? 0 : 500, (emit, s) => {
+    const wk = free[0] <= free[1] ? 0 : 1;
+    const start = free[wk];
+    const done = start + CALL_MS[i % CALL_MS.length];
+    free[wk] = done + 250;
+    end = Math.max(end, done);
+    const callId = `call-${i}`;
+    steps.push({ at: start, run: (emit, s) => {
       const what = fill(st.what, s);
-      emit(kev(st.method === "Search" ? "research_search" : "research_fetch", st.method, fill(st.result, s), { sourceUrl: st.method === "Fetch" ? `https://${what}` : undefined, from: "site", note: what } as Partial<ActivityEvent>));
-    });
-    at(1700, (emit, s) => {
-      const k: Knowledge = { id: `k-${st.finding.id}`, kind: "finding", text: st.finding.text, origin: "kairos", from: "site" };
-      if (!(s.kn?.removed ?? []).includes(k.id)) s.findings = [...(s.findings ?? []).filter((x) => x.id !== k.id), k];
-      emit(kev("finding", undefined, st.finding.text, { findingId: k.id, from: "site" }));
-    });
+      emit(kev(st.method === "Search" ? "research_search" : "research_fetch", st.method, what, { findingId: callId, sourceUrl: st.method === "Fetch" && /^[\w.-]+\.[a-z]{2,}/.test(what) ? `https://${what.split(",")[0]}` : undefined, from: "site", note: what }));
+    } });
+    steps.push({ at: done, run: (emit, s) => {
+      const k = st.finding ? insight(st.finding, s, "site") : undefined;
+      emit(kev("finding", st.method, fill(st.result, s), { findingId: callId, from: "site", note: k?.text ?? fill(st.result, s), ...(k ? { sourceUrl: undefined } : {}) }));
+    } });
   });
-  r.monitors.forEach((m) =>
-    at(900, (emit, s) => {
-      if (!s.watches.some((x) => x.id === m.id)) s.watches = [...s.watches, { id: m.id, label: m.label, kind: m.kind, target: m.target, on: true, from: `k-${m.from}` }];
-      emit(kev("monitor_created", m.method, m.label, { watchId: m.id, from: `k-${m.from}` }));
-    }),
-  );
-  r.monitors.forEach((m) =>
-    at(900, (emit) => emit(kev("monitor_checked", m.method, m.firstCheck ? `${m.label}: ${m.firstCheck}` : `${m.label}: quiet`, { watchId: m.id }))),
-  );
+  let t = end + 700;
+  r.monitors.forEach((m) => {
+    t += 1100;
+    steps.push({ at: t, run: (emit, s) => {
+      const label = fill(m.label, s);
+      if (!s.watches.some((x) => x.id === m.id)) s.watches = [...s.watches, { id: m.id, label, kind: m.kind, target: fill(m.target, s), on: true, from: `k-${m.from}` }];
+      emit(kev("monitor_created", m.method, label, { watchId: m.id, from: `k-${m.from}` }));
+    } });
+  });
+  r.monitors.forEach((m) => {
+    t += 500;
+    steps.push({ at: t, run: (emit, s) => emit(kev("monitor_checked", m.method, `${fill(m.label, s)}: nothing new`, { watchId: m.id })) });
+  });
   return t + 800;
 }
 
@@ -551,7 +611,7 @@ function checkSteps(w: SampleWorkspace, steps: Step[], from: number, to: number)
   let i = 0;
   for (let t = from + 1200; t < to; t += 2600) {
     const m = ms[i++ % ms.length];
-    steps.push({ at: t, run: (emit, s) => { if (s.watches.find((x) => x.id === m.id)?.on) emit(kev("monitor_checked", m.method, `${m.label}: quiet`, { watchId: m.id })); } });
+    steps.push({ at: t, run: (emit, s) => { const x = s.watches.find((x) => x.id === m.id); if (x?.on) emit(kev("monitor_checked", m.method, `${x.label}: nothing new`, { watchId: m.id })); } });
   }
 }
 

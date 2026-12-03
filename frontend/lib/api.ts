@@ -139,7 +139,10 @@ export type Watch = {
 
 // What Kairos knows about the company (the Intelligence stack): read from the site, learned from
 // decisions, or added by the user. A pinned item is never changed or dropped by Kairos.
-export type Knowledge = { id: string; kind: "voice" | "audience" | "rule" | "learned" | "note" | "finding"; text: string; origin: "kairos" | "user"; pinned?: boolean; from?: string /* "site" or a drop id */ };
+export type Knowledge = { id: string; kind: "voice" | "audience" | "rule" | "learned" | "note" | "finding"; text: string; origin: "kairos" | "user"; pinned?: boolean; from?: string /* "site" or a drop id */;
+  mark?: "notion" | "reddit" | "hackernews" | "globe" | "file"; // whose mark the row shows
+  fresh?: string; // how old what it says is: "2d", "today", or "file" for a dropped file
+};
 
 // What Kairos took from a decision (accept, reject with a reason, or an edit).
 export type Learning = { id: string; text: string; from: "accept" | "reject" | "edit" | "drop" | "seed"; at: string; dropId?: string };

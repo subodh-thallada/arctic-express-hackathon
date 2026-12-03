@@ -1,5 +1,5 @@
 // Shapes of the SAMPLE workspaces (lib/sample-*.ts). Sample mode only; the backend has its own data.
-import type { Channel, Company, Watch } from "./api";
+import type { Channel, Company, Knowledge, Watch } from "./api";
 
 export type SampleSource = { url: string; title: string; site: string; date: string | null; sample?: boolean };
 export type SampleTrend = {
@@ -26,8 +26,12 @@ export type SampleWorkspace = {
 };
 // Keenable's first read of a company: one Search over the site, one Fetch of a page, the findings it
 // makes, and the Monitors it starts from them.
+export type SampleInsight = { id: string; text: string; mark?: Knowledge["mark"]; fresh?: string };
 export type SampleResearch = {
-  // Each step: one Keenable call (a Search or a Fetch), then the finding it made. "{site}" is the company's host.
-  steps: { method: "Search" | "Fetch"; what: string; result: string; finding: { id: string; text: string } }[];
+  // A file the company brought (its brand voice), read before Keenable starts; it becomes a Company row.
+  file?: { name: string; insight: SampleInsight };
+  // Each step: one Keenable call (a Search or a Fetch) in one lane, its count when done, and the insight it
+  // made, if any. "{site}" is the company's host, "{name}" its name. Two calls run at once.
+  steps: { lane?: "site" | "competitors" | "audience"; method: "Search" | "Fetch"; what: string; result: string; finding?: SampleInsight }[];
   monitors?: { id: string; label: string; kind: Watch["kind"]; target: string; from: string; method: "Search" | "Fetch" | "Monitor"; firstCheck?: string }[];
 };

@@ -13,14 +13,25 @@ export const CREEM_WS: SampleWorkspace = {
     team: "Payments team based in Tallinn; raised a EUR 5M seed in September 2026.",
     competitors: ["Paddle", "Lemon Squeezy", "Polar", "Stripe Managed Payments"],
   },
-  // Insight rows as the canvas shows them: a label and at most five words (lib/brief.ts).
   research: {
+    // The final demo content (firstmate round6/display-content.md, section 2); SAMPLE, not checked facts.
+    // The voice file is a stand-in: notes/tracks/creem.md says nothing about CREEM's voice.
+    file: { name: "brand-voice.md", insight: { id: "f-voice", text: "Voice: plain, technical, never hype", mark: "file", fresh: "file" } },
     steps: [
-      { method: "Search", what: "{site}", result: "{site}: 12 pages", finding: { id: "f-sells", text: "Sells: payments and tax for SaaS" } },
-      { method: "Fetch", what: "{site}/about", result: "{site}/about, reading", finding: { id: "f-team", text: "Team: Tallinn, EUR 5M seed" } },
-      { method: "Search", what: "\u201c{name} alternatives\u201d", result: "\u201c{name} alternatives\u201d: 8 results", finding: { id: "f-comp", text: "Competitors: Paddle, Polar, Lemon Squeezy" } },
-      { method: "Fetch", what: "{site}/blog", result: "{site}/blog, reading", finding: { id: "f-voice", text: "Voice: developer-direct, plain numbers" } },
-      { method: "Search", what: "\u201c{name} reviews\u201d", result: "\u201c{name} reviews\u201d: 5 results", finding: { id: "f-aud", text: "Audience: SaaS and AI startups" } },
+      { lane: "site", method: "Search", what: "site:{site}", result: "site:{site}: 14 results" },
+      { lane: "competitors", method: "Search", what: "\u201cmerchant of record alternatives\u201d", result: "\u201cmerchant of record alternatives\u201d: 9 results" },
+      { lane: "audience", method: "Fetch", what: "news.ycombinator.com", result: "news.ycombinator.com: 30 stories", finding: { id: "f-agentspay", text: "Founders ask how agents pay", mark: "hackernews", fresh: "today" } },
+      { lane: "site", method: "Fetch", what: "docs.creem.io, marketplace", result: "docs.creem.io, marketplace: 4 facts" },
+      { lane: "competitors", method: "Fetch", what: "polar.sh/docs/changelog", result: "polar.sh/docs/changelog: 2 new entries", finding: { id: "f-polar", text: "Polar shipped usage billing", mark: "globe", fresh: "2d" } },
+      { lane: "audience", method: "Search", what: "\u201chow do agents pay\u201d", result: "\u201chow do agents pay\u201d: 12 results", finding: { id: "f-checkout", text: "Agent checkout: 4 new posts today", mark: "hackernews", fresh: "today" } },
+      { lane: "site", method: "Fetch", what: "docs.creem.io, sandbox", result: "docs.creem.io, sandbox: 3 facts" },
+      { lane: "competitors", method: "Fetch", what: "Paddle's blog", result: "Paddle's blog: 3 posts" },
+      { lane: "audience", method: "Fetch", what: "reddit.com/r/SaaS", result: "reddit.com/r/SaaS: 25 threads", finding: { id: "f-keynote", text: "Jensen Huang keynote: 5 sources today", mark: "globe", fresh: "today" } },
+    ],
+    monitors: [
+      { id: "m-polar", label: "polar.sh changelog", kind: "site", target: "https://polar.sh/docs/changelog/recent", from: "f-polar", method: "Monitor" },
+      { id: "m-agentspay", label: "\u201chow do agents pay\u201d", kind: "topic", target: "how do agents pay", from: "f-agentspay", method: "Search" },
+      { id: "m-checkout", label: "\u201cagent checkout\u201d", kind: "topic", target: "agent checkout", from: "f-checkout", method: "Search" },
     ],
   },
   facts: [

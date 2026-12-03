@@ -63,7 +63,9 @@ const LABEL: Record<StackId, { icon: keyof typeof P; word: string; brand?: { src
 // Every stack has one width and its rows never grow; text wraps to two lines at most (team, 2026-12-03).
 const WIDE: Record<StackId, number> = { company: 220, intelligence: 300, monitor: 260, generation: 180, distribution: 180 };
 const GAPS: Partial<Record<StackId, number>> = { company: 56, intelligence: 48, monitor: 104, generation: 56 };
-const KEEN: ActivityEvent["kind"][] = ["research_search", "research_fetch", "monitor_checked", "monitor_fired"];
+// The feed lists what each call returned, the moment it returns (the working row above shows the call itself).
+const FIT_PAD = 0.2; // the stacks span ~80 % of the window (team, 2026-12-03)
+const KEEN: ActivityEvent["kind"][] = ["finding", "monitor_created", "monitor_checked", "monitor_fired"];
 const hm = (iso: string, sec = false) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(sec ? { second: "2-digit" } : {}) });
 
 // Each source and channel in its own mark and colour (public/brand/, see the README credits).
@@ -80,6 +82,12 @@ function SourceMark({ w, size = 18 }: { w: { kind: Watch["kind"]; target: string
   if (own) return <img src={`/brand/${own}.svg`} width={size} height={size} alt="" />;
   if (w.kind === "topic" || w.kind === "competitor" || !h) return <I n="search" style={{ width: size, height: size }} />;
   return broken || h.endsWith(".example") ? <I n="globe" style={{ width: size, height: size }} /> : <img src={`https://${h}/favicon.ico`} width={size} height={size} alt="" onError={() => setBroken(true)} />;
+}
+function InsightMark({ k }: { k: Knowledge }) {
+  if (k.mark === "notion" || k.mark === "reddit" || k.mark === "hackernews") return <img src={`/brand/${k.mark}.svg`} width={16} height={16} alt="" />;
+  if (k.mark === "file") return <FileText className={s.i} />;
+  if (k.mark === "globe") return <I n="globe" />;
+  return KN_ICON[k.kind];
 }
 const SHOWN_CHANNELS: Channel[] = ["linkedin", "x", "instagram", "youtube", "tiktok"];
 const FRESH_MS = 6000;
@@ -103,12 +111,12 @@ function tw(text: string, font = "500 13px Figtree") {
 type Origin = "kairos" | "user" | null;
 type Row = Entry & {
   title: string; icon: ReactNode; dot?: "live" | "wait"; quiet?: boolean; origin?: Origin; pinned?: boolean; removable?: boolean; pinnable?: boolean; ghost?: StackId;
-  look?: "glass" | "card" | "chip" | "live" | "ghost"; hint?: string; sub?: string; tag?: string; from?: string; fired?: boolean;
+  look?: "glass" | "card" | "chip" | "live" | "ghost"; hint?: string; fresh?: string; sub?: string; tag?: string; from?: string; fired?: boolean;
 };
 
 // A row is as wide as its stack; text that does not fit takes a second line.
-const rowW = (r: { stack: StackId; title: string; sub?: string; dot?: unknown; tag?: string; look?: Row["look"]; pinned?: boolean }) => {
-  const text = r.look === "chip" ? tw(r.title, "400 13.5px Figtree") + (r.pinned ? 22 : 0) : Math.max(tw(r.title, "400 15px Figtree"), r.sub ? tw(r.sub, "400 12px Figtree") : 0);
+const rowW = (r: { stack: StackId; title: string; sub?: string; dot?: unknown; tag?: string; look?: Row["look"]; pinned?: boolean; fresh?: string }) => {
+  const text = r.look === "chip" ? tw(r.title, "400 13.5px Figtree") + (r.pinned ? 22 : 0) + (r.fresh ? tw(r.fresh, "400 11px 'IBM Plex Mono'") + 10 : 0) : Math.max(tw(r.title, "400 15px Figtree"), r.sub ? tw(r.sub, "400 12px Figtree") : 0);
   const lead = r.tag ? 12 + tw(r.tag.toUpperCase(), "400 10px 'IBM Plex Mono'") + 12 + 10 : r.look === "chip" ? 14 + 8 : 18 + 10;
   return { w: WIDE[r.stack], lines: 12 + lead + text + (r.dot ? 18 : 0) + 12 + 2 > WIDE[r.stack] ? 2 : 1 };
 };
@@ -136,10 +144,10 @@ const curve = (a: [number, number], b: [number, number]) => {
 // The Monitor row's live line, from the last Keenable event about it.
 function monitorLine(w: Watch, events: ActivityEvent[]): { line: string; fired: boolean } {
   const e = [...events].reverse().find((x) => x.agent === "Keenable" && x.watchId === w.id && x.kind.startsWith("monitor_"));
-  if (!e) return { line: "Monitor · starting", fired: false };
-  if (e.kind === "monitor_fired") return { line: `Monitor · fired ${hm(e.at)}, ${/^New post/.test(e.result ?? "") ? "new post" : "new result"}`, fired: true };
-  if (e.kind === "monitor_checked") return { line: `Monitor · last check ${hm(e.at)}`, fired: false };
-  return { line: "Monitor · starting", fired: false };
+  if (!e) return { line: "starting", fired: false };
+  if (e.kind === "monitor_fired") return { line: `fired ${hm(e.at)} · ${/^New post/.test(e.result ?? "") ? "new post" : "new result"}`, fired: true };
+  if (e.kind === "monitor_checked") return { line: `last check ${hm(e.at)} · nothing new`, fired: false };
+  return { line: "starting", fired: false };
 }
 
 function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number): Row[] {
@@ -156,13 +164,13 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
 
   for (const k of knowledgeShown(d.knowledge)) {
     const from = !k.from ? undefined : k.from === "site" ? "site" : `file:${k.from}`;
-    row({ id: `k:${k.id}`, stack: "intelligence", look: "chip", title: brief(k.text), hint: k.text, icon: KN_ICON[k.kind], origin: k.origin, pinned: k.pinned, removable: true, pinnable: true, from });
+    row({ id: `k:${k.id}`, stack: "intelligence", look: "chip", title: brief(k.text), hint: k.text, fresh: k.fresh, icon: <InsightMark k={k} />, origin: k.origin, pinned: k.pinned, removable: true, pinnable: true, from });
   }
-  // The page Keenable is reading right now: one live row with its method, while it works.
+  // Every Keenable call still working: a black row with its method, until its result comes back.
   const keen = d.activity.filter((e) => e.agent === "Keenable");
-  const last = keen[keen.length - 1];
-  if (last && (last.kind === "research_search" || last.kind === "research_fetch") && now - Date.parse(last.at) < 15000)
-    row({ id: `work:${last.id}`, stack: "intelligence", look: "live", tag: last.method, title: last.note || (last.result ?? "").replace(/, reading$/, ""), icon: null, from: "site" });
+  const done = new Set(keen.filter((e) => e.kind === "finding").map((e) => e.findingId));
+  for (const e of keen.filter((e) => (e.kind === "research_search" || e.kind === "research_fetch") && !done.has(e.findingId)))
+    row({ id: `work:${e.findingId ?? e.id}`, stack: "intelligence", look: "live", tag: e.method, title: e.note || e.result || "", icon: null, from: "site" });
   row({ id: "+intelligence", stack: "intelligence", title: "add", icon: <I n="plus" />, ghost: "intelligence" });
 
   for (const w of sc.sources) {
@@ -322,7 +330,11 @@ export function Canvas() {
   const bounds = useMemo(() => {
     if (!laid) return { x: 0, y: 0, w: 1, h: 1 };
     const last = laid.stacks[laid.stacks.length - 1];
-    return { x: -24, y: -24, w: last.x + last.w + 48, h: Math.max(...laid.stacks.map((x) => x.h)) + 48 };
+    const tall = Math.max(...laid.stacks.map((x) => x.h));
+    const intel = laid.stacks.find((x) => x.id === "intelligence");
+    const mon = laid.stacks.find((x) => x.id === "monitor");
+    const feed = intel && mon ? Math.max(intel.h, mon.h) + 24 + 180 : 0; // the Keenable panel under them
+    return { x: -24, y: -24, w: last.x + last.w + 48, h: Math.max(tall, feed) + 48 };
   }, [laid]);
   // The canvas fills the window: fitted on load, when the window changes and as the stacks grow, until the
   // user pans or zooms it themselves.
@@ -330,12 +342,12 @@ export function Canvas() {
   const boundsKey = `${Math.round(bounds.w)}x${Math.round(bounds.h)}`;
   useEffect(() => {
     if (laid && fontsReady && (!fitted.current || !touched.current)) {
-      fit(bounds, 0.12);
+      fit(bounds, FIT_PAD);
       fitted.current = true;
     }
   }, [laid ? boundsKey : null, fontsReady]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const onResize = () => !touched.current && fit(bounds, 0.12);
+    const onResize = () => !touched.current && fit(bounds, FIT_PAD);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [bounds, fit]);
@@ -623,6 +635,7 @@ export function Canvas() {
                       {r.sub && <small>{r.sub}</small>}
                       {r.look === "live" && <i className={s.shim} />}
                     </span>
+                    {r.fresh && <span className={s.tm}>{r.fresh}</span>}
                     {r.pinned && <Pin className={s.i} />}
                     {r.dot && <span className={r.dot === "live" ? s.pulse : s.waitDot} />}
                     <Acts r={r} onRemove={() => void remove(r.id)} onPin={() => void pin(r.id)} />
@@ -699,7 +712,7 @@ export function Canvas() {
       <div className={`${glass.glass} ${s.bar} ${s.zoom}`} data-ui>
         <button type="button" className={s.ib} onClick={() => { touched.current = true; zoomCenter(1 / 1.2); }} aria-label="Zoom out" title="Zoom out"><I n="minus" /></button>
         <button type="button" className={s.ib} onClick={() => { touched.current = true; zoomCenter(1.2); }} aria-label="Zoom in" title="Zoom in"><I n="plus" /></button>
-        <button type="button" className={s.ib} onClick={() => { touched.current = false; fit(bounds, 0.12); }} aria-label="Fit to view" title="Fit to view"><I n="fit" /></button>
+        <button type="button" className={s.ib} onClick={() => { touched.current = false; fit(bounds, FIT_PAD); }} aria-label="Fit to view" title="Fit to view"><I n="fit" /></button>
       </div>
 
       {toast && <div className={`${s.g} ${s.pill} ${s.toast}`} role="status"><Check className={s.i} />{toast}</div>}

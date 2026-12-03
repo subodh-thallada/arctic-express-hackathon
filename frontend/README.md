@@ -141,7 +141,7 @@ is five labelled stacks, left to right, each a loose column of rows (`components
 | Stack | Rows come from | Lit when |
 |---|---|---|
 | Company | `GET /api/company` (the site, its field stays editable) and `GET /api/drops` (files; a file dragged onto the canvas is `POST /api/drops` with kind `document`, for `.md` and `.txt` its first line in `detail`) | |
-| Intelligence | `GET /api/knowledge` (`kind: "finding"` for what Keenable found, `from` = `"site"` or a drop id), plus one black working row for the Keenable call in progress (the last `research_search` / `research_fetch` event while no `finding` has followed it) | the working row, always |
+| Intelligence | `GET /api/knowledge` (`kind: "finding"` for what Keenable found, `from` = `"site"` or a drop id), plus one black working row for each Keenable call in progress (a `research_search` / `research_fetch` event whose `findingId` no `finding` has answered yet; the replay runs two at once). Each insight shows a mark (`mark`) and its age (`fresh`), and is cut to a label and five words by `lib/brief.ts`, the full text as its tooltip | the working row, always |
 | Monitor | `GET /api/watches` where `on` (social networks left out); each row's sub-line is its last `monitor_*` event: "Monitor · fired 12:41, new post" or "Monitor · last check 12:41"; `from` = the finding id that started it | its last event is `monitor_fired` |
 | Generation | ONE video: the first proposal with status `draft` (a ready one before one still generating); generating shows an indeterminate bar, ready shows Reject / Approve | |
 | Distribution | `GET /api/mode` `channels`, faint until there is a video; the Past pile: proposals `accepted`, `published` or `taken_down` | posted there |
@@ -157,9 +157,9 @@ short line), `findingId`, `watchId`, `from`, and `note` (for a research call: th
 
 | kind | When | Carries |
 |---|---|---|
-| `research_search` | Keenable Search over the site or a query while it reads the company | `method: "Search"`, `note` = the query, `result` = "fieldnote.com: 14 pages" |
-| `research_fetch` | Keenable Fetch of one page | `method: "Fetch"`, `note` = the page, `sourceUrl`, `result` = "…/pricing, reading" |
-| `finding` | what that call found; the knowledge item appears in `GET /api/knowledge` | `findingId`, `from: "site"` or a drop id, `result` = the finding |
+| `research_search` | a Keenable Search starts (one lane: your site, competitors or audience) | `method: "Search"`, `note` = the query, `findingId` = the call |
+| `research_fetch` | a Keenable Fetch of one page starts | `method: "Fetch"`, `note` = the page, `sourceUrl`, `findingId` = the call |
+| `finding` | that call returned; when it made an insight, the knowledge item (with `mark`, `fresh`) appears in `GET /api/knowledge` | `findingId` = the call, `method`, `result` = the count ("fieldnote.com/pricing: 3 plans"), `note` = the insight |
 | `monitor_created` | a Keenable Monitor is started from a finding; the watch appears in `GET /api/watches` with `from` | `watchId`, `from` = the finding id, `method` |
 | `monitor_checked` | a Monitor checked and found nothing new | `watchId`, `result` |
 | `monitor_fired` | a Monitor found something new; this is what feeds a trend | `watchId`, `sourceUrl`, `result` = "New post on /releases" |
@@ -186,7 +186,10 @@ as `detail`. Nothing listens to it yet; it is the hook for a notification later.
 ### Sample stand-ins
 
 The sample replay (no `NEXT_PUBLIC_API_BASE`) is a scripted demo. Fieldnote and fieldnote.com there are
-invented for the demo, as are its findings and its Keenable calls; the Notion notetaker trend's score is set to
+invented for the demo, as are its findings and its Keenable calls; the Fieldnote and creem.io research rows are
+the team's demo copy (display-content.md in the team's notes), the creem.io voice file a stand-in; any other site
+runs the same replay with rows read off its domain only (what Keenable did, no claims about the company) and no
+trend fires for it; the Notion notetaker trend's score is set to
 84 at the team's request (its four parts still add up), every other score comes from `lib/score.ts`. None of it
 is read from the web.
 
