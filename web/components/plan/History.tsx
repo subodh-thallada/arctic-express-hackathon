@@ -22,7 +22,7 @@ export function History({ items }: { items: LedgerItem[] }) {
     <section className={`glass ${s.card}`} aria-labelledby="history-title">
       <div className={s.cardHead}>
         <p className="eyebrow" id="history-title">History</p>
-        <div className={s.filters} role="group" aria-label="Show">
+        {items.length > 4 && <div className={s.filters} role="group" aria-label="Show">
           {FILTERS.map((f) => (
             <button
               key={f.id}
@@ -33,7 +33,7 @@ export function History({ items }: { items: LedgerItem[] }) {
               {f.label}
             </button>
           ))}
-        </div>
+        </div>}
       </div>
 
       {shown.length === 0 ? (

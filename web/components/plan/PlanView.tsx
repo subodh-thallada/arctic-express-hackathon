@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { api, isSample, type Mode, type Wallet } from "@/lib/api";
+import { api, type Mode, type Wallet } from "@/lib/api";
 import { notifyWallet } from "@/components/Shell";
 import { CheckoutSheet } from "./CheckoutSheet";
 import { History } from "./History";
@@ -64,10 +64,9 @@ export function PlanView() {
     <div className={`page ${s.page}`}>
       <header className={`fade-up ${s.head}`}>
         <div>
-          <p className="eyebrow">Plan and mode</p>
-          <h1>Your credits, and how much runs without you.</h1>
+          <h1>Plan</h1>
+          <p className="muted">Your credits, and how much runs without you.</p>
         </div>
-        {isSample && <span className="badge badge-accent">Sample</span>}
       </header>
 
       {returned && (

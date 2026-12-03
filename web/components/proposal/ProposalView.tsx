@@ -1,9 +1,8 @@
 "use client";
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { api, CHANNELS, type Channel, type Proposal, type Trend } from "@/lib/api";
+import { useCallback, useEffect, useState } from "react";
+import { api, type Channel, type Proposal, type Trend, type Wallet } from "@/lib/api";
 import { Decision } from "./Decision";
-import { DraftPanel } from "./DraftPanel";
+import { DraftPanel, tabsFor } from "./DraftPanel";
 import { readError } from "./readError";
 import { WhyNow } from "./WhyNow";
 import s from "./proposal.module.css";
@@ -14,8 +13,8 @@ type Load =
   | { kind: "error"; message: string }
   | { kind: "ready"; proposal: Proposal; trendTitle: string };
 
-const STATUS_LABEL: Record<Proposal["status"], string> = {
-  draft: "Waiting for your yes",
+const EYEBROW: Record<Proposal["status"], string> = {
+  draft: "Ready for you",
   accepted: "Accepted",
   rejected: "Rejected",
   published: "Published",
@@ -37,36 +36,21 @@ async function findLatest(trends: Trend[]): Promise<Proposal | null> {
   return found.find((p) => p.status === "draft") ?? found[0] ?? null;
 }
 
-const firstChannel = (p: Proposal): Channel | null => CHANNELS.find((c) => p.drafts[c.id])?.id ?? null;
+const rendering = (p: Proposal) => Object.values(p.drafts).some((d) => d?.video?.state === "rendering");
 
 function Skeleton() {
-  const bar = (h: number, w = "100%") => <span className={`skeleton ${s.sk}`} style={{ height: h, width: w }} />;
+  const bar = (h: number, w = "100%", r = 4) => <span className="skeleton" style={{ display: "block", height: h, width: w, borderRadius: r }} />;
   return (
-    <div className={s.grid} aria-busy="true" aria-label="Loading the proposal">
-      <div className={`glass ${s.panel}`}>
-        {bar(12, "40%")}
-        {bar(26, "90%")}
-        {bar(56, "45%")}
-        {bar(6)}
-        {bar(44)}
-        {bar(44)}
+    <div className={s.body} aria-busy="true" aria-label="Loading the pack">
+      <div className={s.why}>
+        {bar(22, "80%")}
+        {bar(14, "60%")}
+        {bar(6, "100%", 999)}
+        {bar(14, "70%")}
       </div>
-      <div className={s.col}>
-        <div className={s.tabs}>{[72, 110, 40, 74, 60].map((w) => <span key={w} className={`skeleton ${s.sk}`} style={{ height: 28, width: w, borderRadius: 999 }} />)}</div>
-        <div className={s.preview}>
-          <div className={s.postHead}>
-            <span className="skeleton" style={{ width: 40, height: 40, borderRadius: "50%" }} />
-            {bar(14, "40%")}
-          </div>
-          <div style={{ display: "grid", gap: 10 }}>{bar(14)}{bar(14, "92%")}{bar(14, "70%")}{bar(14, "84%")}</div>
-        </div>
-      </div>
-      <div className={`glass ${s.panel}`}>
-        {bar(12, "30%")}
-        {bar(56, "40%")}
-        {bar(14, "90%")}
-        {bar(56)}
-        {bar(56)}
+      <div className={s.draft}>
+        <div className={s.tabs}>{[72, 32, 44].map((w) => <span key={w} className="skeleton" style={{ height: 28, width: w, borderRadius: 8 }} />)}</div>
+        <div className={s.box} style={{ display: "grid", gap: 8 }}>{bar(14)}{bar(14, "92%")}{bar(14, "70%")}</div>
       </div>
     </div>
   );
@@ -75,7 +59,7 @@ function Skeleton() {
 export function ProposalView({ id, onClose }: { id: string; onClose?: () => void }) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [channel, setChannel] = useState<Channel | null>(null);
-  const [company, setCompany] = useState<string | null>(null);
+  const [wallet, setWallet] = useState<Wallet | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -95,7 +79,7 @@ export function ProposalView({ id, onClose }: { id: string; onClose?: () => void
         if (!live) return;
         if (!p) return setLoad({ kind: "empty" });
         const trendTitle = trends.find((t) => t.id === p.trendId)?.title ?? p.title;
-        setChannel(firstChannel(p));
+        setChannel(tabsFor(p)[0]?.id ?? null);
         setLoad({ kind: "ready", proposal: p, trendTitle });
       } catch (e) {
         if (live) setLoad({ kind: "error", message: readError(e) });
@@ -106,64 +90,90 @@ export function ProposalView({ id, onClose }: { id: string; onClose?: () => void
     };
   }, [id, attempt]);
 
-  useEffect(() => {
-    api.getCompany().then((c) => setCompany(c?.name ?? null)).catch(() => setCompany(null));
-  }, []);
+  const update = useCallback((p: Proposal) => setLoad((l) => (l.kind === "ready" && l.proposal.id === p.id ? { ...l, proposal: p } : l)), []);
+  const proposalId = load.kind === "ready" ? load.proposal.id : null;
 
-  const update = (p: Proposal) => setLoad((l) => (l.kind === "ready" ? { ...l, proposal: p } : l));
+  // The price sits beside the balance before the click, so the balance has to be read up front.
+  // Autopilot and the rail both announce credit moves with this event; the record may have moved too.
+  useEffect(() => {
+    const read = () => {
+      api.getWallet().then(setWallet).catch(() => { /* the footer leaves the balance out */ });
+      if (proposalId) api.getProposal(proposalId).then(update).catch(() => { /* keep what is on screen */ });
+    };
+    read();
+    window.addEventListener("wallet-changed", read);
+    return () => window.removeEventListener("wallet-changed", read);
+  }, [proposalId, update]);
+
+  // The clip is made after the yes; nothing pushes the finish to this panel, so it asks.
+  const isRendering = load.kind === "ready" && rendering(load.proposal);
+  useEffect(() => {
+    if (!isRendering || !proposalId) return;
+    const t = setInterval(() => {
+      api.getProposal(proposalId).then(update).catch(() => { /* next tick tries again */ });
+    }, 1500);
+    return () => clearInterval(t);
+  }, [isRendering, proposalId, update]);
+
+  const eyebrow = load.kind === "ready" ? EYEBROW[load.proposal.status] : "Pack";
 
   return (
     <div className={s.view}>
-      <div className={s.head}>
-        <div className={s.headLeft}>
-          <p className="eyebrow">Proposal</p>
-          {load.kind === "ready" && (
-            <span className={`chip${load.proposal.status === "draft" ? " is-live" : ""}`}>
-              {load.proposal.status === "draft" && <span className="dot is-live" />}
-              {STATUS_LABEL[load.proposal.status]}
-            </span>
-          )}
-        </div>
-        {onClose && <button className="btn btn-quiet btn-small" onClick={onClose} aria-label="Close the pack">Close ✕</button>}
-      </div>
+      <header className={s.head}>
+        <p className="eyebrow" key={eyebrow}>{eyebrow}</p>
+        {onClose && (
+          <div className={s.headRight}>
+            <kbd aria-hidden>Esc</kbd>
+            <button className={`btn btn-quiet btn-small ${s.x}`} onClick={onClose} aria-label="Close the pack">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+            </button>
+          </div>
+        )}
+      </header>
 
       {load.kind === "loading" && <Skeleton />}
 
       {load.kind === "empty" && (
-        <div className={`glass ${s.panel} fade-up`} style={{ maxWidth: 560, margin: "48px auto 0" }}>
-          <div className="state">
-            <p>Nothing to approve yet. The agents are watching — you&apos;ll see it on Live the moment something is ready.</p>
-            <Link href="/" className="btn btn-primary">Go to Live</Link>
+        <div className={s.body}>
+          <div className={`state ${s.compactState}`}>
+            <p>Nothing to approve yet. The agents are watching; the pack shows up in the list the moment it is ready.</p>
+            {onClose && <button className="btn" onClick={onClose}>Back to the list</button>}
           </div>
         </div>
       )}
 
       {load.kind === "error" && (
-        <div className={`glass ${s.panel} fade-up`} style={{ maxWidth: 560, margin: "48px auto 0" }}>
-          <h2 className={s.title}>{id === "latest" ? "We could not load your proposals." : "We could not open this proposal."}</h2>
+        <div className={s.body}>
+          <p className={s.errTitle}>{id === "latest" ? "Could not load your packs." : "Could not open this pack."}</p>
           <p className="error" role="alert">{load.message}</p>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <button className="btn btn-quiet" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
-            <Link href="/" className="btn btn-primary">Go to Live</Link>
+          <div className={s.actions}>
+            <button className="btn" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+            {onClose && <button className="btn btn-quiet" onClick={onClose}>Back to the list</button>}
           </div>
         </div>
       )}
 
       {load.kind === "ready" && (
-        <div className={s.grid}>
-          <WhyNow proposal={load.proposal} trendTitle={load.trendTitle} />
-          <DraftPanel
+        <>
+          <div className={`${s.body} fade-up`}>
+            <WhyNow proposal={load.proposal} trendTitle={load.trendTitle} />
+            <DraftPanel
+              proposal={load.proposal}
+              channel={channel}
+              onChannel={setChannel}
+              onSaved={update}
+              trendTitle={load.trendTitle}
+            />
+          </div>
+          <Decision
             proposal={load.proposal}
             channel={channel}
-            onChannel={setChannel}
-            onSaved={update}
-            trendTitle={load.trendTitle}
-            companyName={company}
+            wallet={wallet}
+            onChange={update}
+            onWallet={setWallet}
+            onClose={onClose}
           />
-          <div className={s.sticky}>
-            <Decision proposal={load.proposal} channel={channel} onChange={update} />
-          </div>
-        </div>
+        </>
       )}
     </div>
   );
