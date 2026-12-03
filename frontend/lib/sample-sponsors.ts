@@ -222,36 +222,40 @@ export const KEENABLE_WS: SampleWorkspace = {
     competitors: ["Tavily", "Exa", "Perplexity Search API", "Brave Search API", "Parallel"],
   },
   // Insight rows as the canvas shows them: a label and at most five words (lib/brief.ts).
+  // Everything below leads to the run video (main.mp4): Google's Custom Search API ends January 1 (159).
   research: {
     steps: [
       { method: "Search", what: "{site}", result: "{site}: 12 pages", finding: { id: "f-sells", text: "What you sell: Web search for AI agents" } },
-      { method: "Search", what: "\u201c{name} alternatives\u201d", result: "\u201c{name} alternatives\u201d: 8 results", finding: { id: "f-comp", text: "Competitors: Exa, Tavily, Brave" } },
-      { method: "Search", what: "\u201c{name} reviews\u201d", result: "\u201c{name} reviews\u201d: 5 results", finding: { id: "f-aud", text: "Audience: AI agent builders" } },
-      { method: "Fetch", what: "{site}/about", result: "{site}/about, reading", finding: { id: "f-team", text: "Talked about now: Agents that browse" } },
-      { method: "Fetch", what: "{site}/blog", result: "{site}/blog, reading", finding: { id: "f-voice", text: "Your voice: Technical, direct" } },
+      { method: "Fetch", what: "brave.com/search/api", result: "brave.com/search/api, reading", finding: { id: "f-comp", text: "Competitors: Exa, Tavily, Brave" } },
+      { method: "Fetch", what: "exa.ai", result: "exa.ai: 9 pages" },
+      { method: "Fetch", what: "reddit.com/r/webdev", result: "reddit.com/r/webdev, reading", finding: { id: "f-aud", text: "Audience: Developers with site search" } },
+      { method: "Fetch", what: "tavily.com", result: "tavily.com: 7 pages" },
+      { method: "Fetch", what: "developers.google.com/custom-search", result: "developers.google.com/custom-search, reading", finding: { id: "f-team", text: "Talked about now: Google search API shutdown" } },
+      { method: "Search", what: "\u201ccustom search api\u201d news.ycombinator.com", result: "news.ycombinator.com: 14 results" },
+      { method: "Fetch", what: "{site}/blog", result: "{site}/blog, reading", finding: { id: "f-voice", text: "Your voice: Plain, technical" } },
     ],
-    // Exactly three Monitors (144): the topic that fires, a competitor, and where builders talk.
+    // Exactly three Monitors (144): Google's notice fires; Hacker News and r/webdev are where developers ask.
     monitors: [
-      { id: "m-cse", label: "Google Custom Search shutdown", kind: "topic", target: "Google Custom Search API shutdown", from: "f-team", method: "Search" },
-      { id: "m-exa", label: "Exa changelog", kind: "site", target: "https://exa.ai/docs/changelog", from: "f-comp", method: "Monitor" },
-      { id: "m-hn", label: "Hacker News: agent search", kind: "community", target: "https://news.ycombinator.com", from: "f-team", method: "Fetch" },
+      { id: "m-google", label: "Google Custom Search API · deprecation notice", kind: "site", target: "https://developers.google.com/custom-search/v1/overview", from: "f-team", method: "Monitor" },
+      { id: "m-hn", label: "Hacker News · \u201ccustom search api\u201d", kind: "community", target: "https://news.ycombinator.com", from: "f-team", method: "Fetch" },
+      { id: "m-webdev", label: "r/webdev · search API alternatives", kind: "community", target: "https://www.reddit.com/r/webdev", from: "f-aud", method: "Fetch" },
     ],
   },
-  // Trending rows: the evidence lines say only what the sources state (no counts we do not have).
+  // SAMPLE: the team's scripted trend lines for the demo (159); the counts are stand-ins, not measured.
   patterns: {
     trends: {
-      "m-cse": { title: "Google's search API shuts off", evidence: "ends January 1, four sites this fortnight" },
-      "m-exa": { title: "Exa changelog", evidence: "your competitor, no change this week" },
-      "m-hn": { title: "Agents that browse", evidence: "builders asking on Hacker News" },
+      "m-google": { title: "Google Custom Search API ends January 1", evidence: "28 days left · 340 comments on Hacker News today" },
+      "m-hn": { title: "Developers asking for a replacement", evidence: "62 new threads this week" },
+      "m-webdev": { title: "Brave raises API prices", evidence: "on r/webdev" },
     },
   },
-  // The run the demo shows: the Custom Search shutdown crosses the line. The angle is the run video's own line.
+  // The run the demo shows: Google's notice crosses the line. The angle is the run video's own words.
   story: {
     fires: {
-      watch: "m-cse", fired: "dev.to: 1 new post", event: "Google's Custom Search API shuts off on January 1", mark: "globe",
-      sourceUrl: "https://dev.to/specstream/29-days-until-google-custom-search-shuts-down-free-repo-scanner-and-drop-in-replacement-4008",
+      watch: "m-google", fired: "shutdown confirmed for 1 Jan", event: "Google's Custom Search API ends January 1", mark: "globe",
+      sourceUrl: "https://developers.google.com/custom-search/v1/overview",
       score: 87, reasons: [{ text: "on your topic", ok: true }, { text: "4 sources agree", ok: true }, { text: "your audience asks", ok: true }],
-      angle: "Your search box needs a new API.", trend: "k-google-cse-shutdown",
+      angle: "Your search box needs a new API. Switch before January 1.", trend: "k-google-cse-shutdown",
     },
   },
   facts: [
@@ -284,7 +288,7 @@ export const KEENABLE_WS: SampleWorkspace = {
   trends: [
     {
       id: "k-google-cse-shutdown",
-      title: "Google's Custom Search API shuts off on January 1",
+      title: "Google Custom Search API ends January 1",
       kind: "topic",
       strength: "strong",
       note: "Four sites in the last two weeks, Google's own page among them. Fits: every app and agent on that API needs a new search backend within a month.",

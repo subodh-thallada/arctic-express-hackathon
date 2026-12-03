@@ -89,7 +89,9 @@ function SourceMark({ w, size = 18 }: { w: { kind: Watch["kind"]; target: string
   const own = h.endsWith("notion.com") ? "notion" : h.includes("reddit.com") ? "reddit" : h.includes("ycombinator.com") ? "hackernews" : null;
   if (own) return <img src={`/brand/${own}.svg`} width={size} height={size} alt="" />;
   if (w.kind === "topic" || w.kind === "competitor" || !h) return <I n="search" style={{ width: size, height: size }} />;
-  return broken || h.endsWith(".example") ? <I n="globe" style={{ width: size, height: size }} /> : <img src={`https://${h}/favicon.ico`} width={size} height={size} alt="" onError={() => setBroken(true)} />;
+  // Google's subdomains carry their own product icons; the monitor should show Google's mark.
+  const icon = h.endsWith("google.com") ? "www.google.com" : h;
+  return broken || h.endsWith(".example") ? <I n="globe" style={{ width: size, height: size }} /> : <img src={`https://${icon}/favicon.ico`} width={size} height={size} alt="" onError={() => setBroken(true)} />;
 }
 function InsightMark({ k }: { k: Knowledge }) {
   if (k.mark === "notion" || k.mark === "reddit" || k.mark === "hackernews") return <img src={`/brand/${k.mark}.svg`} width={16} height={16} alt="" />;
@@ -186,7 +188,9 @@ const curve = (a: [number, number], b: [number, number]) => {
 function monitorLine(w: Watch, events: ActivityEvent[]): { line: string; fired: boolean } {
   const e = [...events].reverse().find((x) => x.agent === "Keenable" && x.watchId === w.id && x.kind.startsWith("monitor_"));
   if (!e) return { line: "starting", fired: false };
-  if (e.kind === "monitor_fired") return { line: `fired ${hm(e.at)} · ${/^New post/.test(e.result ?? "") ? "new post" : "new result"}`, fired: true };
+  // A short line that says what changed is shown as it is; a feed line falls back to its kind.
+  const said = e.result && e.result.length <= 36 && !e.result.includes(":") ? e.result : /^New post/.test(e.result ?? "") ? "new post" : "new result";
+  if (e.kind === "monitor_fired") return { line: `fired ${hm(e.at)} · ${said}`, fired: true };
   if (e.kind === "monitor_checked") return { line: `last check ${hm(e.at)} · nothing new`, fired: false };
   return { line: "starting", fired: false };
 }
@@ -1350,7 +1354,7 @@ function Feed({ events, at, watches, working, company }: { events: ActivityEvent
   useEffect(() => {
     if (!crawling || !company.url) return;
     const host = hostOf(company.url);
-    const topics = [company.sells, company.audience].filter(Boolean).map((x) => x.split(/\s+/).slice(0, 3).join(" ").toLowerCase());
+    const topics = [company.sells, company.audience].filter(Boolean).map((x) => x.replace(/^(an?|the)\s+/i, "").split(/\s+/).slice(0, 3).join(" ").toLowerCase());
     const pool = crawlPool(host, company.competitors ?? [], topics);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let i = 0, t: ReturnType<typeof setTimeout>;
