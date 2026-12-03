@@ -230,6 +230,29 @@ export const KEENABLE_WS: SampleWorkspace = {
       { method: "Fetch", what: "{site}/blog", result: "{site}/blog, reading", finding: { id: "f-voice", text: "Your voice: Technical, direct" } },
       { method: "Search", what: "\u201c{name} reviews\u201d", result: "\u201c{name} reviews\u201d: 5 results", finding: { id: "f-aud", text: "Audience: AI agent builders" } },
     ],
+    // Exactly three Monitors (144): the topic that fires, a competitor, and where builders talk.
+    monitors: [
+      { id: "m-cse", label: "Google Custom Search shutdown", kind: "topic", target: "Google Custom Search API shutdown", from: "f-team", method: "Search" },
+      { id: "m-exa", label: "Exa changelog", kind: "site", target: "https://exa.ai/docs/changelog", from: "f-comp", method: "Monitor" },
+      { id: "m-hn", label: "Hacker News: agent search", kind: "community", target: "https://news.ycombinator.com", from: "f-team", method: "Fetch" },
+    ],
+  },
+  // Trending rows: the evidence lines say only what the sources state (no counts we do not have).
+  patterns: {
+    trends: {
+      "m-cse": { title: "Google's search API shuts off", evidence: "ends January 1, four sites this fortnight" },
+      "m-exa": { title: "Exa changelog", evidence: "your competitor, no change this week" },
+      "m-hn": { title: "Agents that browse", evidence: "builders asking on Hacker News" },
+    },
+  },
+  // The run the demo shows: the Custom Search shutdown crosses the line. The angle is the run video's own line.
+  story: {
+    fires: {
+      watch: "m-cse", fired: "dev.to: 1 new post", event: "Google's Custom Search API shuts off on January 1", mark: "globe",
+      sourceUrl: "https://dev.to/specstream/29-days-until-google-custom-search-shuts-down-free-repo-scanner-and-drop-in-replacement-4008",
+      score: 87, reasons: [{ text: "on your topic", ok: true }, { text: "4 sources agree", ok: true }, { text: "your audience asks", ok: true }],
+      angle: "Your search box needs a new API.", trend: "k-google-cse-shutdown",
+    },
   },
   facts: [
     {

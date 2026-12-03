@@ -8,10 +8,12 @@ import s from "./canvas.module.css";
 // The one input of the product: a website, always the first row of the Company stack. On the empty canvas
 // it waits there with its arrow; afterwards it stays editable (change it and the canvas rebuilds).
 export function SiteField({ url, big, first, busy, fill, onSubmit }: { url?: string; big?: boolean; first?: boolean; busy?: boolean; fill?: string; onSubmit: (url: string) => void }) {
-  const [v, setV] = useState(url ? hostOf(url) : "");
+  // The demo runs on Keenable: the empty canvas comes with keenable.ai already in the field (156).
+  const empty = first ? "keenable.ai" : "";
+  const [v, setV] = useState(url ? hostOf(url) : empty);
   const [broken, setBroken] = useState(false);
   useEffect(() => {
-    setV(url ? hostOf(url) : "");
+    setV(url ? hostOf(url) : empty);
     setBroken(false);
   }, [url]);
   // An example chip types its domain in (~250ms), then starts exactly as Enter would.
@@ -51,7 +53,7 @@ export function SiteField({ url, big, first, busy, fill, onSubmit }: { url?: str
         spellCheck={false}
         autoFocus={big || first}
         onChange={(e) => setV(e.target.value)}
-        onKeyDown={(e) => e.key === "Escape" && setV(url ? hostOf(url) : "")}
+        onKeyDown={(e) => e.key === "Escape" && setV(url ? hostOf(url) : empty)}
       />
       {(big || first || changed) && (
         <button type="submit" className={s.go} disabled={!changed || busy} aria-label="Start" title="Kairos reads the site and builds the canvas">

@@ -788,7 +788,7 @@ export function Canvas() {
             const co = laid.stacks.find((x) => x.id === "company")!;
             return (
               <div className={s.eg} style={{ left: co.x, top: TOP + 48 + 8, width: co.w }} data-off={data.company.url ? "" : undefined} data-ui>
-                {startError ? <span role="alert">{startError}</span> : examples.filter((w) => w.id !== "fieldnote").slice(0, 2).map((w) => (
+                {startError ? <span role="alert">{startError}</span> : examples.filter((w) => w.id === "keenable").slice(0, 1).map((w) => (
                   <button key={w.id} type="button" className={`${glass.glass} ${s.egChip}`} disabled={starting || !!autofill || !!data.company.url} onClick={() => setAutofill(hostOf(w.url))}>
                     {EG_MARK[hostOf(w.url)] && <img src={EG_MARK[hostOf(w.url)]} alt="" />}
                     <span>{hostOf(w.url)}</span>
@@ -987,7 +987,7 @@ function DockFace({ asking, video, onDone, channels, children }: { asking: boole
         <span className={s.sayDot} aria-hidden />
         <span className={s.say}>Video ready</span>
         <button type="button" className={s.quiet} disabled={busy} onClick={() => setWhy(true)} title="Rejecting is free">Reject</button>
-        <button type="button" className={s.yes} disabled={busy} onClick={() => run(() => api.accept(video.id))} title={`Approve and post. ${video.priceCredits} credit, charged through CREEM only on a yes.`}>Approve</button>
+        <button type="button" className={s.yes} disabled={busy} onClick={() => run(() => api.accept(video.id))} title={`Approve and post. ${video.priceCredits} credit, charged only on a yes.`}>Approve</button>
       </div>
     );
   return <div key="idle" className={s.face}>{children}</div>;
@@ -1069,7 +1069,7 @@ function ReadyTile({ p, late, onDone }: { p: Proposal; late: number; onDone: () 
         ) : (
           <>
             <button type="button" className={`${pill.pill} ${pill.glass} ${s.pb}`} disabled={busy} onClick={() => setRejecting(true)} title="Rejecting is free"><I n="close" style={{ width: 14, height: 14 }} />Reject</button>
-            <button type="button" className={`${pill.pill} ${pill.white} ${s.pb}`} disabled={busy} onClick={() => run(() => api.accept(p.id))} title={`Approve and post. ${p.priceCredits} credit, charged through CREEM only on a yes.`}><I n="check" style={{ width: 14, height: 14 }} />Approve</button>
+            <button type="button" className={`${pill.pill} ${pill.white} ${s.pb}`} disabled={busy} onClick={() => run(() => api.accept(p.id))} title={`Approve and post. ${p.priceCredits} credit, charged only on a yes.`}><I n="check" style={{ width: 14, height: 14 }} />Approve</button>
           </>
         )}
       </div>

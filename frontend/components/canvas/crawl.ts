@@ -17,7 +17,8 @@ const PLACES: ((i: number, w: string) => string)[] = [
 ];
 
 // A domain-ish name for a competitor ("Lemon Squeezy" -> "lemonsqueezy.com"), only for the sample stream.
-const domainOf = (name: string) => (/\./.test(name) ? name : `${name.toLowerCase().replace(/[^a-z0-9]/g, "")}.com`);
+const KNOWN: Record<string, string> = { exa: "exa.ai", tavily: "tavily.com", "brave search api": "brave.com", brave: "brave.com", parallel: "parallel.ai", "perplexity search api": "perplexity.ai" };
+const domainOf = (name: string) => KNOWN[name.toLowerCase()] ?? (/\./.test(name) ? name : `${name.toLowerCase().replace(/[^a-z0-9]/g, "")}.com`);
 
 // A fixed pseudo-random number per line, so one run never repeats and the same index reads the same.
 const rnd = (i: number, k: number) => {
