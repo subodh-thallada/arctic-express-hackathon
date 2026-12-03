@@ -3,18 +3,10 @@
 // lower edge and a round send button, a soft light under the box, "Start from" below); see README.
 import { useEffect, useRef, useState } from "react";
 import { api, CHANNELS, type Channel, type Company, type Mode, type Workspace } from "@/lib/api";
+import { AgentCast } from "../mascot/AgentMascot";
 import s from "./start.module.css";
 
 const SHORT: Record<Channel, string> = { linkedin: "LinkedIn", x: "X", tiktok: "TikTok", instagram: "Reels", youtube: "Shorts" };
-
-// Our mark in place of a cast: five dots for the five agents, the first one working.
-export function AgentDots() {
-  return (
-    <span className={s.dots} aria-hidden>
-      {[0, 1, 2, 3, 4].map((i) => <span key={i} className={i === 0 ? s.dotLive : s.dot} />)}
-    </span>
-  );
-}
 
 export function StartComposer({ company, onStarted }: { company?: Company | null; onStarted?: () => void }) {
   const [url, setUrl] = useState(company?.url ?? "");
@@ -68,7 +60,7 @@ export function StartComposer({ company, onStarted }: { company?: Company | null
     <div className={s.page}>
       <div className={s.column}>
         <div className={s.greeting}>
-          <AgentDots />
+          <AgentCast working={{ Watcher: true }} />
           <h1 className={s.question}>{company ? `Kairos is watching for ${company.name}.` : "What should Kairos watch?"}</h1>
         </div>
         <form className={s.boxWrap} onSubmit={(e) => { e.preventDefault(); start(); }}>

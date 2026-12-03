@@ -138,5 +138,8 @@ the foot utility rows and the small status card), the rounded main surface, the 
 button sizes and motion values, and the Start page composition (headline, one composer box with chips on its
 lower edge and a round send button, the light under it, "Start from" below). These were rewritten in this
 codebase from that repository's `src/components/layout/ProductChrome.*`, `src/app/globals.css` and
-`src/features/operations/Work.module.css`; no file was copied whole, and no logo, product name, commerce copy,
-keys or config were taken.
+`src/features/operations/Work.module.css`, and no logo, product name, commerce copy, keys or config were taken.
+
+The five agent characters (Watcher, Verifier, Writer, Video, Publisher) are that project's four mascots, used with
+the owner's permission: `frontend/components/mascot/` is adapted from its `src/components/brand/` (`minionGeometry.ts`,
+`minionArt.ts`, `MinionCast.tsx`, `MinionMark.module.css`); Publisher is a recoloured, mirrored fourth character.

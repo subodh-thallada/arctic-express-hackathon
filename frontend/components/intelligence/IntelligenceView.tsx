@@ -1,4 +1,5 @@
 "use client";
+import { AGENTS as MASCOTS, AgentMascot, type AgentName } from "../mascot/AgentMascot";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -75,8 +76,15 @@ const Canvas = memo(function Canvas({ graph, fresh, selected }: { graph: Graph; 
               <title>{n.label}</title>
               <circle r={16} className={s.hit} />
               {n.eventId && fresh.has(n.eventId) && <circle key={n.eventId} r={r} className={s.pulse} />}
-              {n.kind === "pack" ? <rect x={-r} y={-r} width={r * 2} height={r * 2} rx={2} className={s.core} /> : <circle r={r} className={s.core} />}
-              {n.kind === "agent" && <circle r={r + 4} className={s.ring} />}
+              {n.kind === "agent" && AGENT_SET.has(n.label) ? (
+                <g transform="translate(-14,-18)">
+                  <AgentMascot agent={n.label as AgentName} working={!!n.eventId && fresh.has(n.eventId)} size={28} />
+                </g>
+              ) : n.kind === "pack" ? (
+                <rect x={-r} y={-r} width={r * 2} height={r * 2} rx={2} className={s.core} />
+              ) : (
+                <circle r={r} className={s.core} />
+              )}
               <text y={r + 14} className={s.label}>{short(n.label)}</text>
             </g>
           );
@@ -85,6 +93,8 @@ const Canvas = memo(function Canvas({ graph, fresh, selected }: { graph: Graph; 
     </>
   );
 });
+
+const AGENT_SET = new Set<string>(MASCOTS);
 
 function Card({ node, events, trend, proposal, scrubbing, onClose, onFocus }: {
   node: GNode; events: ActivityEvent[]; trend?: Trend; proposal?: Proposal; scrubbing: boolean; onClose: () => void; onFocus: (id: string) => void;

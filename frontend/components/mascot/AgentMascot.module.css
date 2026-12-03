@@ -1,0 +1,100 @@
+/* Adapted from the team's earlier project many-minions (owner's permission). */
+
+/*
+ * A glossy soft toy lit from the upper left: every tint is mixed from the agent's own colour, so
+ * one agent stays one colour from highlight to shadow, and nothing is blurred, so edges stay crisp.
+ */
+.mascot {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.outline {
+  stroke: color-mix(in oklab, var(--mascot-fill) 60%, #0b1020);
+  stroke-opacity: 0.28;
+  stroke-width: 0.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.lit { stop-color: color-mix(in oklab, var(--mascot-fill) 50%, #fff); }
+.tone { stop-color: var(--mascot-fill); }
+.turn { stop-color: color-mix(in oklab, var(--mascot-fill) 80%, #0b1020); }
+.rim { stop-color: color-mix(in oklab, var(--mascot-fill) 58%, #0b1020); }
+.rimLight { stop-color: color-mix(in oklab, var(--mascot-fill) 55%, #fff); }
+
+/* The side face the drawings show; without it the solid shapes read as flat blobs. */
+.facetDeep {
+  fill: color-mix(in oklab, var(--mascot-fill) 52%, #3a0f2a);
+  opacity: 0.78;
+}
+
+.facetPale {
+  fill: color-mix(in oklab, var(--mascot-fill) 45%, #f4ffe8);
+  opacity: 0.8;
+}
+
+.catch {
+  fill: #fff;
+  opacity: 0.95;
+}
+
+.ink {
+  stroke: #141722;
+  stroke-linecap: round;
+}
+
+/* Anchored on the feet so a bob never lifts the base off the shared floor. */
+.body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.eyes,
+.shadow {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+/*
+ * Motion only while the agent is working: an idle mascot that breathes reads as busy. Transform
+ * and opacity only, and none at all under reduced motion, where `data-working` is left for the
+ * caller's own label to carry.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .mascot[data-working] .body {
+    animation: mascotBob var(--mascot-bob, 1.7s) cubic-bezier(0.23, 1, 0.32, 1) var(--mascot-delay, 0s) infinite;
+  }
+
+  .mascot[data-working] .shadow {
+    animation: mascotShadow var(--mascot-bob, 1.7s) cubic-bezier(0.23, 1, 0.32, 1) var(--mascot-delay, 0s) infinite;
+  }
+
+  .mascot[data-working] .eyes {
+    animation: mascotBlink var(--mascot-blink, 4.5s) cubic-bezier(0.23, 1, 0.32, 1) var(--mascot-delay, 0s) infinite;
+  }
+}
+
+@keyframes mascotBob {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  35% { transform: translateY(-4px) scale(0.98, 1.03); }
+  70% { transform: translateY(0) scale(1.03, 0.97); }
+}
+
+@keyframes mascotShadow {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  35% { opacity: 0.6; transform: scale(0.9); }
+  70% { opacity: 1; transform: scale(1.04); }
+}
+
+/* Short and uneven against the bob, so it reads as a blink and not as part of the beat. */
+@keyframes mascotBlink {
+  0%, 93%, 100% { transform: scale(1, 1); }
+  96% { transform: scale(1, 0.1); }
+}
+
+.cast {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}

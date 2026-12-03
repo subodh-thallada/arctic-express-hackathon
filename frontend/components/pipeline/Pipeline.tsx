@@ -6,6 +6,7 @@ import { STAGES, stageOf, stageWord, type Stage } from "@/lib/stages";
 import { notifyWallet } from "../Shell";
 import { ProposalView } from "../proposal/ProposalView";
 import { DropZone, Learned } from "../drop/Drop";
+import { AgentMascot } from "../mascot/AgentMascot";
 import { WatchChips } from "../watch/WatchChips";
 import s from "./pipeline.module.css";
 
@@ -60,8 +61,9 @@ function Strip({ lanes, now, waiting, latest }: { lanes: Partial<Record<AgentNam
           return (
             <div key={a} className={s.cell}>
               <div className={s.cellHead}>
-                <span className={`dot ${isNow ? "is-now" : busy ? "is-working" : waits ? "is-done" : ""}`} />
+                <AgentMascot agent={a} working={busy} size={24} />
                 <span className={s.agent}>{a}</span>
+                {isNow && <span className="dot is-now" title="Working now" />}
               </div>
               <span className={s.state}>{word}</span>
               <span className={s.action}>{e ? e.action : "—"}</span>
