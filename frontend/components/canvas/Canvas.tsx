@@ -777,6 +777,7 @@ export function Canvas() {
                 {l.brand && <img src={l.brand.src} width={16} height={16} alt="" />}
                 {l.brand && <span className={s.nm}>{l.brand.name}</span>}
                 {l.brand?.live && <span className={s.pulse} data-working={working || undefined} aria-label="live" />}
+                {st.id === "intelligence" && <span className={s.ebSub} style={{ left: st.w }}>what Kairos learned</span>}
               </div>
             );
           })}

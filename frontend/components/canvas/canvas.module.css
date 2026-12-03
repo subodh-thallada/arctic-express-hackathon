@@ -226,6 +226,8 @@
 /* Ported from the round-6 mock's layout block (swarm-final / palette-1); surfaces come from the kit. */
 .eb { position: absolute; height: 20px; display: flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--label-ink); }
 .eb img { width: 16px; height: 16px; border-radius: 4px; }
+/* What the stack holds, said once in plain words at its right edge */
+.ebSub { position: absolute; top: 0; translate: -100% 0; line-height: 20px; font-family: var(--font-sans); font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ghost-ink); }
 .nm { font-family: var(--font-sans); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink); }
 /* The live dot rests with its halo; while Keenable works one soft ring leaves it, and a monitor that just
    fired sends three. */
