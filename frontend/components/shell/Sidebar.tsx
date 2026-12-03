@@ -3,7 +3,9 @@
 // own and sits on the white page beside the one inset window. Four places are real and switch one view state;
 // the foot utilities are inert on purpose.
 import { ChartNoAxesColumn, CreditCard, Ellipsis, LogOut, PanelLeft, Radar, SlidersHorizontal, SquarePlay, Workflow, type LucideIcon } from "lucide-react";
-import { SUBSCRIPTION, currentPlan, usedShare } from "@/lib/plans";
+import type { Wallet } from "@/lib/api";
+import { SUBSCRIPTION } from "@/lib/plans";
+import { useWallet } from "./useWallet";
 import s from "./shell.module.css";
 
 export type ViewId = "canvas" | "monitors" | "library" | "subscription";
@@ -34,15 +36,16 @@ export function Bolt({ className }: { className?: string }) {
   );
 }
 
-export function Sidebar({ view, onView, open, onToggle, workspace }: {
+export function Sidebar({ view, onView, open, onToggle, workspace, seed }: {
   view: ViewId;
   onView: (v: ViewId) => void;
   open: boolean;
   onToggle: () => void;
   workspace?: { name: string; domain: string };
+  seed?: Wallet | null; // the canvas's own copy of the wallet, so the card follows a yes at once
 }) {
   const ws = workspace?.name ? workspace : SUBSCRIPTION.workspace;
-  const plan = currentPlan();
+  const { wallet } = useWallet(seed);
   return (
     <nav className={s.side} data-shut={!open || undefined} aria-label="Kairos" data-ui>
       <div className={s.head}>
@@ -72,12 +75,11 @@ export function Sidebar({ view, onView, open, onToggle, workspace }: {
           </li>
         ))}
       </ul>
-      {open && (
-        <button type="button" className={s.plan} onClick={() => onView("subscription")} aria-label={`Plan: ${plan.name}, ${SUBSCRIPTION.used} of ${plan.videos} videos this month. Open Subscription`}>
+      {open && wallet && (
+        <button type="button" className={s.plan} onClick={() => onView("subscription")} aria-label={`Plan: ${wallet.plan}, ${wallet.credits} credits. Open Subscription`}>
           <small>Plan</small>
-          <b>{plan.name}</b>
-          <span className={s.meter} aria-hidden><i style={{ transform: `scaleX(${usedShare()})` }} /></span>
-          <span className={s.planUse}>{SUBSCRIPTION.used} of {plan.videos} videos this month</span>
+          <b>{wallet.plan}</b>
+          <span className={s.planUse}>{wallet.credits} {wallet.credits === 1 ? "credit" : "credits"} left</span>
         </button>
       )}
       <div className={s.acct} title={open ? undefined : `${ws.name} · ${ws.domain}`}>

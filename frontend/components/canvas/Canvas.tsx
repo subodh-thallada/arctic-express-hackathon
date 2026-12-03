@@ -746,9 +746,10 @@ export function Canvas() {
 
   return (
     <div className={s.root} style={side}>
-      <Sidebar view={place} onView={setPlace} open={sideOpen} onToggle={() => setSideOpen((o) => !o)} workspace={data.company.name ? { name: data.company.name, domain: hostOf(data.company.url) } : undefined} />
+      <Sidebar view={place} onView={setPlace} open={sideOpen} onToggle={() => setSideOpen((o) => !o)} workspace={data.company.name ? { name: data.company.name, domain: hostOf(data.company.url) } : undefined} seed={data.wallet} />
       <div className={shell.win}>
-      <header className={shell.winHead}><b>{VIEWS.find((v) => v.id === place)?.label}</b>{place === "subscription" && <span>{SUBSCRIPTION.billing}</span>}</header>
+      {/* Monitors and Library bring their own slim header (components/pages/PageHeader). */}
+      {(place === "canvas" || place === "subscription") && <header className={shell.winHead}><b>{VIEWS.find((v) => v.id === place)?.label}</b>{place === "subscription" && <span>{SUBSCRIPTION.billing}</span>}</header>}
       <div className={shell.stage}>
       <div
         ref={box}
@@ -927,7 +928,7 @@ export function Canvas() {
         </div>
       </div>
 
-      <Pages view={place} data={data} past={past} go={setPlace} />
+      <Pages view={place} data={data} />
 
       <nav className={`${glass.glass} ${s.bar} ${s.dock}`} aria-label="Tools" data-ui>
         <DockFace key="idle" asking={false} video={undefined} onDone={() => { setReplanning(false); reload(); }}>

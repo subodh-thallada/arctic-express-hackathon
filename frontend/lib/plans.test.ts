@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { SUBSCRIPTION, currentPlan, priceLine, usedShare } from "./plans";
+import { SUBSCRIPTION, autopilotPlan, priceLine } from "./plans";
 
 describe("the plans", () => {
-  it("names a current plan that is one of the plans", () => expect(SUBSCRIPTION.plans.map((p) => p.id)).toContain(SUBSCRIPTION.current));
-  it("writes a price the short way", () => expect(priceLine(currentPlan())).toBe("€149 / month"));
-  it("keeps the usage bar between empty and full", () => {
-    expect(usedShare(5, currentPlan())).toBeCloseTo(5 / 12);
-    expect(usedShare(99, currentPlan())).toBe(1);
-    expect(usedShare(-1, currentPlan())).toBe(0);
-  });
+  it("names an Autopilot tier that is one of the plans", () => expect(SUBSCRIPTION.plans.map((p) => p.id)).toContain(SUBSCRIPTION.autopilot));
+  it("writes a price the short way", () => expect(priceLine(autopilotPlan())).toBe("€149 / month"));
   it("orders the plans by price", () => {
     const prices = SUBSCRIPTION.plans.map((p) => p.price);
     expect([...prices].sort((a, b) => a - b)).toEqual(prices);
+  });
+  it("gives every plan four points and never mentions the notch", () => {
+    for (const p of SUBSCRIPTION.plans) {
+      expect(p.points).toHaveLength(4);
+      expect(p.points.join(" ")).not.toMatch(/notch/i);
+    }
   });
 });
