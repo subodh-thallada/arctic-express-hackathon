@@ -1,6 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { Ban, Check, FileText, Flame, Hourglass, Lightbulb, MessageSquare, Package, Pin, Plus, Sparkles, Swords, Users, X, Zap } from "lucide-react";
 import { api, staged, usedThisWeek, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace, type Company } from "@/lib/api";
 import { nextSwungId, wakeDrop } from "./motion/DotField.client";
@@ -1033,9 +1034,63 @@ function Ghost({ row, w, open, onOpen, onClose, onAdd, onFiles }: { row: Row; w:
   );
 }
 
+// The clip, large: it grows out of the tile to the middle of the screen over a dimmed canvas and plays with
+// sound. Escape or a click outside puts it back. Rendered on the body, since the canvas itself is transformed.
+function Player({ src, poster, from, at, onClose, children }: { src: string; poster?: string; from: DOMRect; at: number; onClose: () => void; children?: ReactNode }) {
+  const scrim = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [shape, setShape] = useState(9 / 16);
+  const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || reduced()) return;
+    const to = el.getBoundingClientRect();
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${Math.max(0.2, from.height / to.height)})` }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(0.32, 0.72, 0, 1)" });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const close = useCallback(() => {
+    const el = scrim.current;
+    if (!el || reduced()) return onClose();
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" }).finished.then(onClose, onClose);
+  }, [onClose]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [close]);
+  return createPortal(
+    <div ref={scrim} className={s.playerScrim} role="dialog" aria-label="Video" onClick={(e) => { e.stopPropagation(); close(); }} onPointerDown={(e) => e.stopPropagation()}>
+      <div className={s.playerCol} onClick={(e) => e.stopPropagation()}>
+        <div ref={box} className={s.player} style={{ aspectRatio: String(shape) }}>
+          <video
+            src={src}
+            poster={poster}
+            autoPlay
+            loop
+            playsInline
+            controls
+            onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth && v.videoHeight) setShape(v.videoWidth / v.videoHeight); if (at) v.currentTime = at; }}
+          />
+        </div>
+        {children && <div className={s.playerActs}>{children}</div>}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function ReadyTile({ p, late, onDone }: { p: Proposal; late: number; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [rejecting, setRejecting] = useState(false);
+  const [big, setBig] = useState<{ from: DOMRect; at: number } | null>(null);
+  const small = useRef<HTMLVideoElement>(null);
+  // One clip plays at a time: the tile's rests while the large one is up.
+  useEffect(() => {
+    const v = small.current;
+    if (!v) return;
+    if (big) v.pause();
+    else void v.play().catch(() => {});
+  }, [big]);
   const v = Object.values(p.drafts).map((d) => d?.video).find(Boolean);
   const run = (f: () => Promise<unknown>) => {
     setBusy(true);
@@ -1053,7 +1108,16 @@ function ReadyTile({ p, late, onDone }: { p: Proposal; late: number; onDone: () 
   return (
     <div className={s.ready}>
       <div className={`${s.v} ${s.thumb} ${s.popIn}`}>
-        <video src={v?.url || RUN_VIDEO.src} poster={v?.url ? undefined : RUN_VIDEO.poster} muted loop playsInline autoPlay />
+        <video ref={small} src={v?.url || RUN_VIDEO.src} poster={v?.url ? undefined : RUN_VIDEO.poster} muted loop playsInline autoPlay />
+        <button type="button" className={s.playBtn} aria-label="Play large with sound" title="Play large with sound" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); setBig({ from: e.currentTarget.parentElement!.getBoundingClientRect(), at: small.current?.currentTime ?? 0 }); }}>
+          <I n="play" />
+        </button>
+        {big && (
+          <Player src={v?.url || RUN_VIDEO.src} poster={v?.url ? undefined : RUN_VIDEO.poster} from={big.from} at={big.at} onClose={() => setBig(null)}>
+            <button type="button" className={`${pill.pill} ${pill.glass} ${s.pb}`} disabled={busy} onClick={() => { setBig(null); setRejecting(true); }} title="Rejecting is free"><I n="close" style={{ width: 14, height: 14 }} />Reject</button>
+            <button type="button" className={`${pill.pill} ${pill.white} ${s.pb}`} disabled={busy} onClick={() => { setBig(null); run(() => api.accept(p.id)); }}><I n="check" style={{ width: 14, height: 14 }} />Approve</button>
+          </Player>
+        )}
       </div>
       <div className={`${s.br} ${late ? s.lateIn : ""}`} style={late ? { animationDelay: `${late}ms` } : undefined}>
         {rejecting ? (

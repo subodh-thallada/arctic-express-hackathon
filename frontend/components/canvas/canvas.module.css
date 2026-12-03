@@ -104,6 +104,20 @@
 .v svg, .v video { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* A clip is shown whole, whatever its shape, on a dark tile */
 .v video { object-fit: contain; background: var(--ink); }
+/* The whole tile is the way in to the large clip: a clear button over it with a small play mark in the corner */
+.playBtn { position: absolute; inset: 0; display: grid; place-items: end start; padding: 10px; border: 0; background: none; color: var(--on-acc); cursor: pointer; }
+.playBtn svg { width: 26px; height: 26px; padding: 6px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 55%, transparent); transition: transform 160ms var(--ease), background 160ms var(--ease); }
+.playBtn:active svg { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .playBtn:hover svg { background: color-mix(in srgb, var(--ink) 78%, transparent); } }
+/* The large clip: the canvas goes dark behind it, the clip sits in the middle as tall as the window allows,
+   and the yes and the no wait under it. */
+.playerScrim { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: color-mix(in srgb, var(--ink) 62%, transparent); transition: opacity 200ms var(--ease); }
+.playerCol { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.player { height: min(72vh, 820px); max-width: 92vw; border-radius: 20px; overflow: hidden; background: var(--ink); box-shadow: 0 24px 80px color-mix(in srgb, var(--ink) 50%, transparent); transform-origin: 50% 50%; will-change: transform; }
+.player video { display: block; width: 100%; height: 100%; object-fit: contain; background: var(--ink); }
+.playerActs { display: flex; gap: 8px; transition: opacity 200ms var(--ease) 120ms; }
+@starting-style { .playerScrim { opacity: 0; } .playerActs { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .playerActs { transition-delay: 0ms; } }
 .ready { display: flex; flex-direction: column; gap: 8px; }
 .gen { width: 80px; height: 144px; box-shadow: var(--edge-gen); display: grid; place-items: center; color: var(--mute); background: var(--tile-gen); background-size: 220% 100%, 100% 100%; animation: shimmer 1.6s linear infinite; }
 .gen .i { width: 18px; height: 18px; animation: spin 1s linear infinite; }
