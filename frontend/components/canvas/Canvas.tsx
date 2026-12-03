@@ -14,6 +14,7 @@ import { SiteField } from "./SiteField";
 import { useNotch } from "./useNotch";
 import { useCanvasData, type CanvasData } from "./useCanvasData";
 import { useView } from "./useView";
+import { crawlPool, nextGap, type CrawlLine } from "./crawl";
 import s from "./canvas.module.css";
 import glass from "@/kit/Glass.module.css";
 import pill from "@/kit/Pill.module.css";
@@ -67,9 +68,11 @@ const GAPS: Partial<Record<StackId, number>> = { company: 56, intelligence: 48, 
 // The feed lists what each call returned, the moment it returns (the working row above shows the call itself).
 const FIT_PAD = 0.2; // the stacks span ~80 % of the window (team, 2026-12-03)
 const FRAME_MIN = 600; // five insights, two calls at work and the Keenable panel under them: the usual run never moves the camera
-const FEED_ROWS = 4;
+const FEED_ROWS = 6;
 const FEED_STEP = 34; // a feed line (32) and the gap under it
 const KEEN: ActivityEvent["kind"][] = ["finding", "monitor_created", "monitor_checked", "monitor_fired"];
+// With milliseconds, so the crawl's speed shows.
+const hms = (iso: string) => { const d = new Date(iso); return `${hm(iso, true)}.${String(d.getMilliseconds()).padStart(3, "0")}`; };
 const hm = (iso: string, sec = false) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(sec ? { second: "2-digit" } : {}) });
 
 // Each source and channel in its own mark and colour (public/brand/, see the README credits).
@@ -439,7 +442,7 @@ export function Canvas() {
     const tall = Math.max(...laid.stacks.map((x) => x.h));
     const intel = laid.stacks.find((x) => x.id === "intelligence");
     const mon = laid.stacks.find((x) => x.id === "monitor");
-    const feed = intel && mon ? Math.max(feedTop.current, intel.h, mon.h) + 24 + 180 : 0; // the Keenable panel under them
+    const feed = intel && mon ? Math.max(feedTop.current, intel.h, mon.h) + 24 + 250 : 0; // the Keenable panel under them
     // The camera holds still while rows come and go: the frame it fits only ever grows.
     frame.current = Math.max(frame.current, tall, feed, FRAME_MIN);
     return { x: -24, y: -24 - PAT_ROOM, w: last.x + last.w + 48, h: frame.current + 48 + PAT_ROOM };
@@ -828,7 +831,7 @@ export function Canvas() {
             />
           )}
 
-          <Feed events={data.activity} at={feedAt} watches={data.watches} working={working} />
+          <Feed events={data.activity} at={feedAt} watches={data.watches} working={working} company={data.company} />
           <Patterns at={{ x: intel.x, y: -PAT_ROOM, w: monStack.x + monStack.w - intel.x }} watches={data.watches} stats={data.company.stats} activity={data.activity} />
 
           {pop && popAt && (
@@ -1189,8 +1192,31 @@ function Spark({ points }: { points: number[] }) {
   );
 }
 
-function Feed({ events, at, watches, working }: { events: ActivityEvent[]; at: { x: number; y: number; w: number }; watches: Watch[]; working: boolean }) {
-  const last = events.filter((e) => e.agent === "Keenable" && KEEN.includes(e.kind)).slice(-(FEED_ROWS + 1)).reverse();
+function Feed({ events, at, watches, working, company }: { events: ActivityEvent[]; at: { x: number; y: number; w: number }; watches: Watch[]; working: boolean; company: Company }) {
+  // Research is the crawl: from the first Keenable call until the Monitors are set up, the panel streams fast.
+  const crawling = events.some((e) => e.kind === "research_search" || e.kind === "research_fetch") && !events.some((e) => e.kind === "monitor_created");
+  const [crawl, setCrawl] = useState<CrawlLine[]>([]);
+  const [count, setCount] = useState({ pages: 0, searches: 0, sites: new Set<string>() });
+  useEffect(() => {
+    if (!crawling || !company.url) return;
+    const host = hostOf(company.url);
+    const topics = [company.sells, company.audience].filter(Boolean).map((x) => x.split(/\s+/).slice(0, 3).join(" ").toLowerCase());
+    const pool = crawlPool(host, company.competitors ?? [], topics);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let i = 0, t: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const l = { ...pool[i % pool.length], id: i, at: Date.now() };
+      setCrawl((c) => [l, ...c].slice(0, FEED_ROWS + 1));
+      setCount((c) => ({ pages: c.pages + (l.method === "Fetch" ? 1 : 0), searches: c.searches + (l.method === "Search" ? 1 : 0), sites: l.method === "Fetch" ? new Set(c.sites).add(l.target.split("/")[0]) : c.sites }));
+      i += 1;
+      t = setTimeout(tick, nextGap(i, reduced));
+    };
+    t = setTimeout(tick, 0);
+    return () => clearTimeout(t);
+  }, [crawling, company.url]); // eslint-disable-line react-hooks/exhaustive-deps
+  const real = events.filter((e) => e.agent === "Keenable" && KEEN.includes(e.kind)).slice(-(FEED_ROWS + 1)).reverse();
+  const last = crawling && crawl.length ? crawl.map((l) => ({ id: `c${l.id}`, at: new Date(l.at).toISOString(), method: l.method, link: l.target, result: l.result, sourceUrl: l.method === "Fetch" ? l.target : undefined, watchId: undefined as string | undefined })) : real.map((e) => ({ ...e, link: undefined as string | undefined }));
+  const markOf = (link: string) => (/ycombinator/.test(link) ? "/brand/hackernews.svg" : /reddit/.test(link) ? "/brand/reddit.svg" : null);
   const strip = useRef<HTMLDivElement>(null);
   const top = last[0]?.id;
   const was = useRef<string | undefined>(undefined);
@@ -1208,7 +1234,7 @@ function Feed({ events, at, watches, working }: { events: ActivityEvent[]; at: {
     <div className={`${glass.glass} ${s.feed}`} style={{ transform: `translate(${at.x}px, ${at.y}px)`, width: at.w }} data-ui>
       <div className={menu.head}>
         <span className={s.feedHead}><img src="/brand/keenable.png" width={16} height={16} alt="" />Keenable, live<span className={s.pulse} data-working={working || undefined} /></span>
-        <span className={menu.counter}>last {Math.min(last.length, FEED_ROWS)}</span>
+        <span className={menu.counter}>{count.pages ? `${count.pages} pages · ${count.searches} searches · ${count.sites.size} sites${crawling ? " · 6 in parallel" : ""}` : `last ${Math.min(last.length, FEED_ROWS)}`}</span>
       </div>
       <div className={s.feedList} style={{ height: FEED_ROWS * FEED_STEP - 2 }}>
         <div ref={strip} className={s.feedStrip}>
@@ -1216,10 +1242,10 @@ function Feed({ events, at, watches, working }: { events: ActivityEvent[]; at: {
             const w = e.watchId ? watches.find((x) => x.id === e.watchId) : undefined;
             return (
               <div key={e.id} className={`${menu.row} ${s.feedRow}`}>
-                <span className={s.tm}>{hm(e.at, true)}</span>
+                <span className={s.tm}>{hms(e.at)}</span>
                 <span className={menu.icon}><I n={icon(e.method)} /></span>
-                {w ? <SourceMark w={w} size={16} /> : e.sourceUrl ? <I n="globe" /> : <I n="search" />}
-                <span className={menu.label}>{e.result}</span>
+                {w ? <SourceMark w={w} size={16} /> : e.link && markOf(e.link) ? <img src={markOf(e.link)!} width={16} height={16} alt="" /> : e.sourceUrl ? <I n="globe" /> : <I n="search" />}
+                {e.link ? <span className={menu.label}><span className={s.link}>{e.link}</span> <span className={s.linkRes}>{e.result}</span></span> : <span className={menu.label}>{e.result}</span>}
                 <span className={menu.value}>{e.method}</span>
               </div>
             );

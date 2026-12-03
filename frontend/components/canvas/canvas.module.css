@@ -389,3 +389,6 @@
 .patDelta { grid-column: 1 / -1; font: 400 11px "IBM Plex Mono", monospace; color: var(--muted); }
 .patStats { display: flex; flex-direction: column; justify-content: center; gap: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .patStats b { color: var(--ink); font-weight: 500; }
+/* Structure only for the crawl lines (129); the design engineer owns the look. */
+.link { font: 400 12px "IBM Plex Mono", monospace; color: var(--ink); }
+.linkRes { font-size: 12px; color: var(--muted); }

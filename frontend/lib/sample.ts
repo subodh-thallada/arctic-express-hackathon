@@ -599,10 +599,10 @@ function researchSteps(w: SampleWorkspace, steps: Step[]): number {
       emit(ev("Writer", "think", "Read", `${f.name}: ${k.text}`));
     } });
   }
-  const free = [600, 1100]; // two workers
+  const free = [500, 800, 1100, 1400]; // four calls at once, so the black rows cycle quickly (129)
   let end = 0;
   r.steps.forEach((st, i) => {
-    const wk = free[0] <= free[1] ? 0 : 1;
+    const wk = free.indexOf(Math.min(...free));
     const start = free[wk];
     const done = start + CALL_MS[i % CALL_MS.length];
     free[wk] = done + 250;
