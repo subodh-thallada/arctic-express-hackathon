@@ -263,7 +263,7 @@ export function addDrop(d: { kind: DropKind; name: string; detail?: string }) {
   }
   persist();
   emitNow?.(ev("Writer", "think", "Took in your drop", drop.changed));
-  continueReplay();
+  // A file goes onto the files card's list; Done or Skip on the card is what moves on (149).
   return wait(s.drops, 300);
 }
 export function removeDrop(id: string) {
@@ -751,27 +751,32 @@ function begin(w: SampleWorkspace) {
     s.mode = { ...s.mode, channels: [] };
     persist();
     emit(ev("Writer", "ask_opened", "Where to post?", "channels"));
-    f.afterChannels = () => research(f, w);
+    f.afterChannels = () => askFiles(f, w);
     return;
   }
   research(f, w);
+}
+
+// Card 2, "Any files to add?": the crawl starts only once it is answered (Done or Skip) (149).
+function askFiles(f: Flow, w: SampleWorkspace) {
+  emit(ev("Writer", "ask_opened", "Any files to add?", "context"));
+  f.pending = {
+    kind: "ask",
+    go: () => {
+      f.pending = null;
+      emit(ev("Writer", "ask_resolved", "Going on", "context"));
+      research(f, w);
+    },
+  };
 }
 
 function research(f: Flow, w: SampleWorkspace) {
   const research: Step[] = [];
   researchSteps(w, research);
   runSteps(f, research, () => stepGate(f, () => {
-    emit(ev("Writer", "ask_opened", "Any file to add?", "context"));
-    f.pending = {
-      kind: "ask",
-      go: () => {
-        f.pending = null;
-        emit(ev("Writer", "ask_resolved", "Going on", "context"));
-        const ms: Step[] = [];
-        monitorSteps(w, ms);
-        runSteps(f, ms, () => stepGate(f, () => watch(f, w)));
-      },
-    };
+    const ms: Step[] = [];
+    monitorSteps(w, ms);
+    runSteps(f, ms, () => stepGate(f, () => watch(f, w)));
   }));
 }
 

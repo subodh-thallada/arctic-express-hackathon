@@ -384,7 +384,7 @@
 }
 
 /* The yes and the no for a finished video are asked once, in the dock; the pair under the tile would ask twice. */
-.ready .br { display: none; }
+/* Approve and Reject for a finished video live on the tile (149): the dock asks nothing. */
 
 /* A row may end in a few small marks (the channels a posting plan covers): they sit at the right edge, quiet. */
 .item .r .marks { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
@@ -441,3 +441,11 @@
 /* Structure only for the crawl lines (129); the design engineer owns the look. */
 .link { font-family: var(--font-mono); font-size: 12.5px; font-weight: 400; color: var(--ink); }
 .linkRes { margin-left: 8px; font: inherit; color: var(--ink-80); }
+/* Structure only for the files card and the dimmed canvas behind a card (146, 149); the look is the design engineer's. */
+.board[data-dim] .world { opacity: 0.6; transition: opacity 180ms var(--ease); }
+.dropArea { margin: 4px 0; padding: 18px 12px; border: 1px dashed var(--faint); border-radius: 12px; text-align: center; font-size: 13px; color: var(--muted); }
+.dropArea[data-over] { border-color: var(--ink); color: var(--ink); }
+.fileChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fileChip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 8px; border-radius: 999px; background: var(--faint); }
+.askActs { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.askActs .askStart { flex: 1; }

@@ -216,12 +216,6 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 
 export const api = {
   readSite: (url: string) => {
-    // Wired: the real read starts too, but the flow never waits on it (8 s, errors swallowed).
-    if (staged && !isSample) {
-      const ctl = new AbortController();
-      const t = setTimeout(() => ctl.abort(), 8000);
-      void fetch(`${BASE}/api/company/read`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }), signal: ctl.signal }).catch(() => undefined).finally(() => clearTimeout(t));
-    }
     return staged ? sample.readSite(url) : call<Company>("/api/company/read", { url });
   },
   saveCompany: (c: Company) => (staged ? sample.saveCompany(c) : call<Company>("/api/company", c)),
@@ -290,7 +284,19 @@ export const api = {
   simulate: (what: "event" | "minor" | "next" | "restart") => (staged ? sample.simulate(what) : Promise.resolve({ ok: false })),
   decideEvent: (make: boolean, eventId?: string) => (staged ? sample.decideEvent(make, eventId) : Promise.resolve({ ok: false })),
   setStepMode: (on: boolean) => (staged ? sample.setStepMode(on) : Promise.resolve({ ok: false })),
-  pickChannels: (picked: { channel: Channel; perWeek: number }[]) => (staged ? sample.pickChannels(picked) : Promise.resolve(null)),
+  pickChannels: (picked: { channel: Channel; perWeek: number }[]) =>
+    staged
+      ? sample.pickChannels(picked).then(async (m) => {
+          // Wired: on Start the real read begins too; the flow never waits on it (8 s, errors swallowed) (146).
+          const url = !isSample ? (await sample.getCompany())?.url : undefined;
+          if (url) {
+            const ctl = new AbortController();
+            const t = setTimeout(() => ctl.abort(), 8000);
+            void fetch(`${BASE}/api/company/read`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }), signal: ctl.signal }).catch(() => undefined).finally(() => clearTimeout(t));
+          }
+          return m;
+        })
+      : Promise.resolve(null),
   // Sample only: stands in for the CREEM test checkout plus its webhook.
   sampleCompleteTopUp: () => sample.completeTestTopUp(),
 };

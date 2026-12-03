@@ -215,7 +215,8 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
   for (const f of sc.files) row({ id: `file:${f.id}`, stack: "company", look: "card", title: f.name, icon: <I n="file" />, origin: "user", removable: true });
   // While Kairos asks for a file, the drop row says so; a file, Skip, the notch or ~8 s answer it.
   const asking = askOpen(d.activity, "context");
-  if (!empty) row({ id: "+company", stack: "company", title: asking ? "Any file to add?" : "drop .md", icon: <I n="plus" />, ghost: "company", asking });
+  void asking;
+  if (!empty) row({ id: "+company", stack: "company", title: "drop .md", icon: <I n="plus" />, ghost: "company" });
   // Faint rows hold each stack's place until real ones fill it, so Enter fills the canvas in and nothing moves away.
   const ghosts = (st: "intelligence" | "monitor") => {
     const have = out.filter((r) => r.stack === st && !r.ghost).length;
@@ -268,7 +269,7 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
     const on = !empty && !!d.mode?.channels.includes(c) && !askOpen(d.activity, "channels");
     const per = d.mode?.cadence?.[c] ?? 1;
     const full = usedThisWeek(d.proposals, c, now) >= per;
-    row({ id: `ch:${c}`, stack: "distribution", look: on && !empty ? "card" : "ghost", title: chLabel(c), icon: <ChannelMark c={c} />, fresh: on ? (full ? "next week" : `${per}x / week`) : undefined, connected: on && !empty, hint: on ? `${chLabel(c)} · connected as ${d.mode?.accounts?.[c] ?? "sample account"}` : undefined, dot: postedOn.has(c) ? "live" : undefined, pinned: pinnedCh.has(c) });
+    row({ id: `ch:${c}`, stack: "distribution", look: on && !empty ? "card" : "ghost", title: chLabel(c), icon: <ChannelMark c={c} />, fresh: on ? (full ? "next week" : `${per}x / week`) : undefined, dot: postedOn.has(c) ? "live" : undefined, pinned: pinnedCh.has(c) });
   }
   void ghostCh;
   if (empty) return out;
@@ -716,6 +717,7 @@ export function Canvas() {
       <div
         ref={box}
         className={s.board}
+        data-dim={askCh || asking || undefined}
         onPointerDown={(e) => {
           if (!(e.target as HTMLElement).closest("[data-card],[data-ui]")) {
             setSelected(null);
@@ -896,7 +898,7 @@ export function Canvas() {
       </div>
 
       <nav className={`${glass.glass} ${s.bar} ${s.dock}`} aria-label="Tools" data-ui>
-        <DockFace key={readyVid?.id ?? "none"} asking={asking} video={data.mode?.mode === "autopilot" ? undefined : readyVid} onDone={() => { setReplanning(false); reload(); }}>
+        <DockFace key="idle" asking={false} video={undefined} onDone={() => { setReplanning(false); reload(); }}>
             <button type="button" className={s.ib} title="Add a file" aria-label="Add a file" onClick={() => fileInput.current?.click()}><I n="fileplus" /></button>
             <button type="button" className={s.ib} title="Replay the day (demo)" aria-label="Replay the day" onClick={() => { fitted.current = false; void replay(); }}><I n="replay" /></button>
             {data.mode && (
@@ -923,6 +925,7 @@ export function Canvas() {
 
       {/* The question pops up over the canvas, above the dock; the dock keeps its tools meanwhile. */}
       {askCh && <ChannelsAsk data={data} picking={replanning} onPicked={() => { setReplanning(false); reload(); }} />}
+      {!askCh && asking && <FilesAsk drops={data.drops} onFiles={(f) => void addFiles(f)} onChoose={() => fileInput.current?.click()} />}
 
       <div className={`${glass.glass} ${s.bar} ${s.zoom}`} data-ui>
         <button type="button" className={s.ib} onClick={() => { touched.current = true; zoomCenter(1 / 1.2); }} aria-label="Zoom out" title="Zoom out"><I n="minus" /></button>
@@ -1147,6 +1150,31 @@ function DecisionCard({ e, answered, at, channels, onDecide, folded }: {
 // "How often should Kairos post?" (stop 1b, 141): a small card right after the website. One row per channel:
 // an on/off switch and a weekly number, 1-7. Nothing starts before Start; Enter is Start, Esc starts with the
 // defaults (LinkedIn 3, Instagram 1). Picking a channel connects it (the sample's account is made up).
+// Card 2, "Any files to add?": a drop area and the files taken in so far; Done or Skip starts the crawl (149).
+function FilesAsk({ drops, onFiles, onChoose }: { drops: CanvasData["drops"]; onFiles: (f: FileList) => void; onChoose: () => void }) {
+  const [over, setOver] = useState(false);
+  const files = drops.filter((d) => d.kind !== "note");
+  return (
+    <div className={`${glass.glass} ${s.askCard}`} style={{ position: "fixed" }} role="dialog" aria-label="Any files to add?" data-ui onPointerDown={(e) => e.stopPropagation()}>
+      <b className={s.askTitle}>Any files to add?</b>
+      <div
+        className={s.dropArea}
+        data-over={over || undefined}
+        onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) onFiles(e.dataTransfer.files); }}
+      >
+        Drop .md files here <button type="button" className={s.quiet} onClick={onChoose}>Choose files</button>
+      </div>
+      {files.length > 0 && <div className={s.fileChips}>{files.map((d) => <span key={d.id} className={s.fileChip}><I n="fileplus" />{d.name}</span>)}</div>}
+      <div className={s.askActs}>
+        <button type="button" className={s.quiet} onClick={() => void api.continueReplay()}>Skip</button>
+        <button type="button" className={s.askStart} onClick={() => void api.continueReplay()}>Done</button>
+      </div>
+    </div>
+  );
+}
+
 function ChannelsAsk({ data, picking, onPicked }: { data: CanvasData; picking: boolean; onPicked: () => void }) {
   const [pick, setPick] = useState<Partial<Record<Channel, number>>>(() => (picking ? Object.fromEntries((data.mode?.channels ?? []).filter((c) => PLAN_CHANNELS.includes(c)).map((c) => [c, data.mode?.cadence?.[c] ?? 1])) : { ...PLAN_DEFAULT }));
   const [busy, setBusy] = useState(false);
