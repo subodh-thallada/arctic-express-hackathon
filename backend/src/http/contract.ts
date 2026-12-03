@@ -729,12 +729,16 @@ export function contractRouter(): Router {
     res.json(b ? await walletOf(b) : { plan: "Pay per yes", credits: 0, items: [] });
   });
 
-  r.post("/wallet/topup", async (req, res) => {
+  // Credits and the Autopilot subscription open a Creem checkout the same way; both come back to the
+  // frontend's Subscription page, which reads the wallet again.
+  const paid = (sku: "pack" | "autopilot") => async (req: Request, res: Response) => {
     const b = await mustActive(req);
     const origin = String(req.header("origin") ?? req.header("referer") ?? "").replace(/^(https?:\/\/[^/]+).*$/, "$1") || process.env.FRONTEND_URL || "";
-    const co = await checkout(b, "pack", origin ? `${origin}/plan?checkout=done` : undefined);
+    const co = await checkout(b, sku, origin ? `${origin}/?view=subscription&checkout=done` : undefined);
     res.json({ checkoutUrl: co.url, test: config.creem.mode === "test" });
-  });
+  };
+  r.post("/wallet/topup", paid("pack"));
+  r.post("/wallet/subscribe", paid("autopilot"));
 
   r.get("/mode", async (req, res) => {
     const b = await active(req);

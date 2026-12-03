@@ -254,9 +254,11 @@ export const api = {
   selectWorkspace: (id: string) =>
     staged ? sample.selectWorkspace(id) : call<{ active: string; list: Workspace[] }>("/api/workspaces/select", { id }),
 
-  getWallet: () => (staged ? sample.getWallet() : call<Wallet>("/api/wallet")),
+  // Money is never staged: wired, the wallet, top-up and subscription are the backend's and real CREEM (170, 175).
+  getWallet: () => (isSample ? sample.getWallet() : call<Wallet>("/api/wallet")),
   // Returns the CREEM checkout URL to open. Sample: a labelled TEST step, no real payment.
-  topUp: () => (staged ? sample.topUp() : call<{ checkoutUrl: string; test: boolean }>("/api/wallet/topup", {})),
+  topUp: () => (isSample ? sample.topUp() : call<{ checkoutUrl: string; test: boolean }>("/api/wallet/topup", {})),
+  subscribe: () => (isSample ? sample.subscribe() : call<{ checkoutUrl: string; test: boolean }>("/api/wallet/subscribe", {})),
   getMode: () => (staged ? sample.getMode() : call<Mode>("/api/mode")),
   setMode: (m: Mode) => (staged ? sample.setMode(m) : call<Mode>("/api/mode", m)),
 

@@ -16,6 +16,7 @@ import { SiteField } from "./SiteField";
 import { Sidebar, SIDE, type ViewId } from "@/components/shell/Sidebar";
 import shell from "@/components/shell/shell.module.css";
 import { Pages } from "@/components/shell/Pages";
+import { landing } from "@/components/pages/route";
 import { useNotch } from "./useNotch";
 import { useCanvasData, type CanvasData } from "./useCanvasData";
 import { useView } from "./useView";
@@ -292,6 +293,12 @@ export function Canvas() {
   useEffect(() => {
     if (step) void api.setStepMode(true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // A link can open a place; back from a Creem checkout it opens Subscription and reads the wallet again (170).
+  useEffect(() => {
+    const { view, paid } = landing(window.location.search);
+    if (view) setPlace(view);
+    if (paid) window.dispatchEvent(new Event("wallet-changed"));
+  }, []);
   const [building, setBuilding] = useState(fromStart);
   // The staggered build is for the first moments only; rows that arrive later pop in at once.
   useEffect(() => {

@@ -13,6 +13,7 @@ let base = "";
 let server: ReturnType<ReturnType<typeof createApp>["listen"]>;
 let db: Store;
 let balance = 5;
+const checkouts: Record<string, unknown>[] = [];
 const realFetch = globalThis.fetch;
 
 beforeAll(async () => {
@@ -29,7 +30,10 @@ beforeAll(async () => {
       return json({ id: `cct_${body.idempotency_key}`, reference: body.reference, idempotency_key: body.idempotency_key, entries: [] });
     }
     if (path === "/v1/products") return json({ id: `prod_${body.external_id}`, name: body.name, price: body.price, currency: "USD", billing_type: body.billing_type, status: "active" });
-    if (path === "/v1/checkouts") return json({ id: "ch_9", checkout_url: "https://creem.io/test/checkout/ch_9", status: "pending", success: body.success_url });
+    if (path === "/v1/checkouts") {
+      checkouts.push(body);
+      return json({ id: "ch_9", checkout_url: "https://creem.io/test/checkout/ch_9", status: "pending", success: body.success_url });
+    }
     return json({});
   });
   db = memoryStore();
@@ -224,9 +228,16 @@ describe("watch list, drops, mode, top-up", () => {
     delete process.env.AUTOPILOT_REQUIRES_PLAN;
   });
 
-  it("opens a Creem checkout that returns to the Plan page", async () => {
+  it("opens a Creem checkout for credits that returns to the Subscription page", async () => {
     const r = (await v.call("/k/api/wallet/topup", {})).body;
     expect(r).toEqual({ checkoutUrl: "https://creem.io/test/checkout/ch_9", test: true });
+    expect(checkouts.at(-1)).toMatchObject({ product_id: expect.stringMatching(/^prod_ad_credits_pack_/), success_url: "https://kairos.example/?view=subscription&checkout=done" });
+  });
+
+  it("opens a Creem checkout for the Autopilot subscription the same way", async () => {
+    const r = (await v.call("/k/api/wallet/subscribe", {})).body;
+    expect(r).toEqual({ checkoutUrl: "https://creem.io/test/checkout/ch_9", test: true });
+    expect(checkouts.at(-1)).toMatchObject({ product_id: "prod_ad_agency_autopilot_monthly", success_url: "https://kairos.example/?view=subscription&checkout=done" });
   });
 });
 

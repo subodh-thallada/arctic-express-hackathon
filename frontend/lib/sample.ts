@@ -465,6 +465,10 @@ export function getWallet() {
 export function topUp() {
   return wait({ checkoutUrl: "#test-checkout", test: true }, 300);
 }
+// Sample only: the labelled TEST step stands in for the Autopilot checkout; nothing is paid.
+export function subscribe() {
+  return wait({ checkoutUrl: "#test-checkout", test: true }, 300);
+}
 // Sample only: what the CREEM webhook does after a test payment.
 export function completeTestTopUp(credits = 5) {
   const s = load();
