@@ -4,7 +4,7 @@
  */
 import { MongoClient, type Collection as MongoCollection, type Db } from "mongodb";
 import { config } from "./config";
-import type { ActivityEvent, Brand, Drop, LedgerItem, Learning, Proposal, Setting, Signal, Trend, Watch } from "./types";
+import type { ActivityEvent, Brand, Drop, Finding, LedgerItem, Learning, Proposal, Setting, Signal, Trend, Watch } from "./types";
 
 type Doc = { id: string };
 export interface FindOptions<T> {
@@ -134,12 +134,13 @@ export interface Store {
   learnings: Repo<Learning>;
   drops: Repo<Drop>;
   ledger: Repo<LedgerItem>;
+  findings: Repo<Finding>;
   /** Webhook event ids already handled, so a redelivery is a no-op. */
   processed: Repo<{ id: string; at: string }>;
   close(): Promise<void>;
 }
 
-const NAMES = ["brands", "signals", "trends", "proposals", "watches", "events", "settings", "processed", "learnings", "drops", "ledger"] as const;
+const NAMES = ["brands", "signals", "trends", "proposals", "watches", "events", "settings", "processed", "learnings", "drops", "ledger", "findings"] as const;
 
 export function memoryStore(): Store {
   const repos = Object.fromEntries(NAMES.map((n) => [n, new MemoryRepo()])) as unknown as Omit<Store, "kind" | "close">;

@@ -14,7 +14,7 @@ import { POST_CHANNELS, type Brand, type Channel, type PostFormat, type Signal, 
 import { hostOf, mapLimit, newId, now, truncate } from "../util";
 import { createProposal } from "./create";
 import { evaluateTopic, groupByTopic } from "./detect";
-import { deriveWatchItems } from "./onboard";
+import { deriveWatchItems, slugOf } from "./onboard";
 import { CHANNEL_SITE, COMMUNITIES, COMMUNITY_PLATFORMS, FORMAT_PAGES, NETWORK_LABEL, VIRAL_QUERY, VIRAL_SITE, platformOf } from "./platforms";
 import { CLUSTER_SCHEMA, CLUSTER_SYSTEM, FIT_SCHEMA, FIT_SYSTEM, FORMAT_FAMILIES, FORMAT_PAGE_PROMPT, FORMAT_SCHEMA, FORMAT_SYSTEM, VIRAL_SCHEMA, VIRAL_SYSTEM } from "./prompts";
 import { decide, scoreParts } from "./score";
@@ -222,6 +222,10 @@ export async function collectTrends(brand: Brand): Promise<Signal[]> {
   }
   const mutedSet = new Set(muted);
   const fresh = await saveSignals(brand.id, items.filter((i) => !mutedSet.has(i.host)));
+  for (const w of watches.filter((x) => x.kind === "topic" && x.on)) await monitorTick(brand, w.id, w.label, fresh.filter((s) => s.query === w.target));
+  for (const c of communities.filter((x) => x.feed || x.query || x.key === "reddit")) {
+    await monitorTick(brand, `m-${c.key}`, c.label, fresh.filter((s) => communityOf(s) === c.key));
+  }
   for (const s of fresh.slice(0, 6)) {
     await emit("watch.read", `Something new: "${truncate(s.title, 100)}"`, {
       brandId: brand.id,
@@ -267,6 +271,7 @@ export async function collectCompetitorPosts(brand: Brand): Promise<Signal[]> {
       .then((rs) => rs.map((r) => fromSearch(r, `${c.name} on ${ch}`, "competitor_post", c.name))),
   );
   const fresh = await saveSignals(brand.id, results.flatMap((r) => r ?? []));
+  for (const c of rivals) await monitorTick(brand, `c-${slugOf(c.name)}`, c.name, fresh.filter((s) => s.competitor === c.name));
   if (rivals.length) {
     await emit("watch.competitors", `Read ${fresh.length} new posts from ${rivals.map((c) => c.name).join(", ")}`, {
       brandId: brand.id,
@@ -333,12 +338,46 @@ export async function collectViralPosts(brand: Brand): Promise<Signal[]> {
     }
   }
   const fresh = await saveSignals(brand.id, items);
+  for (const n of networks) {
+    const c = COMMUNITIES.find((x) => x.viral === n && on.has(x.key));
+    if (c) await monitorTick(brand, `m-${c.key}`, c.label, fresh.filter((s) => s.platform === n).sort((a, b) => (b.viralScore ?? 0) - (a.viralScore ?? 0)));
+  }
   for (const s of fresh.sort((a, b) => (b.viralScore ?? 0) - (a.viralScore ?? 0)).slice(0, 4)) {
     await emit("watch.viral_post", `"${truncate(s.title, 90)}"${s.engagement ? ` (${engagementLine(s)})` : ""}`, {
       brandId: brand.id, agent: "Watcher", kind: "read", action: `Reading a viral ${NETWORK_LABEL[s.platform as Channel] ?? s.platform} post`, sourceUrl: s.url,
     });
   }
   return fresh;
+}
+
+const SOURCE_COMMUNITY: Record<string, string> = {
+  "radar:getdaytrends": "x-trending",
+  "radar:bluesky": "bluesky",
+  "radar:tokchart": "tiktok-sounds",
+  "radar:kworb": "shorts",
+  hackernews: "hn",
+  google_trends: "gtrends",
+};
+
+function communityOf(s: Signal): string | undefined {
+  if (SOURCE_COMMUNITY[s.source]) return SOURCE_COMMUNITY[s.source];
+  if (s.query === "reddit") return "reddit";
+  return COMMUNITIES.find((c) => c.query && c.query === s.query)?.key;
+}
+
+/** A watch's check on the canvas: fired with what is new, or checked with nothing new (one event per watch per scan). */
+async function monitorTick(brand: Brand, watchId: string, label: string, fresh: Signal[]): Promise<void> {
+  const top = fresh[0];
+  await emit(top ? "keenable.monitor_fired" : "keenable.monitor_checked", top ? `${label}: "${truncate(top.title, 90)}"` : `${label}: nothing new`, {
+    brandId: brand.id,
+    agent: "Keenable",
+    kind: top ? "monitor_fired" : "monitor_checked",
+    action: top ? "Monitor fired" : "Monitor checked",
+    method: "Monitor",
+    watchId,
+    sourceUrl: top?.url,
+    result: top ? `${fresh.length} new on ${top.host}` : "nothing new",
+  });
 }
 
 function engagementLine(s: Signal): string {

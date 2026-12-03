@@ -20,6 +20,11 @@ export interface EmitOptions {
   sourceUrl?: string;
   trendId?: string;
   score?: number;
+  method?: ActivityEvent["method"];
+  result?: string;
+  findingId?: string;
+  watchId?: string;
+  from?: string;
 }
 
 export async function emit(type: string, message: string, opts: EmitOptions = {}): Promise<ActivityEvent> {
@@ -35,6 +40,11 @@ export async function emit(type: string, message: string, opts: EmitOptions = {}
     sourceUrl: opts.sourceUrl,
     trendId: opts.trendId,
     score: opts.score,
+    method: opts.method,
+    result: opts.result,
+    findingId: opts.findingId,
+    watchId: opts.watchId,
+    from: opts.from,
     at: now(),
   };
   console.log(`[${type}]${opts.brandId ? ` ${opts.brandId}` : ""} ${message}`);

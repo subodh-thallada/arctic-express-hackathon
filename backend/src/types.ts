@@ -77,6 +77,8 @@ export interface WatchItem {
   addedByUser?: boolean;
   /** Kairos may never switch it off. */
   pinned?: boolean;
+  /** The finding that made Kairos start watching it. */
+  from?: string;
 }
 
 export interface Engagement {
@@ -250,8 +252,10 @@ export interface Watch {
   createdAt: string;
 }
 
-export type AgentName = "Watcher" | "Verifier" | "Writer" | "Video" | "Publisher";
-export type ActivityKind = "read" | "think" | "score" | "refuse" | "trigger" | "make" | "ready" | "idle";
+export type AgentName = "Watcher" | "Verifier" | "Writer" | "Video" | "Publisher" | "Keenable";
+/** Keenable's own steps on the canvas (frontend/README.md "Keenable events"). */
+export type KeenableKind = "research_search" | "research_fetch" | "finding" | "monitor_created" | "monitor_checked" | "monitor_fired";
+export type ActivityKind = "read" | "think" | "score" | "refuse" | "trigger" | "make" | "ready" | "idle" | KeenableKind;
 
 export interface ActivityEvent {
   id: string;
@@ -266,6 +270,26 @@ export interface ActivityEvent {
   sourceUrl?: string;
   trendId?: string;
   score?: number;
+  method?: "Search" | "Fetch" | "Monitor";
+  /** One short line: "creem.io/pricing: 3 plans", "New post on /releases". */
+  result?: string;
+  findingId?: string;
+  watchId?: string;
+  from?: string;
+  at: string;
+}
+
+/** One thing Keenable found while researching the company: an insight on the Intelligence stack. */
+export interface Finding {
+  id: string;
+  brandId: string;
+  /** Which research lane found it. */
+  lane: "site" | "competitors" | "audience";
+  text: string;
+  mark: "notion" | "reddit" | "hackernews" | "globe" | "file";
+  /** How old what it says is: "today", "2d". */
+  fresh: string;
+  from: string;
   at: string;
 }
 

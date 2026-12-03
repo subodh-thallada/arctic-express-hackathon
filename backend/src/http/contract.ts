@@ -16,7 +16,7 @@ import { NETWORK_LABEL } from "../agency/platforms";
 import { config } from "../config";
 import { higgsfieldConfigured } from "../integrations/higgsfield";
 import { store } from "../store";
-import { POST_CHANNELS, type ActivityEvent, type AgentName, type Brand, type Channel, type Drop, type DropKind, type Proposal, type Signal, type Trend, type WatchItem } from "../types";
+import { POST_CHANNELS, type ActivityEvent, type AgentName, type Finding, type Brand, type Channel, type Drop, type DropKind, type Proposal, type Signal, type Trend, type WatchItem } from "../types";
 import { HttpError, hostOf, newId, now, truncate } from "../util";
 
 /* ------------------------------- Contract shapes (mirror frontend/lib/api.ts) ------------------------------- */
@@ -62,6 +62,11 @@ type KActivity = {
   sourceUrl?: string;
   trendId?: string;
   score?: number;
+  method?: ActivityEvent["method"];
+  result?: string;
+  findingId?: string;
+  watchId?: string;
+  from?: string;
   at: string;
 };
 
@@ -288,7 +293,22 @@ function kindOf(ev: ActivityEvent): KActivity["kind"] {
 
 function activityOf(ev: ActivityEvent): KActivity {
   const action = ev.action ?? cap(ev.type.split(".").pop()!.replace(/_/g, " "));
-  return { id: ev.id, agent: agentOf(ev), kind: kindOf(ev), action, note: ev.message, sourceUrl: ev.sourceUrl, trendId: ev.trendId, score: ev.score, at: ev.at };
+  return {
+    id: ev.id,
+    agent: agentOf(ev),
+    kind: kindOf(ev),
+    action,
+    note: ev.message,
+    sourceUrl: ev.sourceUrl,
+    trendId: ev.trendId,
+    score: ev.score,
+    method: ev.method,
+    result: ev.result,
+    findingId: ev.findingId,
+    watchId: ev.watchId,
+    from: ev.from,
+    at: ev.at,
+  };
 }
 
 async function walletOf(b: Brand) {
@@ -366,7 +386,16 @@ export function parseMultipartFile(body: Buffer, contentType: string): { name: s
   return null;
 }
 
-type KKnowledge = { id: string; kind: "voice" | "audience" | "rule" | "learned" | "note"; text: string; origin: "kairos" | "user"; pinned?: boolean };
+type KKnowledge = {
+  id: string;
+  kind: "voice" | "audience" | "rule" | "learned" | "note" | "finding";
+  text: string;
+  origin: "kairos" | "user";
+  pinned?: boolean;
+  from?: string;
+  mark?: Finding["mark"];
+  fresh?: string;
+};
 
 /** "never joke about security" → "joke about security": the guardrail list holds what never to do. */
 const ruleText = (t: string) => t.replace(/^(never|no|don't|do not|dont)\s+/i, "").replace(/\.$/, "").trim();
@@ -381,6 +410,10 @@ async function knowledgeOf(b: Brand): Promise<KKnowledge[]> {
   const notes = b.knowledgeNotes ?? [];
   const userRules = new Set(notes.filter((n) => n.kind === "rule").map((n) => ruleText(n.text)));
   const out: KKnowledge[] = [];
+  // What Keenable found comes first: it is what the canvas builds the Intelligence stack from.
+  for (const f of await store().findings.find({ brandId: b.id }, { sort: "at" })) {
+    out.push({ id: f.id, kind: "finding", text: f.text, origin: "kairos", from: f.from, mark: f.mark, fresh: f.fresh });
+  }
   if (b.voice) out.push({ id: "voice", kind: "voice", text: b.voice, origin: "kairos" });
   if (b.audience) out.push({ id: "audience", kind: "audience", text: b.audience, origin: "kairos" });
   for (const g of b.guardrails ?? DEFAULT_GUARDRAILS) {

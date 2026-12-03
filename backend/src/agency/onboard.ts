@@ -8,6 +8,7 @@ import { POST_CHANNELS, type Brand, type Channel, type Competitor, type Watch, t
 import { HttpError, hostOf, newId, now, truncate } from "../util";
 import { ensureWallet } from "./billing";
 import { COMMUNITIES } from "./platforms";
+import { research } from "./research";
 import { ONBOARD_SCHEMA, ONBOARD_SYSTEM } from "./prompts";
 
 export interface OnboardInput {
@@ -76,6 +77,32 @@ export const DEFAULT_GUARDRAILS = [
   "Use a real person's face, voice or name without their consent",
   "Reuse anyone's footage, music or words",
 ];
+
+export const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+
+/**
+ * A new Keenable Monitor on the canvas: one monitor_created per watch row it serves, from the finding that led to it
+ * (a topic monitor from what the site said, the competitor monitor from the alternatives search).
+ */
+async function announceMonitor(brand: Brand, kind: Watch["kind"], query: string, monitorId: string): Promise<void> {
+  const findings = await store().findings.find({ brandId: brand.id });
+  const from = findings.find((f) => f.lane === (kind === "competitor" ? "competitors" : "site"))?.id ?? "site";
+  const fresh = (await store().brands.get(brand.id)) ?? brand;
+  const items = fresh.watchItems ?? deriveWatchItems(fresh);
+  const ids =
+    kind === "competitor"
+      ? items.filter((w) => w.kind === "competitor" && w.on).map((w) => w.id)
+      : items.filter((w) => w.kind === "topic" && w.target === query).map((w) => w.id);
+  if (!ids.length) return;
+  await store().brands.update(brand.id, { watchItems: items.map((w) => (ids.includes(w.id) ? { ...w, from } : w)) });
+  for (const watchId of ids) {
+    const w = items.find((x) => x.id === watchId)!;
+    await emit("keenable.monitor_created", `Watching ${w.label}`, {
+      brandId: brand.id, agent: "Keenable", kind: "monitor_created", action: "Monitor started", method: "Monitor", watchId, from,
+      result: `monitor ${monitorId.slice(-6)}`,
+    });
+  }
+}
 
 /** Read the site and its market, and write the brief. Cached per site so the edited card can be saved later. */
 export async function readBrief(website: string, opts: { brandId?: string; knownCompetitors?: string[] } = {}): Promise<Profile> {
@@ -166,6 +193,10 @@ async function finishSetup(brand: Brand): Promise<Brand> {
   let updated = await ensureWallet(brand).catch(async (err) => {
     await emit("billing.error", `Wallet not opened: ${(err as Error).message.slice(0, 160)}`, { brandId });
     return brand;
+  });
+  // Research first, so each monitor can point at the finding that started it (frontend/README.md "Keenable events").
+  await research(updated).catch(async (err) => {
+    await emit("research.error", `Research stopped: ${(err as Error).message.slice(0, 160)}`, { brandId });
   });
   await ensureWatches(updated).catch(async (err) => {
     await emit("watch.error", `Monitors not created: ${(err as Error).message.slice(0, 160)}`, { brandId });
@@ -304,6 +335,7 @@ export async function ensureWatches(brand: Brand): Promise<Watch[]> {
     };
     await store().watches.insert(watch);
     out.push(watch);
+    await announceMonitor(brand, w.kind, w.query, m.id);
   }
   if (out.length > existing.length) await emit("watch.created", `${out.length - existing.length} Keenable monitor(s) watching 24/7`, { brandId: brand.id });
   return out;

@@ -132,6 +132,35 @@ describe("video engine", () => {
   });
 });
 
+describe("Keenable research on the canvas", () => {
+  it("runs each call as a working row answered by a finding, and the findings lead the Intelligence stack", async () => {
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const json = (d: unknown) => new Response(JSON.stringify(d), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.includes("keenable.ai/v1/fetch")) return json({ results: [{ url: "https://acme.test", content: "Acme sells billing to AI startups." }] });
+      if (url.includes("keenable.ai/v1/search")) return json({ results: [{ title: "Acme vs Rival", url: "https://rival.test/a", snippet: "", published_at: new Date().toISOString() }] });
+      return realFetch(input, init);
+    });
+    const { research } = await import("../src/agency/research");
+    const found = await research((await db.brands.get("b1"))!);
+    expect(found.length).toBe(5);
+    const events = await db.events.find({ brandId: "b1", agent: "Keenable" });
+    const started = events.filter((e) => e.kind === "research_fetch" || e.kind === "research_search");
+    const answered = events.filter((e) => e.kind === "finding");
+    expect(started.length).toBe(5);
+    expect(new Set(answered.map((e) => e.findingId))).toEqual(new Set(started.map((e) => e.findingId)));
+    expect(started.find((e) => e.kind === "research_fetch")).toMatchObject({ method: "Fetch", sourceUrl: "https://acme.test" });
+    const sel = await call("/k/api/workspaces/select", { id: "b1" });
+    const cookie = sel.cookies.map((c) => c.split(";")[0]).join("; ");
+    const knowledge = (await call("/k/api/knowledge", undefined, cookie)).body as { kind: string; text: string; mark?: string; fresh?: string; from?: string }[];
+    expect(knowledge[0]).toMatchObject({ kind: "finding", text: "Acme sells billing to AI startups.", mark: "globe", fresh: "today", from: "site" });
+    expect(knowledge.some((k) => k.kind === "finding" && k.mark === "reddit")).toBe(true);
+    const activity = (await call("/k/api/activity", undefined, cookie)).body as { agent: string; kind: string; findingId?: string; method?: string }[];
+    expect(activity.some((e) => e.agent === "Keenable" && e.kind === "finding" && e.findingId && e.method)).toBe(true);
+    expect((await research((await db.brands.get("b1"))!)).length).toBe(5);
+  });
+});
+
 describe("knowledge, pins and formats on the canvas", () => {
   let cookie = "";
   beforeAll(async () => {
