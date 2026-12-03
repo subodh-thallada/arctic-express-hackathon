@@ -1,4 +1,11 @@
-// Placeholder until the graph view lands; replaced by the Knowledge graph page.
+"use client";
+import { Suspense } from "react";
+import { IntelligenceView } from "@/components/intelligence/IntelligenceView";
+
 export default function Page() {
-  return <div className="page"><p className="muted">The knowledge graph is being built.</p></div>;
+  return (
+    <Suspense fallback={null}>
+      <IntelligenceView />
+    </Suspense>
+  );
 }
