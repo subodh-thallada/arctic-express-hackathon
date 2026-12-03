@@ -22,7 +22,23 @@ const ago = (iso: string, now: number) => {
 const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const posKey = (c: Company) => `kairos-canvas-cells:${c.url}`;
 
-type Card = { icon: LucideIcon; label: string; title: string; line: string; live?: boolean; faded?: boolean };
+type Thumb = { kind: "site"; host: string } | { kind: "query" } | { kind: "video"; url?: string | null; rendering?: boolean } | { kind: "stack"; count: number };
+type Card = { icon: LucideIcon; label: string; title: string; line: string; live?: boolean; faded?: boolean; thumb?: Thumb };
+
+// Entering from the website box, the canvas assembles itself: company and sources scale in one by
+// one, the wires draw out, then the trend and the video arrive, and last the button.
+const STAGGER = 60;
+const WIRE_MS = 600;
+function stages(items: Item[]) {
+  const first = items.filter((i) => i.col <= 1);
+  const second = items.filter((i) => i.col >= 2);
+  const wiresAt = first.length * STAGGER + 250;
+  const secondAt = wiresAt + WIRE_MS;
+  const at = new Map<string, number>();
+  first.forEach((i, n) => at.set(i.id, n * STAGGER));
+  second.forEach((i, n) => at.set(i.id, secondAt + n * STAGGER));
+  return { at, wiresAt, buttonAt: secondAt + second.length * STAGGER + 250 };
+}
 const ICON = { size: 15, strokeWidth: 1.5 } as const;
 const KEENABLE: Record<ReturnType<typeof sourceKind>, LucideIcon> = { Monitor: Radar, Search, Fetch: Download };
 
@@ -73,6 +89,7 @@ export function Canvas() {
     return placeAll(base, moved);
   }, [scene, moved]);
   const wires = useMemo(() => wiresFor(items), [items]);
+  const stage = useMemo(() => stages(items), [items]);
 
   const bounds = useMemo(() => {
     const rows = Math.max(1, ...items.map((i) => i.row + rowsOf(i.kind)));
@@ -229,7 +246,6 @@ export function Canvas() {
     return { d: `M${p1[0]},${p1[1]} C${p1[0] + m},${p1[1]} ${p2[0] - m},${p2[1]} ${p2[0]},${p2[1]}`, p1, p2 };
   };
 
-  const order = (it: Item) => it.col * 4 + it.row;
 
   return (
     <div className={s.root}>
@@ -254,11 +270,18 @@ export function Canvas() {
               if (!a || !b) return null;
               const { d, p1, p2 } = wirePath(a, b);
               const on = live.has(w.from) || live.has(w.to) || undefined;
+              const delay = building ? { animationDelay: `${stage.wiresAt}ms` } : undefined;
+              const ringDelay = building ? { animationDelay: `${stage.wiresAt + WIRE_MS}ms` } : undefined;
               return (
-                <g key={w.id}>
-                  <path className={s.wire} d={d} data-live={on} />
-                  <circle className={s.ring} cx={p1[0]} cy={p1[1]} r={5} data-live={on} />
-                  <circle className={s.ring} cx={p2[0]} cy={p2[1]} r={5} data-live={on} />
+                <g key={w.id} data-build={building || undefined}>
+                  {building && (
+                    <mask id={`draw-${w.id}`} maskUnits="userSpaceOnUse" x={-5000} y={-5000} width={20000} height={20000}>
+                      <path d={d} pathLength={1} className={s.draw} style={delay} />
+                    </mask>
+                  )}
+                  <path className={s.wire} d={d} data-live={on} mask={building ? `url(#draw-${w.id})` : undefined} />
+                  <circle className={`${s.ring} ${building ? s.ringIn : ""}`} cx={p1[0]} cy={p1[1]} r={5} data-live={on} style={ringDelay} />
+                  <circle className={`${s.ring} ${building ? s.ringIn : ""}`} cx={p2[0]} cy={p2[1]} r={5} data-live={on} style={ringDelay} />
                 </g>
               );
             })}
@@ -279,17 +302,27 @@ export function Canvas() {
                 data-selected={sel || undefined}
                 data-live={card.live || undefined}
                 data-faded={card.faded || undefined}
-                style={{ left: p.x, top: p.y, width: CARD.w, height: CARD.h * rowsOf(it.kind) + (rowsOf(it.kind) - 1) * (CELL.y - CARD.h), animationDelay: building ? `${order(it) * 90}ms` : undefined, zIndex: sel || dragging?.id === it.id ? 3 : undefined }}
+                style={{ left: p.x, top: p.y, width: CARD.w, height: CARD.h * rowsOf(it.kind) + (rowsOf(it.kind) - 1) * (CELL.y - CARD.h), animationDelay: building ? `${stage.at.get(it.id) ?? 0}ms` : undefined, zIndex: sel || dragging?.id === it.id ? 3 : undefined }}
                 onPointerDown={(e) => cardDown(e, it)}
                 onDoubleClick={() => zoomTo(it)}
               >
                 <div className={`${s.eyebrow} ${s.labelRow}`}><card.icon {...ICON} aria-hidden />{card.label}</div>
-                <div className={s.title}>{card.title}</div>
-                <div className={s.line}>
-                  {card.live && <span className={s.dot} data-pulse />}
-                  {card.line}
+                {card.thumb && card.thumb.kind !== "site" && card.thumb.kind !== "query" && <ThumbView t={card.thumb} />}
+                <div className={s.titleRow}>
+                  {card.thumb && (card.thumb.kind === "site" || card.thumb.kind === "query") && <ThumbView t={card.thumb} />}
+                  <div className={s.titleText}>
+                    <div className={s.title}>{card.title}</div>
+                    <div className={s.line}>
+                      {card.live && <span className={s.dot} data-pulse />}
+                      {card.line}
+                    </div>
+                  </div>
                 </div>
-                {it.kind === "pack" && scene.pack && <Decide p={scene.pack} onDone={reload} />}
+                {it.kind === "pack" && scene.pack && (
+                  <div className={building ? s.lateIn : undefined} style={building ? { animationDelay: `${stage.buttonAt}ms` } : undefined}>
+                    <Decide p={scene.pack} onDone={reload} />
+                  </div>
+                )}
                 {sel && <Details it={it} data={data} scene={scene} reload={reload} onRemove={remove} />}
               </div>
             );
@@ -366,6 +399,7 @@ function describe(it: Item, d: CanvasData, sc: NonNullable<ReturnType<typeof pic
         label: `Keenable ${sourceKind(w)}`,
         title: w.kind === "site" ? hostOf(w.target) : w.label,
         line: on ? "Reading now" : last ? `Checked ${clock(last.at)}` : "Every 10 min",
+        thumb: w.kind === "site" ? { kind: "site", host: hostOf(w.target) } : { kind: "query" },
         live: on,
       };
     }
@@ -382,11 +416,36 @@ function describe(it: Item, d: CanvasData, sc: NonNullable<ReturnType<typeof pic
     case "pack": {
       const p = sc.pack!;
       const chans = Object.keys(p.drafts).map((c) => CHANNELS.find((x) => x.id === c)?.label ?? c).join(", ");
-      return { icon: Play, label: "Waiting for your yes", title: p.title, line: chans, live: on };
+      const v = Object.values(p.drafts).map((x) => x?.video).find(Boolean);
+      return { icon: Play, label: "Waiting for your yes", title: p.title, line: chans, live: on, thumb: { kind: "video", url: v?.url, rendering: v?.state === "rendering" } };
     }
     case "past":
-      return { icon: Layers, label: "Past videos", title: sc.pastCount ? `${sc.pastCount} videos` : "None yet", line: sc.pastCount ? `${sc.pastThisWeek} this week` : "Approved videos land here", live: on };
+      return { icon: Layers, label: "Past videos", title: sc.pastCount ? `${sc.pastCount} videos` : "None yet", line: sc.pastCount ? `${sc.pastThisWeek} this week` : "Approved videos land here", live: on, thumb: { kind: "stack", count: sc.pastCount } };
   }
+}
+
+// Pictures carry the cards: the source's own favicon, the video itself, a pile of past videos. Where
+// there is no picture yet, a quiet gradient stands in.
+function ThumbView({ t }: { t: Thumb }) {
+  const [broken, setBroken] = useState(false);
+  if (t.kind === "site")
+    return (
+      <span className={s.fav}>
+        {!broken && <img src={`https://${t.host}/favicon.ico`} alt="" width={22} height={22} onError={() => setBroken(true)} />}
+      </span>
+    );
+  if (t.kind === "query") return <span className={s.fav}><Search {...ICON} /></span>;
+  if (t.kind === "video")
+    return (
+      <div className={`${s.media} ${s.scene} ${s.videoThumb}`}>
+        {t.url && !t.rendering ? <video src={t.url} muted loop playsInline autoPlay /> : <span className={`${s.play} ${t.rendering ? s.rendering : ""}`}><Play size={18} strokeWidth={1.5} fill="#f3f3f1" /></span>}
+      </div>
+    );
+  return (
+    <div className={s.pile} aria-hidden>
+      {[0, 1, 2].map((i) => <span key={i} className={`${s.pileTile} ${s.scene}`} data-empty={t.count === 0 || undefined} />)}
+    </div>
+  );
 }
 
 function Decide({ p, onDone }: { p: Proposal; onDone: () => void }) {
