@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { oneLine } from "../src/agency/scan";
 import { decide, scoreParts, totalOf } from "../src/agency/score";
 
 const now = new Date("2026-12-03T12:00:00Z");
@@ -57,5 +58,13 @@ describe("decide (under 50 declined, 50 and over proposed, 80 and over act now)"
   });
   it("declines without asking for the fit when even a perfect fit cannot reach 50", () => {
     expect(decide(parts(10, 20, 0, 0), { fitKnown: false, hosts: 1, ageHours: 40 }).status).toBe("refused");
+  });
+});
+
+describe("oneLine", () => {
+  it("keeps the analyst's first sentence and drops the angle", () => {
+    expect(oneLine("This is M&A news about another company. Riding it reads as opportunistic. Angle: skip it.")).toBe("This is M&A news about another company.");
+    expect(oneLine("No sentence end here Angle: x")).toBe("No sentence end here");
+    expect(oneLine(undefined)).toBeUndefined();
   });
 });

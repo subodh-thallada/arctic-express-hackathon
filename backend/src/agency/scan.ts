@@ -292,6 +292,14 @@ async function stories(brand: Brand, at: Date): Promise<Story[]> {
   return out;
 }
 
+/** The screen shows a decline reason as one line: the analyst's first sentence, without the suggested angle. */
+export function oneLine(reason?: string): string | undefined {
+  if (!reason) return undefined;
+  const text = reason.split(" Angle:")[0].trim();
+  const first = text.match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? text;
+  return truncate(first, 160);
+}
+
 /** Recompute every story's score and status (no model calls). Returns stories whose status changed. */
 export async function rescore(brand: Brand, at = new Date()): Promise<Trend[]> {
   const changed: Trend[] = [];
@@ -317,7 +325,7 @@ export async function rescore(brand: Brand, at = new Date()): Promise<Trend[]> {
       at,
     );
     const ageHours = Number.isFinite(newest) ? (at.getTime() - newest) / 3.6e6 : Infinity;
-    const verdict = decide(parts, { fitKnown: fit !== null, hosts: v.hosts.length, ageHours, fitReason: prev?.fitReason, kind: st.kind });
+    const verdict = decide(parts, { fitKnown: fit !== null, hosts: v.hosts.length, ageHours, fitReason: oneLine(prev?.fitReason), kind: st.kind });
     // A pack already made keeps its trend "proposed": the decision is the startup's now.
     const status = prev?.proposalId ? "proposed" : verdict.status;
     const t: Trend = {
