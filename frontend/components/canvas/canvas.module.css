@@ -102,6 +102,8 @@
 /* video */
 .v { border-radius: 14px; overflow: hidden; box-shadow: var(--shadow-tile); cursor: grab; }
 .v svg, .v video { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* A clip is shown whole, whatever its shape, on a dark tile */
+.v video { object-fit: contain; background: var(--ink); }
 .ready { display: flex; flex-direction: column; gap: 8px; }
 .gen { width: 80px; height: 144px; box-shadow: var(--edge-gen); display: grid; place-items: center; color: var(--mute); background: var(--tile-gen); background-size: 220% 100%, 100% 100%; animation: shimmer 1.6s linear infinite; }
 .gen .i { width: 18px; height: 18px; animation: spin 1s linear infinite; }

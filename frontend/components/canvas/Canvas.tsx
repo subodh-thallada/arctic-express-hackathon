@@ -113,6 +113,8 @@ const short = (x: string, n = 22) => {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
 const TILE = { w: 180, h: 228 };
+// The demo run's clip (team, 2026-12-03): what the Generation tile plays when the run has no clip of its own.
+const RUN_VIDEO = { src: "/videos/main.mp4", poster: "/videos/main.jpg" };
 const READY = { w: TILE.w, h: TILE.h + 8 + 36 };
 
 // Text widths, so a stack is exactly as wide as its widest row (the mock's fit-content).
@@ -1059,7 +1061,7 @@ function ReadyTile({ p, late, onDone }: { p: Proposal; late: number; onDone: () 
   return (
     <div className={s.ready}>
       <div className={`${s.v} ${s.thumb} ${s.popIn}`}>
-        {v?.url ? <video src={v.url} muted loop playsInline autoPlay /> : <Art />}
+        <video src={v?.url || RUN_VIDEO.src} poster={v?.url ? undefined : RUN_VIDEO.poster} muted loop playsInline autoPlay />
       </div>
       <div className={`${s.br} ${late ? s.lateIn : ""}`} style={late ? { animationDelay: `${late}ms` } : undefined}>
         {rejecting ? (

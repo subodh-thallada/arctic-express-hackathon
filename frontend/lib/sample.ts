@@ -712,7 +712,7 @@ type Flow = { ws: string; pending: Pending | null; watching: boolean; busy: bool
 let flow: Flow | null = null;
 let stepMode = false;
 let listener: ((m: LiveMessage) => void) | null = null;
-const VIDEO_MS = 4500; // the sample clip takes a few seconds to make
+const VIDEO_MS = 6000; // the sample clip takes a few seconds to make
 const POST_GAP = 900; // the fan-out: one channel after another
 
 const LOG_MAX = 160;
