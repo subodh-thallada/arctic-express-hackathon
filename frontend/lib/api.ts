@@ -34,7 +34,7 @@ export type ActivityEvent = {
   id: string;
   agent: AgentName;
   action: string; // "Reading", "Checking", "Writing the LinkedIn post" ...
-  kind: "read" | "think" | "score" | "refuse" | "trigger" | "make" | "ready" | "idle" | "ask_opened" | "ask_resolved" | KeenableKind;
+  kind: "read" | "think" | "score" | "refuse" | "trigger" | "make" | "ready" | "idle" | "ask_opened" | "ask_resolved" | "decision_opened" | "decision_resolved" | KeenableKind;
   note: string; // one line of what it thinks
   sourceUrl?: string;
   trendId?: string;
@@ -46,6 +46,13 @@ export type ActivityEvent = {
   findingId?: string; // finding: the knowledge item it made
   watchId?: string; // monitor_*: the watch it concerns
   from?: string; // what it came from: "site", a drop id, or a finding id
+  // decision_opened only (agent "Verifier"): Kairos judging what a Monitor brought in; see the README.
+  event?: string; // what happened, one line: "Notion launched AI Meeting Notes"
+  mark?: Knowledge["mark"];
+  reasons?: { text: string; ok: boolean }[];
+  verdict?: "make" | "skip";
+  angle?: string;
+  auto?: boolean; // decision_opened: Autopilot goes on by itself, so no buttons
 };
 export type KeenableKind = "research_search" | "research_fetch" | "finding" | "monitor_created" | "monitor_checked" | "monitor_fired";
 
@@ -120,7 +127,14 @@ export type Mode = {
   rhythm?: { count: number; per: "day" | "week" };
   follow?: Channel[]; // platform trend pages to follow (Instagram, TikTok, YouTube, LinkedIn, X)
   pinned?: Channel[]; // channels Kairos may never stop posting to
+  cadence?: Partial<Record<Channel, number>>; // posts per week per channel; a channel at its limit waits for next week
+  accounts?: Partial<Record<Channel, string>>; // the connected account per channel ("@creem_io"); sample: made up from the domain
 };
+export const CADENCES = [1, 2, 3, 5];
+// Posts on a channel in the last 7 days, against its weekly limit.
+export function usedThisWeek(proposals: Proposal[], c: Channel, now = Date.now()) {
+  return proposals.filter((p) => (p.published ?? []).some((x) => x.channel === c) && now - Date.parse(p.createdAt) < 7 * 24 * 3600 * 1000).length;
+}
 
 // A trend from before the user joined: what Kairos would have done (Start, "What you missed").
 export type Missed = { id: string; title: string; date: string | null; score: number; wouldPropose: boolean; reason?: string; sources: Source[] };
@@ -251,6 +265,12 @@ export const api = {
   replay: () => (isSample ? sample.replayAgain() : call<{ ok: boolean }>("/api/replay", {})),
   // Answer the open "Any file to add?" question and go on (the backend has no such pause yet).
   continueReplay: () => (isSample ? sample.continueReplay() : Promise.resolve({ ok: true })),
+  // The demo flow's presenter controls and its waiting buttons (README "Demo flow"); sample replay only, the
+  // backend has no scripted flow yet.
+  simulate: (what: "event" | "minor" | "next" | "restart") => (isSample ? sample.simulate(what) : Promise.resolve({ ok: false })),
+  decideEvent: (make: boolean, eventId?: string) => (isSample ? sample.decideEvent(make, eventId) : Promise.resolve({ ok: false })),
+  setStepMode: (on: boolean) => (isSample ? sample.setStepMode(on) : Promise.resolve({ ok: false })),
+  pickChannels: (picked: { channel: Channel; perWeek: number }[]) => (isSample ? sample.pickChannels(picked) : Promise.resolve(null)),
   // Sample only: stands in for the CREEM test checkout plus its webhook.
   sampleCompleteTopUp: () => sample.completeTestTopUp(),
 };

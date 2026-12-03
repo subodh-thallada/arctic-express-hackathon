@@ -7,13 +7,28 @@ import s from "./canvas.module.css";
 
 // The one input of the product: a website, always the first row of the Company stack. On the empty canvas
 // it waits there with its arrow; afterwards it stays editable (change it and the canvas rebuilds).
-export function SiteField({ url, big, first, busy, onSubmit }: { url?: string; big?: boolean; first?: boolean; busy?: boolean; onSubmit: (url: string) => void }) {
+export function SiteField({ url, big, first, busy, fill, onSubmit }: { url?: string; big?: boolean; first?: boolean; busy?: boolean; fill?: string; onSubmit: (url: string) => void }) {
   const [v, setV] = useState(url ? hostOf(url) : "");
   const [broken, setBroken] = useState(false);
   useEffect(() => {
     setV(url ? hostOf(url) : "");
     setBroken(false);
   }, [url]);
+  // An example chip types its domain in (~250ms), then starts exactly as Enter would.
+  useEffect(() => {
+    if (!fill) return;
+    let i = 0;
+    const step = Math.max(12, Math.round(250 / fill.length));
+    const t = setInterval(() => {
+      i += 1;
+      setV(fill.slice(0, i));
+      if (i >= fill.length) {
+        clearInterval(t);
+        onSubmit(fill);
+      }
+    }, step);
+    return () => clearInterval(t);
+  }, [fill]); // eslint-disable-line react-hooks/exhaustive-deps
   const host = hostOf(v);
   const changed = v.trim() !== "" && (!url || host !== hostOf(url));
   // A favicon only for a real host the field already holds; the sample's companies are invented, so none.

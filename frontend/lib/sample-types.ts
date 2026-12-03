@@ -23,7 +23,21 @@ export type SampleWorkspace = {
   watches: SampleWatch[];
   trends: SampleTrend[];
   research?: SampleResearch; // what Keenable finds when it reads the site; derived from the company if absent
+  story?: SampleStory; // what the Monitors bring in during the replay; derived from the trends if absent
 };
+// One event a Monitor brings in and how Kairos judges it. A video needs 80 or more (THRESHOLD.propose).
+export type SampleDecision = {
+  watch: string; // the monitor that fired
+  fired: string; // its feed line: "New post on /releases"
+  event: string; // what happened, for the decision card
+  mark?: Knowledge["mark"];
+  sourceUrl?: string;
+  score: number;
+  reasons: { text: string; ok: boolean }[];
+  angle?: string;
+};
+// First an event that is not worth a video, then one that is: its trend makes the one video.
+export type SampleStory = { rejected?: SampleDecision; fires?: SampleDecision & { trend: string | SampleTrend } };
 // Keenable's first read of a company: one Search over the site, one Fetch of a page, the findings it
 // makes, and the Monitors it starts from them.
 export type SampleInsight = { id: string; text: string; mark?: Knowledge["mark"]; fresh?: string };

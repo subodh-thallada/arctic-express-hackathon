@@ -32,14 +32,28 @@ describe("notchState", () => {
   it("is watching once every Monitor checked, with the last check", () => {
     const s = notchState({ ...base, watches: [watch], activity: [ev("monitor_created", { watchId: "m-polar" }), ev("monitor_checked", { watchId: "m-polar" })] }, 0);
     expect(s.phase).toBe("watching");
-    expect(s.headline).toBe("Watching 1 thing for CREEM");
-    expect(s.subline).toMatch(/^last check \d\d:\d\d · nothing new$/);
+    expect(s.headline).toMatch(/^All quiet · last check \d\d:\d\d$/);
+    expect(s.subline).toBe("Watching 1 thing for CREEM");
   });
-  it("is decision when a trend crosses the threshold and no video exists yet", () => {
-    const s = notchState({ ...base, watches: [watch], trends: [trend] }, 0);
+  const reasons = [{ text: "on your topic", ok: true }, { text: "4 sources agree", ok: true }, { text: "your audience asks", ok: true }];
+  const opened = ev("decision_opened", { id: "d1", agent: "Verifier", verdict: "make", event: trend.title, score: 87, reasons, angle: "Agents buy. You set the limit." });
+  it("is decision while a found event waits for Make a video or Skip", () => {
+    const s = notchState({ ...base, watches: [watch], activity: [opened] }, 0);
     expect(s.phase).toBe("decision");
-    expect(s.subline).toBe("Score 87 · starting a video");
-    expect(s.reason).toEqual({ event: trend.title, score: 87, threshold: 80, angle: "Four sources agree." });
+    expect(s.subline).toBe("Confidence 87% · needs 80");
+    expect(s.reason).toEqual({ eventId: "d1", event: trend.title, score: 87, threshold: 80, angle: "Agents buy. You set the limit.", reasons, awaiting: true });
+    expect(notchState({ ...base, watches: [watch], activity: [{ ...opened, auto: true }] }, 0).reason?.awaiting).toBe(false);
+  });
+  it("shows nothing for an event below the threshold, and leaves the decision once answered", () => {
+    const watching = [ev("monitor_created", { watchId: "m-polar" }), ev("monitor_checked", { watchId: "m-polar" })];
+    expect(notchState({ ...base, watches: [watch], activity: [...watching, { ...opened, verdict: "skip", score: 31 }] }, 0).phase).toBe("watching");
+    expect(notchState({ ...base, watches: [watch], activity: [...watching, opened, ev("decision_resolved", { findingId: "d1", verdict: "skip" })] }, 0).phase).toBe("watching");
+  });
+  it("is ask_channels after the website, and carries each channel's weekly limit", () => {
+    const s = notchState({ ...base, mode: { ...mode, channels: [], cadence: { linkedin: 3 } }, activity: [ev("ask_opened", { agent: "Writer", note: "channels" })] }, 0);
+    expect(s.phase).toBe("ask_channels");
+    expect(s.headline).toBe("Where should videos go?");
+    expect(s.channels.map((c) => [c.id, c.picked, c.perWeek])).toEqual([["linkedin", false, 3], ["x", false, 1], ["instagram", false, 1], ["youtube", false, 1]]);
   });
   it("is generating, then ready, with the video", () => {
     expect(notchState({ ...base, trends: [trend], proposals: [draft("rendering")] }, 0).phase).toBe("generating");
@@ -47,10 +61,15 @@ describe("notchState", () => {
     expect(r.phase).toBe("ready");
     expect(r.video).toEqual({ id: "p-t", thumbUrl: null, durationSec: null });
   });
-  it("is posted after a yes, with each channel's state", () => {
-    const s = notchState({ ...base, trends: [trend], proposals: [draft("ready", "published")] }, 0);
+  it("is posted for a while after a post, then rests on watching; a used-up channel says next week", () => {
+    const posted = ev("make", { agent: "Publisher", action: "Posted on LinkedIn" });
+    const input = { ...base, watches: [watch], trends: [trend], proposals: [draft("ready", "published")], activity: [ev("monitor_checked", { watchId: "m-polar" }), posted] };
+    const s = notchState(input, 0, Date.parse(at) + 1000);
     expect(s.phase).toBe("posted");
-    expect(s.channels).toEqual([{ name: "LinkedIn", state: "posted" }, { name: "X", state: "waiting" }]);
+    expect(s.headline).toBe(`Posted: ${trend.title}`);
+    expect(s.subline).toBe("Live on LinkedIn · score 87");
+    expect(s.channels.slice(0, 2).map((c) => [c.id, c.state, c.usedThisWeek])).toEqual([["linkedin", "posted", 1], ["x", "waiting", 0]]);
+    expect(notchState(input, 0, Date.parse(at) + 60_000).phase).toBe("watching");
   });
   it("is ask_context while Kairos waits for a file", () => {
     const s = notchState({ ...base, knowledge: [insight], activity: [ev("ask_opened", { agent: "Writer", note: "context" })] }, 0);
@@ -63,6 +82,15 @@ describe("notchState", () => {
 });
 
 describe("applyCommand", () => {
+  it("passes the flow's buttons and presenter controls through", () => {
+    expect(applyCommand({ kind: "make", eventId: "d1" }, [])).toEqual({ do: "decide", make: true, eventId: "d1" });
+    expect(applyCommand({ kind: "skip" }, [])).toEqual({ do: "decide", make: false, eventId: undefined });
+    expect(applyCommand({ kind: "simulate", what: "event" }, [])).toEqual({ do: "simulate", what: "event" });
+    expect(applyCommand({ kind: "mode", mode: "review" }, [])).toEqual({ do: "mode", mode: "approve" });
+    expect(applyCommand({ kind: "channels", picked: [] }, [])).toBeNull();
+    expect(applyCommand({ kind: "takedown", videoId: "p-t" }, [draft("ready", "published")])).toEqual({ do: "takedown", id: "p-t" });
+    expect(applyCommand({ kind: "takedown", videoId: "p-t" }, [draft("ready")])).toBeNull();
+  });
   it("approves and rejects only the video waiting for a yes", () => {
     expect(applyCommand({ kind: "approve", videoId: "p-t" }, [draft("ready")])).toEqual({ do: "accept", id: "p-t" });
     expect(applyCommand({ kind: "reject", videoId: "p-t", reason: "Off brand" }, [draft("ready")])).toEqual({ do: "reject", id: "p-t", reason: "Off brand" });

@@ -325,3 +325,24 @@
 /* A row may end in a few small marks (the channels a posting plan covers): they sit at the right edge, quiet. */
 .item .r .marks { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
 .item .r .marks img, .item .r .marks svg { width: 13px; height: 13px; }
+
+/* Structure only for the flow's new parts; the design engineer owns how they look. */
+.decision { position: absolute; width: 248px; padding: 12px; display: grid; gap: 6px; z-index: 8; font-size: 13px; }
+.decision[data-folded] { z-index: 9; }
+.dLine { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dEvent { flex: 1; min-width: 0; font-weight: 500; }
+.dScore { font-size: 18px; margin-right: 4px; }
+.dReason { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); }
+.dReason[data-ok] { color: var(--ink); }
+.dVerdict { font-weight: 600; color: var(--ink); }
+.decision[data-verdict="skip"] .dVerdict { color: var(--muted); }
+.dAngle { font-size: 12px; color: var(--muted); }
+.dActs { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.chip2 { display: inline-flex; align-items: center; opacity: 0.45; }
+.chip2[data-on] { opacity: 1; }
+.cad { border: 0; background: none; font: inherit; font-size: 11px; cursor: pointer; padding: 0 4px; }
+.cover { position: absolute; inset: 0; border: 0; background: transparent; cursor: pointer; z-index: 2; }
+.sim { position: fixed; right: 24px; top: 24px; z-index: 30; opacity: 0.35; }
+.sim:hover, .sim:focus-within { opacity: 1; }
+.simMenu { position: absolute; right: 0; top: 40px; min-width: 200px; }
+.connected { width: 12px; height: 12px; flex: none; }

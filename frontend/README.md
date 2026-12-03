@@ -193,17 +193,47 @@ own controls would. CORS is open for `localhost` / `127.0.0.1` origins.
 
 | Route | Body | Does |
 |---|---|---|
-| `GET /api/notch/state` | | `{phase, headline, subline, company{name,domain,logoUrl}, sources[{name,logoUrl}], counter, reason{event,score,threshold,angle}, video{id,thumbUrl,durationSec}, channels[{name,state}], mode, seq, canvasOpen}`; `phase` is `idle`, `research`, `ask_context`, `monitors`, `watching`, `decision`, `generating`, `ready` or `posted`; `seq` moves only when what the notch shows changed; logo URLs are absolute, `null` when no mark is bundled |
+| `GET /api/notch/state` | | `{phase, headline, subline, company{name,domain,logoUrl}, sources[{name,logoUrl}], counter, reason{eventId,event,score,threshold,angle,reasons[{text,ok}],awaiting}, video{id,thumbUrl,durationSec}, channels[{id,name,picked,perWeek,usedThisWeek,state}], mode, seq, canvasOpen}`; `phase` is `idle`, `ask_channels`, `research`, `ask_context`, `monitors`, `watching`, `decision`, `generating`, `ready` or `posted`; channel `state` is `off`, `waiting`, `next_week` or `posted`; `seq` moves only when what the notch shows changed; logo URLs are absolute, `null` when no mark is bundled |
 | `POST /api/notch/start` | `{url}` | starts the canvas as if the URL was typed into the Company row |
-| `POST /api/notch/context` | `{name, text}` or multipart `file` | adds the file as a Company row, with one insight from its first line, and answers "Any file to add?" |
-| `POST /api/notch/continue` | | answers "Any file to add?" without a file (as Skip on the canvas, or the 8 s timeout) |
+| `POST /api/notch/channels` | `{picked:[{name, perWeek}]}` | answers "Where, and how often?" (`name` is `linkedin`, `x`, `instagram` or `youtube`) |
+| `POST /api/notch/context` | `{name, text}` or multipart `file` | adds the file as a Company row, with one insight from its first line, and answers "Add a file?" |
+| `POST /api/notch/continue` | | answers "Add a file?" without a file (Skip) |
+| `POST /api/notch/make` | `{eventId?}` | Make a video, on the decision waiting |
+| `POST /api/notch/skip` | `{eventId?}` | Skip it; back to watching |
 | `POST /api/notch/approve` | `{videoId}` | Approve on the video waiting for a yes |
 | `POST /api/notch/reject` | `{videoId, reason?}` | Reject, with the reason |
+| `POST /api/notch/takedown` | `{videoId}` | takes a posted video down |
+| `POST /api/notch/mode` | `{mode}` | `review` or `autopilot` (`yolo` is accepted for autopilot), as the canvas switch |
+| `POST /api/notch/simulate` | `{kind}` | the presenter's controls: `event`, `next`, `restart` (`minor` only ticks a Monitor's last check) |
 | `POST /api/notch/sync` | `{state, canvas{id, since}}` | the canvas's report; answers `{commands}` meant for it |
 
 The commands answer `202 {queued: true}`; a command that no longer applies (the video was already decided) is
-dropped. Between research and the Monitors the replay asks "Any file to add?" on the Company drop row
-(`activity` events `ask_opened` / `ask_resolved`, agent `Writer`, `note: "context"`) and waits up to 8 s.
+dropped.
+
+### Demo flow
+
+The sample replay runs the demo as stops. Some move on by themselves; every stop that shows a button waits for
+its click (Review). In Autopilot nothing asks and nothing waits: the decision, the video and the post run by
+themselves and the notch speaks up only on `posted`.
+
+| Stop | Moves on | Events |
+|---|---|---|
+| 1 website | the field, an example chip (types the domain in and starts), or `/start` | |
+| 1b "Where, and how often?" | Done, after at least one channel (Review); skipped in Autopilot (all on) | `ask_opened` / `ask_resolved`, `note: "channels"` |
+| 2 research | by itself, about 12 s | `research_*`, `finding` |
+| 3 "Add a file?" | a drop anywhere, the file button, or Skip | `ask_opened` / `ask_resolved`, `note: "context"` |
+| 4 Monitors set up | by itself | `monitor_created`, `monitor_checked` |
+| 5 watching | never by itself: only the presenter's event | `monitor_checked` every 6 s |
+| 6 found something | Make a video or Skip (Review); by itself (Autopilot) | `monitor_fired`, `decision_opened {event, score, reasons[], verdict, angle, auto}`, `decision_resolved` |
+| 7 video | by itself | `make`, `ready` |
+| 8 ready | Approve or Reject (Review); by itself (Autopilot) | |
+| 9 posted | rests there, then on watching | `Publisher` `Posted on …`; a channel at its weekly limit gets `… : next week` and is left out |
+
+The answer to 1b is a Company row ("3 channels · 1-3x a week") wired into Intelligence; clicking it asks again.
+Below the threshold nothing shows: the Monitor only ticks its last check.
+
+Presenter controls: the quiet corner button (top right) or keys — Space or → next step, E something happens,
+R restart. Step mode (`?step=1`, or the menu) holds every stop that would move by itself until Next step.
 
 ```sh
 curl -s localhost:3100/api/notch/state

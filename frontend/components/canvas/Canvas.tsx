@@ -1,8 +1,8 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Ban, Check, FileText, Hourglass, Lightbulb, Pin, Plus, Sparkles, X } from "lucide-react";
-import { api, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace } from "@/lib/api";
+import { Ban, Check, FileText, Hourglass, Lightbulb, Pin, Plus, Sparkles, X, Zap } from "lucide-react";
+import { api, isSample, usedThisWeek, CADENCES, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace } from "@/lib/api";
 import { nextSwungId, wakeDrop } from "./motion/DotField.client";
 import { useWebMotion } from "./motion/useWebMotion";
 import { shownAt } from "./motion/webMotion";
@@ -40,6 +40,7 @@ const P: Record<string, ReactNode> = {
   layers: <path d="M4 8l8-4 8 4-8 4zM4 12.5l8 4 8-4M4 17l8 4 8-4" />,
   globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 3 2.5 15 0 18M12 3c-2.5 3-2.5 15 0 18" /></>,
   fileplus: <><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z" /><path d="M14 3v5h5M12 12v6M9 15h6" /></>,
+  calendar: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4M16 3v4M4 10h16" /></>,
   replay: <><path d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.7L3 8" /><path d="M3 3v5h5" /></>,
   minus: <path d="M5 12h14" />,
   plus: <path d="M5 12h14M12 5v14" />,
@@ -92,7 +93,10 @@ function InsightMark({ k }: { k: Knowledge }) {
   if (k.mark === "globe") return <I n="globe" />;
   return KN_ICON[k.kind];
 }
-const SHOWN_CHANNELS: Channel[] = ["linkedin", "x", "instagram", "youtube", "tiktok"];
+const PLAN_CHANNELS: Channel[] = ["linkedin", "x", "instagram", "youtube"];
+const chLabel = (c: Channel) => CHANNELS.find((x) => x.id === c)?.label.replace(/ Reels?$/, "") ?? c;
+// Is this question still open? ("channels" or "context": the last ask_opened without its ask_resolved)
+const askOpen = (activity: ActivityEvent[], note: string) => [...activity].reverse().find((e) => (e.kind === "ask_opened" || e.kind === "ask_resolved") && e.note === note)?.kind === "ask_opened";
 const FRESH_MS = 6000;
 const short = (x: string, n = 22) => {
   const t = x.split(/[.,;:(]/)[0].trim() || x.trim();
@@ -114,7 +118,7 @@ function tw(text: string, font = "500 13px Figtree") {
 type Origin = "kairos" | "user" | null;
 type Row = Entry & {
   title: string; icon: ReactNode; dot?: "live" | "wait"; quiet?: boolean; origin?: Origin; pinned?: boolean; removable?: boolean; pinnable?: boolean; ghost?: StackId;
-  look?: "glass" | "card" | "chip" | "live" | "ghost"; asking?: boolean; hint?: string; fresh?: string; sub?: string; tag?: string; from?: string; fired?: boolean;
+  look?: "glass" | "card" | "chip" | "live" | "ghost"; asking?: boolean; connected?: boolean; hint?: string; fresh?: string; sub?: string; tag?: string; from?: string; fired?: boolean;
 };
 
 // A row is as wide as its stack; text that does not fit takes a second line.
@@ -177,10 +181,17 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
     out.push({ ...r, kind, w, h } as Row);
   };
   row({ id: "site", stack: "company", look: "glass", title: hostOf(d.company.url) || d.company.name, icon: <I n="globe" /> });
+  // The answer to "Where, and how often?": what Kairos knows about how often to post (stop 1b).
+  const plan = PLAN_CHANNELS.filter((c) => d.mode?.channels.includes(c));
+  if (!empty && plan.length && !askOpen(d.activity, "channels")) {
+    const per = plan.map((c) => d.mode?.cadence?.[c] ?? 1);
+    const title = plan.length === 1 ? `${chLabel(plan[0])} · ${per[0] === 1 ? "once" : `${per[0]}x`} a week` : `${plan.length} channels · ${Math.min(...per) === Math.max(...per) ? `${per[0]}x` : `${Math.min(...per)}-${Math.max(...per)}x`} a week`;
+    row({ id: "plan", stack: "company", look: "card", title, icon: <I n="calendar" />, hint: plan.map((c) => `${chLabel(c)} ${d.mode?.cadence?.[c] ?? 1}x a week`).join(" · ") });
+  }
   for (const f of sc.files) row({ id: `file:${f.id}`, stack: "company", look: "card", title: f.name, icon: <I n="file" />, origin: "user", removable: true });
   // While Kairos asks for a file, the drop row says so; a file, Skip, the notch or ~8 s answer it.
-  const ask = [...d.activity].reverse().find((e) => e.kind === "ask_opened" || e.kind === "ask_resolved");
-  if (!empty) row({ id: "+company", stack: "company", title: ask?.kind === "ask_opened" ? "Any file to add?" : "drop .md", icon: <I n="plus" />, ghost: "company", asking: ask?.kind === "ask_opened" });
+  const asking = askOpen(d.activity, "context");
+  if (!empty) row({ id: "+company", stack: "company", title: asking ? "Any file to add?" : "drop .md", icon: <I n="plus" />, ghost: "company", asking });
   // Faint rows hold each stack's place until real ones fill it, so Enter fills the canvas in and nothing moves away.
   const ghosts = (st: "intelligence" | "monitor") => {
     const have = out.filter((r) => r.stack === st && !r.ghost).length;
@@ -223,9 +234,14 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
   const postedOn = new Set(sc.posted.flatMap((p) => (p.published ?? []).map((x) => x.channel)));
   const pinnedCh = new Set(d.mode?.pinned ?? []);
   const ghostCh = !sc.drafts.length && !sc.posted.length;
-  for (const c of SHOWN_CHANNELS.filter((c) => d.mode?.channels.includes(c))) {
-    row({ id: `ch:${c}`, stack: "distribution", look: ghostCh ? "ghost" : "card", title: CHANNELS.find((x) => x.id === c)?.label.replace(/ Reels?$/, "") ?? c, icon: <ChannelMark c={c} />, dot: postedOn.has(c) ? "live" : "wait", pinned: pinnedCh.has(c), removable: true, pinnable: true });
+  // Picked channels in full colour with their weekly limit (or "next week" when it is used up); the rest faint.
+  for (const c of PLAN_CHANNELS) {
+    const on = !empty && !!d.mode?.channels.includes(c) && !askOpen(d.activity, "channels");
+    const per = d.mode?.cadence?.[c] ?? 1;
+    const full = usedThisWeek(d.proposals, c, now) >= per;
+    row({ id: `ch:${c}`, stack: "distribution", look: on && !empty ? "card" : "ghost", title: chLabel(c), icon: <ChannelMark c={c} />, fresh: on ? (full ? "next week" : `${per}x / week`) : undefined, connected: on && !empty, hint: on ? `${chLabel(c)} · connected as ${d.mode?.accounts?.[c] ?? "sample account"}` : undefined, dot: postedOn.has(c) ? "live" : undefined, pinned: pinnedCh.has(c) });
   }
+  void ghostCh;
   if (empty) return out;
   row({ id: "+distribution", stack: "distribution", title: "add", icon: <I n="plus" />, ghost: "distribution" });
   out.push({ id: "past", stack: "distribution", kind: "past", w: 132, h: 20 + 8 + 84, title: "Past", icon: null });
@@ -234,7 +250,13 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
 
 
 export function Canvas() {
-  const fromStart = useSearchParams().get("build") === "1";
+  const params = useSearchParams();
+  const fromStart = params.get("build") === "1";
+  const [step, setStep] = useState(params.get("step") === "1");
+  const [replanning, setReplanning] = useState(false);
+  useEffect(() => {
+    if (step) void api.setStepMode(true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [building, setBuilding] = useState(fromStart);
   // The staggered build is for the first moments only; rows that arrive later pop in at once.
   useEffect(() => {
@@ -245,13 +267,23 @@ export function Canvas() {
   const { data: read, state, error, reload, replay, relisten } = useCanvasData();
   const data = read ?? (state === "empty" ? EMPTY : null);
   const startRef = useRef<(url: string) => void>(() => undefined);
-  useNotch(read, { start: (u) => startRef.current(u), changed: () => reload() });
+  // Restart: back to the empty canvas, as on a fresh load (presenter menu, R, or the notch).
+  const restart = useCallback(async () => {
+    if (isSample) api.resetSample();
+    else await api.replay();
+    fitted.current = false;
+    reload();
+  }, [reload]);
+  const restartRef = useRef(restart);
+  restartRef.current = restart;
+  useNotch(read, { start: (u) => startRef.current(u), changed: () => reload(), restart: () => void restart() });
   const box = useRef<HTMLDivElement>(null);
   const { view, setView, fit, zoomCenter, panHandlers } = useView(box);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<string | null>(null);
   const [moves, setMoves] = useState<Record<string, Move>>({});
   const [typing, setTyping] = useState<StackId | null>(null);
+  const [autofill, setAutofill] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [fontsReady, setFontsReady] = useState(false);
   // What is on the canvas when it opens is simply there; only what arrives afterwards draws and settles in.
@@ -322,7 +354,8 @@ export function Canvas() {
   }, [shownOnce]);
   const working = rows.some((r) => r.look === "live");
   // What the dock is busy with: Kairos's open question, else a finished video waiting for its yes.
-  const asking = [...(data?.activity ?? [])].reverse().find((e) => e.kind === "ask_opened" || e.kind === "ask_resolved")?.kind === "ask_opened";
+  const asking = askOpen(data?.activity ?? [], "context");
+  const askCh = !!data?.company.url && (replanning || askOpen(data?.activity ?? [], "channels"));
   const readyVid = scene?.drafts[0] && !generating(scene.drafts[0]) ? scene.drafts[0] : undefined;
   // A video that was waiting and is now approved: the moment the fan-out to the channels plays, once.
   const [fan, setFan] = useState(0);
@@ -521,6 +554,11 @@ export function Canvas() {
       if ((e.target as HTMLElement)?.closest?.("input,textarea")) return;
       if ((e.key === "Backspace" || e.key === "Delete") && selected) void remove(selected);
       if (e.key === "Escape") setSelected(null);
+      // The presenter's keys: Space or → next step, E something happens, R restart.
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); void api.simulate("next"); }
+      else if (e.key === "e" || e.key === "E") void api.simulate("event");
+      else if (e.key === "r" || e.key === "R") void restartRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -547,7 +585,16 @@ export function Canvas() {
   const mon = list("monitor"), gen = list("generation"), dist = list("distribution");
   const monStack = laid.stacks.find((x) => x.id === "monitor")!;
   const firstMon = mon[0];
-  const badge = scene.trend && scene.trend.score >= THRESHOLD.propose && firstMon ? { x: monStack.x + monStack.w + 20, y: firstMon.b.y + 28 - 16 } : null;
+  // Stop 6: the decision card stands where the score goes; once the video exists it folds into the score.
+  const opened = [...data.activity].reverse().find((e) => e.kind === "decision_opened" && e.verdict === "make");
+  const answer = opened && data.activity.find((e) => e.kind === "decision_resolved" && e.findingId === opened.id);
+  const videoIn = scene.drafts.some((p) => !generating(p)) || scene.posted.some((p) => p.trendId === opened?.trendId);
+  const cardState: "open" | "badge" | null = !opened || !firstMon ? null
+    : opened.verdict === "skip" ? (now - Date.parse(opened.at) < 4500 ? "open" : null)
+    : !answer ? "open"
+    : answer.verdict === "skip" ? null
+    : videoIn ? (selected === "badge" ? "open" : "badge") : "open";
+  const badge = cardState && firstMon ? { x: monStack.x + monStack.w + 20, y: firstMon.b.y + 28 - 16 } : null;
   const wires: Wire[] = [];
   const wire = (id: string, a: [number, number], b: [number, number], on?: boolean, draw?: string, ghost?: boolean) => wires.push({ id, d: curve(a, b), a, b, on, draw, ghost });
   for (const x of all.values()) {
@@ -558,10 +605,14 @@ export function Canvas() {
   const tileIn: [number, number] | null = tile ? [tile.b.x, tile.b.y + 28] : null;
   for (const m of mon) {
     const on = !!m.row.fired && !!badge;
-    if (badge) wire(`${m.id}>badge`, R(m.b), [badge.x, badge.y + 16], on, on ? scene.trend!.id : undefined);
+    if (badge) wire(`${m.id}>badge`, R(m.b), [badge.x, badge.y + 16], on, on ? opened?.trendId : undefined);
     else if (tileIn) wire(`${m.id}>tile`, R(m.b), tileIn, false, undefined, m.row.look === "ghost");
   }
-  if (badge && tileIn) wires.push({ id: "badge>tile", d: `M${badge.x + 64},${tileIn[1]} H${tileIn[0]}`, a: [badge.x + 64, tileIn[1]], b: tileIn, on: true, draw: scene.trend!.id });
+  if (badge && tileIn && cardState === "badge") wires.push({ id: "badge>tile", d: `M${badge.x + 64},${tileIn[1]} H${tileIn[0]}`, a: [badge.x + 64, tileIn[1]], b: tileIn, on: true, draw: opened?.trendId });
+  // The plan row feeds what Kairos knows: a wire into the Intelligence stack, like the site's.
+  const planRow = all.get("plan");
+  const firstIntel = list("intelligence")[0];
+  if (planRow && firstIntel) wire("plan>intel", R(planRow.b), L(firstIntel.b), false, "plan");
   if (tile) for (const c of dist) wire(`${tile.id}>${c.id}`, [tile.b.x + tile.b.w, tile.b.y + TILE.h / 2], L(c.b), c.row.dot === "live", undefined, c.row.look === "ghost");
   const pastWire: Wire | null = null;
 
@@ -589,7 +640,7 @@ export function Canvas() {
       const w = data.watches.find((x) => `src:${x.id}` === id);
       return w && <><span className={s.mono}>Keenable {sourceKind(w)} · every 10 min</span><span>{w.target}</span>{(scene.pages[w.id] ?? []).map((u) => <a key={u} href={u} target="_blank" rel="noreferrer">{u.replace(/^https?:\/\//, "")}</a>)}</>;
     }
-    if (id === "badge" && scene.trend) {
+    if (id === "badge-old" && scene.trend) {
       const t = scene.trend;
       return <><span className={s.mono}>Trend · {t.score} / 100</span><b>{t.title}</b><div className={s.meter}><i style={{ width: `${t.score}%` }} /><s style={{ left: `${THRESHOLD.propose}%` }} /></div>{t.why && <span className={s.quiet}>{t.why}</span>}{t.sources.slice(0, 3).map((x) => <a key={x.url} href={x.url} target="_blank" rel="noreferrer">{x.site || hostOf(x.url)}</a>)}</>;
     }
@@ -610,7 +661,7 @@ export function Canvas() {
 
   const popAt = (() => {
     if (!selected) return null;
-    if (selected === "badge" && badge) return { x: badge.x - 116, y: badge.y + 40 };
+    if (selected === "badge") return null;
     const b = laid.at[selected] && shown(selected);
     return b ? { x: b.x, y: b.y + b.h + 12 } : null;
   })();
@@ -685,7 +736,7 @@ export function Canvas() {
             return (
               <div className={s.eg} style={{ left: co.x, top: TOP + 48 + 8, width: co.w }} data-off={data.company.url ? "" : undefined} data-ui>
                 {startError ? <span role="alert">{startError}</span> : examples.filter((w) => w.id !== "fieldnote").slice(0, 2).map((w) => (
-                  <button key={w.id} type="button" className={`${glass.glass} ${s.egChip}`} disabled={starting || !!data.company.url} onClick={() => void start(w.url, w)}>
+                  <button key={w.id} type="button" className={`${glass.glass} ${s.egChip}`} disabled={starting || !!autofill || !!data.company.url} onClick={() => setAutofill(hostOf(w.url))}>
                     {EG_MARK[hostOf(w.url)] && <img src={EG_MARK[hostOf(w.url)]} alt="" />}
                     <span>{hostOf(w.url)}</span>
                   </button>
@@ -709,7 +760,8 @@ export function Canvas() {
             };
             return (
               <div key={r.id} className={cls} style={style} data-card data-row={r.id} data-settle={r.look === "chip" && r.origin === "kairos" ? "" : undefined} data-held={motion.holding === r.id || undefined} data-selected={selected === r.id || undefined} onPointerDown={hold}>
-                {r.id === "site" && <SiteField url={data.company.url || undefined} first={!data.company.url} busy={starting} onSubmit={(u) => void start(u)} />}
+                {r.id === "plan" && <button type="button" className={s.cover} aria-label="Change where and how often" onClick={() => setReplanning(true)} />}
+                {r.id === "site" && <SiteField url={data.company.url || undefined} first={!data.company.url} busy={starting} fill={autofill ?? undefined} onSubmit={(u) => { setAutofill(null); void start(u); }} />}
                 {r.kind === "row" && r.id !== "site" && (
                   <div
                     className={[s.r, r.look === "live" ? `${glass.glass} ${glass.live}` : r.look === "ghost" ? `${glass.glass} ${s.ghostRow}` : glass.glass, r.look === "chip" && s.chip, selected === r.id && s.hov].filter(Boolean).join(" ")}
@@ -725,6 +777,7 @@ export function Canvas() {
                     </span>
                     {r.fresh && <span className={s.tm}>{r.fresh}</span>}
                     {r.pinned && <Pin className={s.i} />}
+                    {r.connected && <Check className={`${s.i} ${s.connected}`} aria-label="connected" />}
                     {r.dot && <span className={r.dot === "live" ? s.pulse : s.waitDot} data-fired={r.dot === "live" ? "" : undefined} />}
                     <Acts r={r} onRemove={() => void remove(r.id)} onPin={() => void pin(r.id)} />
                   </div>
@@ -752,11 +805,21 @@ export function Canvas() {
             );
           })}
 
-          {badge && (
-            <button type="button" className={`${pill.pill} ${pill.glass} ${s.badge} ${building ? s.in : ""}`} data-card data-selected={selected === "badge" || undefined} style={{ left: badge.x, top: badge.y, ...(building ? { animationDelay: `${wiresAt}ms` } : {}) }} onClick={() => setSelected((c) => (c === "badge" ? null : "badge"))} title={scene.trend!.title}>
+          {badge && cardState === "badge" && opened && (
+            <button type="button" className={`${pill.pill} ${pill.glass} ${s.badge}`} data-card style={{ left: badge.x, top: badge.y }} onClick={() => setSelected("badge")} title={opened.event ?? opened.note}>
               <I n="trend" />
-              {scene.trend!.score}
+              {opened.score}
             </button>
+          )}
+          {badge && cardState === "open" && opened && (
+            <DecisionCard
+              e={opened}
+              answered={!!answer}
+              at={badge}
+              channels={(data.mode?.channels ?? []).filter((c) => PLAN_CHANNELS.includes(c)).map((c) => ({ c, full: usedThisWeek(data.proposals, c, now) >= (data.mode?.cadence?.[c] ?? 1) }))}
+              onDecide={(make) => void api.decideEvent(make, opened.id).then(reload)}
+              folded={selected === "badge"}
+            />
           )}
 
           <Feed events={data.activity} at={feedAt} watches={data.watches} working={working} />
@@ -774,7 +837,7 @@ export function Canvas() {
       </div>
 
       <nav className={`${glass.glass} ${s.bar} ${s.dock}`} aria-label="Tools" data-ui>
-        <DockFace key={readyVid?.id ?? "none"} asking={asking} video={readyVid} onDone={reload}>
+        <DockFace key={readyVid?.id ?? "none"} asking={asking} video={data.mode?.mode === "autopilot" ? undefined : readyVid} onDone={() => { setReplanning(false); reload(); }} channels={askCh ? <ChannelsAsk data={data} picking={replanning} onPicked={() => { setReplanning(false); reload(); }} /> : null}>
             <button type="button" className={s.ib} title="Add a file" aria-label="Add a file" onClick={() => fileInput.current?.click()}><I n="fileplus" /></button>
             <button type="button" className={s.ib} title="Replay the day (demo)" aria-label="Replay the day" onClick={() => { fitted.current = false; void replay(); }}><I n="replay" /></button>
             {data.mode && (
@@ -797,6 +860,7 @@ export function Canvas() {
         </DockFace>
         <input ref={fileInput} type="file" multiple hidden onChange={(e) => e.target.files && void addFiles(e.target.files)} />
       </nav>
+      <SimMenu step={step} onStep={(on) => { setStep(on); void api.setStepMode(on); }} onRestart={() => void restart()} />
 
       <div className={`${glass.glass} ${s.bar} ${s.zoom}`} data-ui>
         <button type="button" className={s.ib} onClick={() => { touched.current = true; zoomCenter(1 / 1.2); }} aria-label="Zoom out" title="Zoom out"><I n="minus" /></button>
@@ -827,13 +891,14 @@ function Acts({ r, onRemove, onPin }: { r: Row; onRemove: () => void; onPin: () 
 
 // The dock does one job at a time in one row: its tools, or Kairos's question, or the video's yes. The
 // faces are keyed, so each swap mounts fresh and the stylesheet cross-fades it in at the same height.
-function DockFace({ asking, video, onDone, children }: { asking: boolean; video?: Proposal; onDone: () => void; children: ReactNode }) {
+function DockFace({ asking, video, onDone, channels, children }: { asking: boolean; video?: Proposal; onDone: () => void; channels?: ReactNode; children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState(false);
   const run = (f: () => Promise<unknown>) => {
     setBusy(true);
     f().then(onDone).finally(() => setBusy(false));
   };
+  if (channels) return <div key="channels" className={s.face} data-say="">{channels}</div>;
   if (asking)
     return (
       <div key="ask" className={s.face} data-say="">
@@ -981,6 +1046,92 @@ function Art() {
 
 // What Keenable is doing, live: its last four calls, newest on top. The panel keeps one size; a new line
 // moves the whole strip down by one, in under the header, and the oldest leaves under the foot.
+// Stop 6, the decision card: what happened, the score and its three reasons, the verdict, the angle, and
+// where it would go. In Review it waits for "Make a video" or "Skip"; in Autopilot it has no buttons.
+function DecisionCard({ e, answered, at, channels, onDecide, folded }: {
+  e: ActivityEvent; answered: boolean; at: { x: number; y: number }; channels: { c: Channel; full: boolean }[]; onDecide: (make: boolean) => void; folded: boolean;
+}) {
+  const make = e.verdict === "make";
+  const going = channels.filter((x) => !x.full).map((x) => chLabel(x.c));
+  const later = channels.filter((x) => x.full).map((x) => chLabel(x.c));
+  return (
+    <div className={`${glass.glass} ${s.decision}`} style={{ left: at.x, top: at.y, width: 248, maxWidth: "none" }} data-ui data-card data-verdict={e.verdict} data-folded={folded || undefined} onPointerDown={(ev) => ev.stopPropagation()}>
+      <div className={s.dLine}>
+        {e.mark && e.mark !== "file" && e.mark !== "globe" ? <img src={`/brand/${e.mark}.svg`} width={14} height={14} alt="" /> : <I n="globe" style={{ width: 14, height: 14 }} />}
+        <span className={s.dEvent}>{e.event ?? e.note}</span>
+        <span className={s.tm}>{hm(e.at)}</span>
+      </div>
+      <div className={s.dLine}>
+        <b className={s.dScore}>{e.score}</b>
+        {(e.reasons ?? []).map((r) => (
+          <span key={r.text} className={s.dReason} data-ok={r.ok || undefined}>{r.ok ? <Check className={s.i} /> : <X className={s.i} />}{r.text}</span>
+        ))}
+      </div>
+      <div className={s.dVerdict}>{make ? (e.auto || answered ? "Making a video" : "Make a video?") : "Not worth a video"}</div>
+      {make && e.angle && <div className={s.dAngle}>Angle: {e.angle}</div>}
+      {make && channels.length > 0 && (
+        <div className={s.dAngle}>To {going.join(", ") || "no channel this week"}{later.length ? ` · ${later.join(", ")} next week` : ""}</div>
+      )}
+      {make && !e.auto && !answered && (
+        <div className={s.dActs}>
+          <button type="button" className={`${pill.pill} ${pill.white} ${s.pb}`} onClick={() => onDecide(true)}>Make a video</button>
+          <button type="button" className={`${s.btn} ${s.q}`} onClick={() => onDecide(false)}>Skip</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// "Where, and how often?" in the dock (stop 1b): a channel chip picked is connected (a short "Connecting",
+// then its account) and gets a weekly cadence that a tap cycles; Done once at least one is picked.
+function ChannelsAsk({ data, picking, onPicked }: { data: CanvasData; picking: boolean; onPicked: () => void }) {
+  const [pick, setPick] = useState<Partial<Record<Channel, number>>>(() => (picking ? Object.fromEntries((data.mode?.channels ?? []).filter((c) => PLAN_CHANNELS.includes(c)).map((c) => [c, data.mode?.cadence?.[c] ?? 1])) : {}));
+  const [connecting, setConnecting] = useState<Partial<Record<Channel, boolean>>>({});
+  const handle = `@${hostOf(data.company.url).replace(/\./g, "_")}`;
+  const toggle = (c: Channel) => {
+    if (pick[c]) return setPick((p) => ({ ...p, [c]: undefined }));
+    setPick((p) => ({ ...p, [c]: 1 }));
+    setConnecting((x) => ({ ...x, [c]: true }));
+    setTimeout(() => setConnecting((x) => ({ ...x, [c]: false })), 600);
+  };
+  const picked = PLAN_CHANNELS.filter((c) => pick[c]);
+  return (
+    <>
+      <span className={s.sayDot} aria-hidden />
+      <span className={s.say}>Where, and how often?</span>
+      {PLAN_CHANNELS.map((c) => (
+        <span key={c} className={s.chip2} data-on={pick[c] ? "" : undefined}>
+          <button type="button" className={s.ib} aria-pressed={!!pick[c]} title={pick[c] && !connecting[c] ? `${chLabel(c)} · ${handle}` : connecting[c] ? "Connecting" : chLabel(c)} data-connecting={connecting[c] || undefined} onClick={() => toggle(c)}><ChannelMark c={c} /></button>
+          {pick[c] && !connecting[c] && <Check className={`${s.i} ${s.connected}`} aria-label={`connected as ${handle}`} />}
+          {pick[c] && <button type="button" className={s.cad} title="Posts per week" onClick={() => setPick((p) => ({ ...p, [c]: CADENCES[(CADENCES.indexOf(p[c] ?? 1) + 1) % CADENCES.length] }))}>{pick[c]}x</button>}
+        </span>
+      ))}
+      <button type="button" className={s.yes} disabled={!picked.length || picked.some((c) => connecting[c])} onClick={() => void api.pickChannels(picked.map((c) => ({ channel: c, perWeek: pick[c] ?? 1 }))).then(onPicked)}>Done</button>
+    </>
+  );
+}
+
+// The presenter's controls, out of the way in a corner: the events the demo needs, and step mode.
+function SimMenu({ step, onStep, onRestart }: { step: boolean; onStep: (on: boolean) => void; onRestart: () => void }) {
+  const [open, setOpen] = useState(false);
+  const item = (label: string, key: string, run: () => void) => (
+    <button type="button" className={menu.row} onClick={() => { run(); setOpen(false); }}><span className={menu.label}>{label}</span><span className={menu.value}>{key}</span></button>
+  );
+  return (
+    <div className={s.sim} data-ui>
+      <button type="button" className={s.ib} aria-label="Simulate" title="Simulate (presenter)" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Zap className={s.i} /></button>
+      {open && (
+        <div className={`${glass.glass} ${menu.menu} ${s.simMenu}`}>
+          {item("Something happens", "E", () => void api.simulate("event"))}
+          {item("Next step", "→", () => void api.simulate("next"))}
+          {item("Restart", "R", onRestart)}
+          {item(step ? "Step mode: on" : "Step mode: off", "", () => onStep(!step))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Feed({ events, at, watches, working }: { events: ActivityEvent[]; at: { x: number; y: number; w: number }; watches: Watch[]; working: boolean }) {
   const last = events.filter((e) => e.agent === "Keenable" && KEEN.includes(e.kind)).slice(-(FEED_ROWS + 1)).reverse();
   const strip = useRef<HTMLDivElement>(null);

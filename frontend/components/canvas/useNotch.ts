@@ -6,7 +6,7 @@ import type { CanvasData } from "./useCanvasData";
 
 // The open canvas tells the notch what it shows, once a second, and carries out what the notch asked for
 // exactly as its own controls would (README "Notch"). Without the Next server's routes it does nothing.
-export function useNotch(data: CanvasData | null, on: { start: (url: string) => void; changed: () => void }) {
+export function useNotch(data: CanvasData | null, on: { start: (url: string) => void; changed: () => void; restart: () => void }) {
   const latest = useRef({ data, on });
   latest.current = { data, on };
   // Which canvas this is, and since when it shows its company: the notch follows the newest start.
@@ -31,6 +31,11 @@ export function useNotch(data: CanvasData | null, on: { start: (url: string) => 
           else if (a.do === "continue") await api.continueReplay();
           else if (a.do === "accept") await api.accept(a.id);
           else if (a.do === "reject") await api.reject(a.id, a.reason);
+          else if (a.do === "decide") await api.decideEvent(a.make, a.eventId);
+          else if (a.do === "simulate") a.what === "restart" ? latest.current.on.restart() : await api.simulate(a.what);
+          else if (a.do === "mode") { if (d?.mode) await api.setMode({ ...d.mode, mode: a.mode }); }
+          else if (a.do === "channels") await api.pickChannels(a.picked);
+          else if (a.do === "takedown") await api.takeDown(a.id);
           else await api.addDrop({ kind: "document", name: a.name, detail: a.detail });
           latest.current.on.changed();
         }

@@ -4,9 +4,10 @@
 import type {
   Knowledge, ActivityEvent, AgentName, Channel, Company, Draft, Drop, DropKind, Learning, LiveMessage, Missed, Mode, Proposal, Source, Trend, Wallet, Watch, Workspace,
 } from "./api";
+import { THRESHOLD, usedThisWeek } from "./api";
 import { SAMPLE_TRENDS } from "./sample-trends";
 import { CREEM_WS, KEENABLE_WS } from "./sample-sponsors";
-import type { SampleInsight, SampleResearch, SampleTrend, SampleWorkspace } from "./sample-types";
+import type { SampleDecision, SampleInsight, SampleResearch, SampleStory, SampleTrend, SampleWorkspace } from "./sample-types";
 import { sampleScoreParts } from "./score";
 
 const KEY = "kairos-sample-v3";
@@ -51,6 +52,18 @@ const FIELDNOTE_WS: SampleWorkspace = {
       { id: "m-otter", label: "otter.ai/blog", kind: "site", target: "https://otter.ai/blog", from: "f-otter", method: "Monitor" },
       { id: "m-nobot", label: "\u201cnotes without a bot\u201d", kind: "topic", target: "notes without a bot", from: "f-nobot", method: "Search" },
     ],
+  },
+  // display-content.md section 1: the rejected event, then the decision (SAMPLE scores, set by the team).
+  story: {
+    rejected: {
+      watch: "m-nobot", fired: "reddit.com: 1 new thread", event: "Reddit thread \u201cBest free notetaker?\u201d", mark: "reddit", score: 46,
+      reasons: [{ text: "on your topic", ok: true }, { text: "1 source", ok: false }, { text: "nothing new", ok: false }],
+    },
+    fires: {
+      watch: "m-notion", fired: "New post on /releases", event: "Notion launched AI Meeting Notes", mark: "notion", sourceUrl: "https://www.notion.com/releases", score: 84,
+      reasons: [{ text: "on your topic", ok: true }, { text: "3 sources agree", ok: true }, { text: "your audience cares", ok: true }],
+      angle: "Notion does everything. Fieldnote only does notes.", trend: "t-notion-notetaker",
+    },
   },
 };
 const WORKSPACES: SampleWorkspace[] = [CREEM_WS, KEENABLE_WS, FIELDNOTE_WS];
@@ -110,7 +123,7 @@ function freshWs(_w: SampleWorkspace): WsState {
       credits: 3,
       items: [{ id: "l-start", kind: "topup", title: "Starter credits (SAMPLE)", credits: 3, at: new Date().toISOString() }],
     },
-    mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "x", "instagram", "youtube"], paused: false, focus: "", videoTiming: "first", rhythm: { count: 1, per: "day" }, follow: ["linkedin", "x"] },
+    mode: { mode: "approve", dailyBudget: 2, channels: ["linkedin", "x", "instagram", "youtube"], paused: false, focus: "", videoTiming: "first", rhythm: { count: 1, per: "day" }, follow: ["linkedin", "x"], cadence: { linkedin: 3, x: 5, instagram: 1, youtube: 1 } },
     watches: [], // Keenable starts the Monitors itself, from what it finds (the replay's research steps)
     learnings: [],
     replayDone: false,
@@ -157,7 +170,7 @@ export function getWorkspaces() {
   return wait({ active: root().active ?? "", list }, 0);
 }
 export function selectWorkspace(id: string) {
-  running?.stop();
+  killFlow();
   const r = root();
   r.active = wsById(id).id;
   const s = wsState(r.active);
@@ -265,8 +278,9 @@ export function accept(id: string) {
   if (!p) return notFound();
   if (p.status !== "draft") return wait({ proposal: p, wallet: s.wallet }); // a double click charges once
   if (s.wallet.credits < p.priceCredits) return Promise.reject(new Error("Not enough credits. Top up to accept this pack."));
-  s.proposals[id] = { ...p, status: "accepted", drafts: renderVideo(p.drafts, "rendering") };
-  if (Object.values(p.drafts).some((d) => d?.video?.state === "still")) {
+  const still = Object.values(p.drafts).some((d) => d?.video?.state === "still");
+  s.proposals[id] = { ...p, status: "accepted", drafts: still ? renderVideo(p.drafts, "rendering") : p.drafts };
+  if (still) {
     setTimeout(() => {
       const cur = load().proposals[id];
       if (!cur) return;
@@ -285,6 +299,8 @@ export function accept(id: string) {
   const kind = s.trends.find((t) => t.id === p.trendId)?.kind ?? "topic";
   learn(s, "accept", `You said yes to “${p.title}”. More ${kind} reactions like this, sooner.`);
   persist();
+  emitNow?.({ type: "proposal", proposal: s.proposals[id] });
+  fanOut(id);
   return wait({ proposal: s.proposals[id], wallet: s.wallet }, 500);
 }
 
@@ -308,6 +324,8 @@ export function reject(id: string, reason: string) {
     items: [{ id: `l-${id}`, kind: "rejected", title: p.title, credits: 0, proposalId: id, reason, at: new Date().toISOString() }, ...s.wallet.items],
   };
   learn(s, "reject", `“${reason}” on “${p.title}”. Fewer drafts like this one.`);
+  if (flow?.pending?.kind === "approve" && flow.pending.id === id) flow.pending = null;
+  if (flow) flow.busy = false;
   persist();
   return wait(s.proposals[id]);
 }
@@ -458,6 +476,12 @@ export function setMode(m: Mode) {
   const before = s.mode;
   s.mode = m;
   persist();
+  // Switching to Autopilot answers what is waiting, as Autopilot would have.
+  if (m.mode === "autopilot" && before.mode !== "autopilot") {
+    const p = flow?.pending;
+    if (p?.kind === "decision") p.go(true);
+    else if (p?.kind === "approve") void accept(p.id);
+  }
   if ((m.focus ?? "") !== (before.focus ?? "")) {
     const hits = focusWatches(s, m.focus ?? "");
     emitNow?.(ev("Watcher", "think", m.focus ? `New focus: ${m.focus}` : "Focus cleared",
@@ -465,7 +489,6 @@ export function setMode(m: Mode) {
   }
   if (!!m.paused !== !!before.paused) {
     emitNow?.(ev("Watcher", m.paused ? "idle" : "think", m.paused ? "Paused" : "Running again", m.paused ? "Nothing is watched, made or posted until you resume." : "Picking up where it stopped."));
-    if (!m.paused) flushPaused();
   }
   return wait(m, 100);
 }
@@ -473,7 +496,7 @@ export function setMode(m: Mode) {
 // Play the scripted day again for the active company: trends, packs and the agent log start over;
 // the company, its sources, its files and the wallet stay as the user left them.
 export function replayAgain() {
-  running?.stop();
+  killFlow();
   const r = root();
   const id = activeId();
   const old = wsState(id);
@@ -484,7 +507,7 @@ export function replayAgain() {
 }
 
 export function reset() {
-  running?.stop();
+  killFlow();
   mem = { active: null, ws: {} };
   persist();
 }
@@ -520,9 +543,7 @@ function packFor(t: SampleTrend, c: Company, timing: Mode["videoTiming"]): Parti
   };
 }
 
-// A gate step holds every later step until the user (or the notch) answers, or ASK_MS passes.
-type Step = { at: number; run: (emit: (m: LiveMessage) => void, s: WsState) => void; gate?: boolean };
-const ASK_MS = 8000;
+type Step = { at: number; run: (emit: (m: LiveMessage) => void, s: WsState) => void };
 
 function ev(agent: AgentName, kind: ActivityEvent["kind"], action: string, note: string, extra: Partial<ActivityEvent> = {}): LiveMessage {
   return { type: "activity", event: { id: `${agent}-${Math.random().toString(36).slice(2, 8)}`, agent, kind, action, note, at: new Date().toISOString(), ...extra } };
@@ -595,9 +616,14 @@ function researchSteps(w: SampleWorkspace, steps: Step[]): number {
       emit(kev("finding", st.method, fill(st.result, s), { findingId: callId, from: "site", note: k?.text ?? fill(st.result, s), ...(k ? { sourceUrl: undefined } : {}) }));
     } });
   });
-  // Before the Monitors: one quiet question, "Any file to add?", that waits up to ASK_MS.
-  steps.push({ at: end + 500, gate: true, run: (emit) => emit(ev("Writer", "ask_opened", "Any file to add?", "context")) });
-  let t = end + 700;
+  return end + 300;
+}
+
+// The Monitors Keenable starts from its insights (~4 s), each with its first quiet check.
+function monitorSteps(w: SampleWorkspace, steps: Step[]): number {
+  const r = researchFor(w);
+  const fill = (x: string, s: WsState) => x.replaceAll("{site}", host(s.company?.url ?? w.company.url)).replaceAll("{name}", s.company?.name ?? w.company.name);
+  let t = 0;
   r.monitors.forEach((m) => {
     t += 1100;
     steps.push({ at: t, run: (emit, s) => {
@@ -610,248 +636,295 @@ function researchSteps(w: SampleWorkspace, steps: Step[]): number {
     t += 500;
     steps.push({ at: t, run: (emit, s) => emit(kev("monitor_checked", m.method, `${fill(m.label, s)}: nothing new`, { watchId: m.id })) });
   });
-  return t + 800;
+  return t + 300;
 }
 
-// While the replay runs, the Monitors keep checking: a quiet check every couple of seconds.
-function checkSteps(w: SampleWorkspace, steps: Step[], from: number, to: number) {
+// Without a written story, the trends tell one: the first middle or weak one is the minor event, the strong
+// one is the event that passes. A site without trends has no event to show.
+function storyFor(w: SampleWorkspace): SampleStory {
+  if (w.story) return w.story;
   const ms = researchFor(w).monitors;
-  if (!ms.length) return;
-  let i = 0;
-  for (let t = from + 1200; t < to; t += 2600) {
-    const m = ms[i++ % ms.length];
-    steps.push({ at: t, run: (emit, s) => { const x = s.watches.find((x) => x.id === m.id); if (x?.on) emit(kev("monitor_checked", m.method, `${x.label}: nothing new`, { watchId: m.id })); } });
-  }
-}
-
-// A source the trend script reads is what a Monitor fired on: the one that watches its site, else the
-// first Search monitor.
-function fired(s: WsState, w: SampleWorkspace, src: { site: string; url: string; title: string }) {
-  const ms = researchFor(w).monitors.filter((m) => s.watches.find((x) => x.id === m.id)?.on);
-  const own = ms.find((m) => m.kind === "site" && host(m.target).endsWith(src.site.replace(/^www\./, "")));
-  const m = own ?? ms.find((x) => x.method === "Search") ?? ms[0];
-  if (!m) return null;
-  const path = (() => { try { return new URL(src.url).pathname.split("/").filter(Boolean)[0]; } catch { return ""; } })();
-  return kev("monitor_fired", m.method, own ? `New post on /${path || ""}` : `${src.site}: 1 new result`, { watchId: m.id, sourceUrl: src.url });
-}
-
-function buildScript(w: SampleWorkspace): Step[] {
-  const steps: Step[] = [];
-  const start = researchSteps(w, steps);
-  let t = start;
-  const order = [...w.trends].sort((a, b) => (a.strength === "strong" ? 1 : 0) - (b.strength === "strong" ? 1 : 0));
-  order.forEach((st) => {
-    st.sources.forEach((src) => {
-      steps.push({
-        at: t,
-        run: (emit, s) => {
-          if (!siteOn(s, src.site)) {
-            emit(ev("Watcher", "think", `Skipping ${src.site}`, "You switched this source off.", { trendId: st.id }));
-            return;
-          }
-          const prev = s.trends.find((x) => x.id === st.id);
-          const found = [...(prev?.sources ?? []), src as Source];
-          const first = found.length === 1;
-          const tag = inFocus(s, st) ? "In focus · " : "";
-          const f = fired(s, w, src);
-          if (f) emit(f);
-          emit(ev(first ? "Watcher" : "Verifier", "read", first ? `Reading ${src.site}` : `Checking a second source on ${src.site}`,
-            tag + (first ? `Something moved: “${st.title}”` : `Same story, independent site. ${found.length} sources now.`), { sourceUrl: src.url, trendId: st.id }));
-          const parts = st.parts && found.length === st.sources.length ? st.parts : sampleScoreParts(found);
-          const tr: Trend = { id: st.id, title: st.title, kind: st.kind, score: total(parts), parts, why: st.note, status: "watching", sources: found, updatedAt: new Date().toISOString() };
-          upsertTrend(s, tr);
-          emit({ type: "trend", trend: tr });
-        },
-      });
-      t += 1500;
-    });
-    const verdictAt = t;
-    steps.push({
-      at: verdictAt,
-      run: (emit, s) => {
-        const cur = s.trends.find((x) => x.id === st.id);
-        if (!cur) return;
-        if (st.strength === "weak" || cur.score < 50) {
-          const tr: Trend = { ...cur, status: "refused", reason: st.refusal ?? "Too few sources left", updatedAt: new Date().toISOString() };
-          upsertTrend(s, tr);
-          emit({ type: "trend", trend: tr });
-          emit(ev("Verifier", "refuse", "Not proposing", `${tr.reason}. Not confident enough: not proposed.`, { trendId: st.id, score: tr.score }));
-        } else if (st.strength === "middle" || cur.score < 80) {
-          emit(ev("Verifier", "think", "Keeping an eye on it", st.note, { trendId: st.id, score: cur.score }));
-        } else {
-          const tr: Trend = { ...cur, status: "proposed", proposalId: `p-${st.id}`, updatedAt: new Date().toISOString() };
-          upsertTrend(s, tr);
-          emit({ type: "trend", trend: tr });
-          emit(ev("Verifier", "trigger", "Trend confirmed", `${st.note} Score ${cur.score}: making the pack now.`, { trendId: st.id, score: cur.score }));
-        }
-      },
-    });
-    if (st.strength === "strong") {
-      const make = (dt: number, agent: AgentName, action: string, note: (s: WsState) => string) =>
-        steps.push({ at: verdictAt + dt, run: (emit, s) => { if (s.trends.find((x) => x.id === st.id)?.status === "proposed") emit(ev(agent, "make", action, note(s), { trendId: st.id })); } });
-      make(1200, "Writer", "Writing the LinkedIn post", () => `Angle: ${st.angle}`);
-      make(2000, "Video", "Planning the short video", (s) => s.mode.videoTiming === "first"
-        ? "Making it now, before you see the pack. Hook, then the product. No real faces or voices. (SAMPLE)"
-        : "Storyboard and a still only. The clip is made after your yes. (SAMPLE)");
-      make(2600, "Writer", "Writing the X post", () => "Same idea, cut short. All new words, nothing copied.");
-      make(3900, "Writer", "Checking your never list", (s) => `Kept: ${(s.company?.never ?? NEVER).join(" · ")}.`);
-      steps.push({ at: verdictAt + 5200, run: (emit, s) => ready(emit, s, st) });
-      // Making a clip takes a while; the pack waits in a generating state until it is done.
-      steps.push({ at: verdictAt + 5200 + VIDEO_MS, run: (emit, s) => videoDone(emit, s, st) });
-    }
-    t += st.strength === "strong" ? 9000 : 1500;
-  });
-  checkSteps(w, steps, start, t);
-  steps.push({ at: t, run: (emit, s) => { s.replayDone = true; emit(ev("Watcher", "idle", "Watching", "All watches checked. Next check in 10 minutes.")); } });
-  return steps.sort((a, b) => a.at - b.at);
-}
-
-const VIDEO_MS = 14000; // long enough that the next clip starts before this one is done, as when several render at once
-
-// One video at a time: the next one starts only once the one before was decided, so a step that comes
-// early waits and looks again.
-const LATER = 1500;
-function later(f: (emit: (m: LiveMessage) => void, s: WsState) => void) {
-  const active = activeId();
-  setTimeout(() => {
-    if (emitNow && activeId() === active) f(emitNow, load());
-  }, LATER);
-}
-
-function videoDone(emit: (m: LiveMessage) => void, s: WsState, st: SampleTrend) {
-  const p = s.proposals[`p-${st.id}`];
-  if (!p) {
-    if (s.trends.find((x) => x.id === st.id)?.status === "proposed") later((e, s2) => videoDone(e, s2, st));
-    return;
-  }
-  if (!Object.values(p.drafts).some((d) => d?.video?.state === "rendering")) return;
-  const left = VIDEO_MS - (Date.now() - Date.parse(p.createdAt));
-  if (left > 200) {
-    const active = activeId();
-    setTimeout(() => { if (emitNow && activeId() === active) videoDone(emitNow, load(), st); }, left);
-    return;
-  }
-  s.proposals[p.id] = { ...p, drafts: renderVideo(p.drafts, "ready") };
-  emit(ev("Video", "ready", "Video ready", "The clip is made. It waits for your yes. (SAMPLE)", { trendId: st.id }));
-  emit({ type: "proposal", proposal: s.proposals[p.id] });
-}
-
-function ready(emit: (m: LiveMessage) => void, s: WsState, st: SampleTrend) {
-  const pid = `p-${st.id}`;
-  const cur = s.trends.find((x) => x.id === st.id);
-  if (s.proposals[pid] || cur?.status !== "proposed") return; // never reset a decision made on an earlier visit
-  if (Object.values(s.proposals).some((x) => x.status === "draft")) return later((e, s2) => ready(e, s2, st));
-  const c = s.company ?? withNever(wsById(activeId()).company);
-  const lesson = s.learnings[0];
-  const proposal: Proposal = {
-    id: pid, trendId: st.id, title: st.title, why: st.note, score: cur.score, sources: st.sources as Source[],
-    drafts: packFor(st, c, s.mode.videoTiming), priceCredits: PRICE, status: "draft", createdAt: new Date().toISOString(),
-    learnedFrom: lesson ? lesson.text : `Tone from your company card: ${c.tone.charAt(0).toLowerCase() + c.tone.slice(1).replace(/\.$/, "")}.`,
+  const watch = (st: SampleTrend) => (ms.find((m) => m.kind === "site" && host(m.target).endsWith(st.sources[0]?.site ?? "-")) ?? ms[0])?.id ?? "";
+  const judge = (st: SampleTrend) => {
+    const parts = st.parts ?? sampleScoreParts(st.sources);
+    const sites = new Set(st.sources.map((x) => x.site)).size;
+    const reasons = [
+      { text: "on your topic", ok: parts.fit > 0 },
+      { text: sites > 1 ? `${sites} sources agree` : "1 source", ok: sites >= 3 },
+      { text: parts.movement >= 20 ? "still spreading" : "nothing new", ok: parts.movement >= 20 },
+    ];
+    return { watch: watch(st), fired: `${st.sources[0]?.site ?? "the web"}: 1 new result`, event: st.title, sourceUrl: st.sources[0]?.url, score: total(parts), reasons };
   };
-  s.proposals[pid] = proposal;
-  emit(ev("Publisher", "ready", "Waiting for your yes", "Pack ready. Nothing is posted or charged until you accept.", { trendId: st.id }));
-  emit({ type: "proposal", proposal });
-  if (s.mode.mode === "autopilot") setTimeout(() => autopilot(emit, proposal), 900);
+  const no = w.trends.find((x) => x.strength === "middle") ?? w.trends.find((x) => x.strength === "weak");
+  const yes = w.trends.find((x) => x.strength === "strong");
+  return {
+    rejected: no && { ...judge(no), score: Math.min(judge(no).score, THRESHOLD.propose - 1) },
+    fires: yes && { ...judge(yes), score: Math.max(judge(yes).score, THRESHOLD.propose), angle: yes.angle, trend: yes },
+  };
 }
 
-function autopilot(emit: (m: LiveMessage) => void, p: Proposal) {
-  const s = load();
-  const today = new Date().toDateString();
-  const spent = s.wallet.items.filter((x) => x.kind === "accepted" && new Date(x.at).toDateString() === today).reduce((n, x) => n - x.credits, 0);
-  const channel = s.mode.channels[0];
-  if (s.mode.paused || !channel || spent + p.priceCredits > s.mode.dailyBudget || s.wallet.credits < p.priceCredits) {
-    emit(ev("Publisher", "think", "Holding for a human", "Outside the autopilot limits: this one waits for you.", { trendId: p.trendId }));
-    return;
-  }
-  emit(ev("Publisher", "make", "Accepting on autopilot", `Inside today's budget (${spent + p.priceCredits} of ${s.mode.dailyBudget} credits).`, { trendId: p.trendId }));
-  void accept(p.id)
-    .then(() => publish(p.id, channel))
-    .then(() => {
-      const st = load();
-      st.proposals[p.id] = { ...st.proposals[p.id], autopilot: true };
-      persist();
-      emit({ type: "proposal", proposal: st.proposals[p.id] });
-      emit(ev("Publisher", "make", "Published on autopilot (SAMPLE)", `Marked as posted on ${LABEL[channel]}. You can take it down from the pack.`, { trendId: p.trendId }));
-      if (typeof window !== "undefined") window.dispatchEvent(new Event("wallet-changed"));
-    });
-}
-
-let running: { stop: () => void } | null = null;
-let gateOpen: (() => void) | null = null;
-// The open question is answered: a file came in, the user skipped, or the notch said go on.
-export function continueReplay() {
-  gateOpen?.();
-  return Promise.resolve({ ok: true });
-}
-let emitNow: ((m: LiveMessage) => void) | null = null;
-let paused: (() => void)[] = [];
-function flushPaused() {
-  const q = paused;
-  paused = [];
-  q.forEach((f, i) => setTimeout(f, 500 + i * 900));
-}
+// ---- The demo flow (README "Demo flow"): stops that run by themselves, and stops that wait.
+// 1 idle, 2 research (~12 s, by itself), 3 "Any file to add?" (waits for a file or Skip), 4 Monitors set up
+// (by itself), 5 watching (stays until the presenter triggers an event), 6 found something: the decision,
+// 7 making the video, 8 ready, 9 posting. In Review every visible button waits for its click; in Autopilot
+// stops 6 to 9 run by themselves and show no buttons. Step mode makes every self-running stop wait for Next.
+type Pending =
+  | { kind: "next"; go: () => void }
+  | { kind: "ask"; go: () => void }
+  | { kind: "decision"; id: string; go: (make: boolean) => void }
+  | { kind: "approve"; id: string };
+type Flow = { ws: string; pending: Pending | null; watching: boolean; busy: boolean; timers: ReturnType<typeof setTimeout>[]; check?: ReturnType<typeof setInterval> };
+let flow: Flow | null = null;
+let stepMode = false;
+let listener: ((m: LiveMessage) => void) | null = null;
+const VIDEO_MS = 4500; // the sample clip takes a few seconds to make
+const POST_GAP = 900; // the fan-out: one channel after another
 
 const LOG_MAX = 160;
+// Every event is kept, so a view opened later draws what already happened, and passed to the open view.
+function emit(m: LiveMessage) {
+  if (m.type === "activity") {
+    const s = load();
+    s.log = [...(s.log ?? []), m.event].slice(-LOG_MAX);
+    persist();
+  }
+  listener?.(m);
+}
+let emitNow: ((m: LiveMessage) => void) | null = null;
 export function getActivity() {
   return wait(load().log ?? [], 0);
 }
 
-export function startReplay(listener: (m: LiveMessage) => void): () => void {
-  // Every agent event is also kept, so a view opened later can draw what already happened.
-  const onMessage = (m: LiveMessage) => {
-    if (m.type === "activity") {
-      const s = load();
-      s.log = [...(s.log ?? []), m.event].slice(-LOG_MAX);
-      persist();
-    }
-    listener(m);
+function killFlow() {
+  if (!flow) return;
+  flow.timers.forEach(clearTimeout);
+  if (flow.check) clearInterval(flow.check);
+  flow = null;
+}
+const live = (f: Flow) => flow === f && activeId() === f.ws;
+function later(f: Flow, ms: number, run: () => void) {
+  f.timers.push(setTimeout(() => live(f) && run(), ms));
+}
+function runSteps(f: Flow, steps: Step[], then: () => void) {
+  const sorted = [...steps].sort((a, b) => a.at - b.at);
+  sorted.forEach((st) => later(f, st.at, () => st.run(emit, load())));
+  later(f, (sorted[sorted.length - 1]?.at ?? 0) + 50, then);
+}
+function stepGate(f: Flow, then: () => void) {
+  if (!stepMode) return then();
+  f.pending = { kind: "next", go: () => { f.pending = null; then(); } };
+}
+
+function begin(w: SampleWorkspace) {
+  const f: Flow = { ws: activeId(), pending: null, watching: false, busy: false, timers: [] };
+  flow = f;
+  // Stop 1b: where the videos go, asked at once while research runs; Autopilot posts everywhere and asks nothing.
+  const s = load();
+  if (s.mode.mode !== "autopilot") {
+    s.mode = { ...s.mode, channels: [] };
+    persist();
+    emit(ev("Writer", "ask_opened", "Where to post?", "channels"));
+  }
+  const research: Step[] = [];
+  researchSteps(w, research);
+  runSteps(f, research, () => stepGate(f, () => {
+    emit(ev("Writer", "ask_opened", "Any file to add?", "context"));
+    f.pending = {
+      kind: "ask",
+      go: () => {
+        f.pending = null;
+        emit(ev("Writer", "ask_resolved", "Going on", "context"));
+        const ms: Step[] = [];
+        monitorSteps(w, ms);
+        runSteps(f, ms, () => stepGate(f, () => watch(f, w)));
+      },
+    };
+  }));
+}
+
+// Stop 5: calm. The Monitors keep checking and find nothing until the presenter makes something happen.
+function watch(f: Flow, w: SampleWorkspace) {
+  f.watching = true;
+  emit(ev("Watcher", "idle", "Watching", "All quiet."));
+  const ms = researchFor(w).monitors;
+  let i = 0;
+  if (ms.length && !f.check)
+    f.check = setInterval(() => {
+      if (!live(f)) return;
+      const m = ms[i++ % ms.length];
+      const x = load().watches.find((y) => y.id === m.id);
+      if (x?.on) emit(kev("monitor_checked", m.method, `${x.label}: nothing new`, { watchId: m.id }));
+    }, 6000);
+}
+
+// Stop 6: a Monitor fires and Kairos judges it in the open (decision_opened): what happened, the score and
+// its reasons, the verdict. Under 80 it says so and goes back to watching; over 80, Review waits for "Make a
+// video" or "Skip", Autopilot goes on by itself.
+function decide(f: Flow, w: SampleWorkspace, d: SampleDecision, st?: SampleTrend) {
+  const s = load();
+  const m = researchFor(w).monitors.find((x) => x.id === d.watch);
+  if (m && s.watches.find((x) => x.id === m.id)?.on) emit(kev("monitor_fired", m.method, d.fired, { watchId: m.id, sourceUrl: d.sourceUrl }));
+  const worth = d.score >= THRESHOLD.propose && !!st;
+  const id = st?.id ?? `r-${d.watch}`;
+  const tr: Trend = {
+    id, title: st?.title ?? d.event, kind: st?.kind ?? "topic", score: d.score, why: d.angle ?? st?.note, sources: (st?.sources ?? []) as Source[], updatedAt: new Date().toISOString(),
+    status: worth ? "proposed" : "refused", ...(worth ? {} : { reason: "Not worth a video" }),
   };
-  running?.stop();
-  paused = [];
-  emitNow = onMessage;
+  upsertTrend(s, tr);
+  persist();
+  emit({ type: "trend", trend: tr });
+  const auto = s.mode.mode === "autopilot";
+  const opened = ev("Verifier", "decision_opened", worth ? "Make a video" : "Not worth a video", d.event, {
+    trendId: id, score: d.score, watchId: d.watch, sourceUrl: d.sourceUrl, event: d.event, mark: d.mark, reasons: d.reasons,
+    verdict: worth ? "make" : "skip", angle: worth ? d.angle : undefined, auto: worth && auto,
+  });
+  emit(opened);
+  if (!worth || !st) return;
+  const eid = opened.type === "activity" ? opened.event.id : id;
+  f.busy = true;
+  const go = (make: boolean) => {
+    if (f.pending?.kind === "decision") f.pending = null;
+    emit(ev("Verifier", "decision_resolved", make ? "Making a video" : "Skipped", d.event, { trendId: id, verdict: make ? "make" : "skip", findingId: eid }));
+    if (!make) {
+      const cur = load();
+      const t2: Trend = { ...tr, status: "refused", reason: "Skipped", updatedAt: new Date().toISOString() };
+      upsertTrend(cur, t2);
+      persist();
+      emit({ type: "trend", trend: t2 });
+      f.busy = false;
+      return;
+    }
+    later(f, 600, () => {
+      ready(load(), st);
+      later(f, VIDEO_MS, () => videoDone(f, load(), st));
+    });
+  };
+  if (auto) later(f, 1800, () => go(true));
+  else f.pending = { kind: "decision", id: eid, go };
+}
+
+// Stop 7: Higgsfield makes the clip (generating), then stop 8: it waits for a yes, or posts by itself.
+function ready(s: WsState, st: SampleTrend) {
+  const pid = `p-${st.id}`;
+  const cur = s.trends.find((x) => x.id === st.id);
+  if (!cur || s.proposals[pid]) return;
+  const c = s.company ?? withNever(wsById(activeId()).company);
+  const proposal: Proposal = {
+    id: pid, trendId: st.id, title: st.title, why: st.angle, score: cur.score, sources: st.sources as Source[],
+    drafts: packFor(st, c, "first"), priceCredits: PRICE, status: "draft", createdAt: new Date().toISOString(),
+    learnedFrom: `Tone from your company card: ${c.tone ? c.tone.charAt(0).toLowerCase() + c.tone.slice(1).replace(/\.$/, "") : "plain"}.`,
+  };
+  s.proposals[pid] = proposal;
+  s.trends = s.trends.map((x) => (x.id === st.id ? { ...x, proposalId: pid } : x));
+  persist();
+  emit(ev("Video", "make", "Making the video", "Higgsfield is generating the clip. (SAMPLE)", { trendId: st.id }));
+  emit({ type: "proposal", proposal });
+}
+function videoDone(f: Flow, s: WsState, st: SampleTrend) {
+  const p = s.proposals[`p-${st.id}`];
+  if (!p || p.status !== "draft") return;
+  s.proposals[p.id] = { ...p, drafts: renderVideo(p.drafts, "ready") };
+  persist();
+  emit(ev("Video", "ready", "Video ready", "The clip is made. (SAMPLE)", { trendId: st.id }));
+  emit({ type: "proposal", proposal: s.proposals[p.id] });
+  if (s.mode.mode === "autopilot") later(f, 1500, () => void accept(p.id));
+  else f.pending = { kind: "approve", id: p.id };
+}
+
+// Stop 9: after a yes, the post goes out to each channel in turn.
+function fanOut(id: string) {
+  const f = flow;
+  const s = load();
+  const p = s.proposals[id];
+  if (!f || !p) return;
+  if (f.pending?.kind === "approve") f.pending = null;
+  const all = Object.values(s.proposals);
+  const open = s.mode.channels.filter((c) => usedThisWeek(all, c) < (s.mode.cadence?.[c] ?? 1));
+  for (const c of s.mode.channels.filter((c) => !open.includes(c))) emit(ev("Publisher", "think", `${LABEL[c]}: next week`, `This week's ${LABEL[c]} posts are used up, so this one skips it.`, { trendId: p.trendId }));
+  if (!open.length) f.busy = false;
+  open.forEach((c, i) =>
+    later(f, (i + 1) * POST_GAP, () => {
+      void publish(id, c).then((np) => {
+        emit({ type: "proposal", proposal: np });
+        emit(ev("Publisher", "make", `Posted on ${LABEL[c]}`, `“${p.title}” is live on ${LABEL[c]}. (SAMPLE: nothing is really posted)`, { trendId: p.trendId }));
+        if (i === open.length - 1) f.busy = false;
+      });
+    }),
+  );
+}
+
+// The presenter's controls (dock menu, keys, POST /api/notch/simulate).
+export function simulate(kind: "event" | "minor" | "next" | "restart") {
+  const f = flow;
+  const w = wsById(activeId());
+  if (kind === "restart") return replayAgain();
+  if (!f) return Promise.resolve({ ok: false });
+  const story = storyFor(w);
+  if (kind === "next") {
+    const p = f.pending;
+    if (p?.kind === "next" || p?.kind === "ask") p.go();
+    else if (p?.kind === "decision") p.go(true);
+    else if (p?.kind === "approve") void accept(p.id);
+    else if (f.watching && !f.busy) return simulate("event");
+    return Promise.resolve({ ok: true });
+  }
+  if (!f.watching || f.busy) return Promise.resolve({ ok: false });
+  // Below the threshold the person sees nothing: the Monitor only ticks its last check (team, 2026-12-03).
+  if (kind === "minor" && story.rejected) {
+    const m = researchFor(w).monitors.find((x) => x.id === story.rejected?.watch);
+    const x = m && load().watches.find((y) => y.id === m.id);
+    if (m && x?.on) emit(kev("monitor_checked", m.method, `${x.label}: nothing new`, { watchId: m.id }));
+  }
+  if (kind === "event" && story.fires) {
+    const d = story.fires;
+    const st = typeof d.trend === "string" ? w.trends.find((x) => x.id === d.trend) : d.trend;
+    if (st) decide(f, w, d, { ...st, angle: d.angle ?? st.angle });
+  }
+  return Promise.resolve({ ok: true });
+}
+// "Make a video" / "Skip" on the decision card (canvas or notch).
+export function decideEvent(make: boolean, eventId?: string) {
+  const p = flow?.pending;
+  if (p?.kind === "decision" && (!eventId || eventId === p.id)) p.go(make);
+  return Promise.resolve({ ok: true });
+}
+export function setStepMode(on: boolean) {
+  stepMode = on;
+  if (!on && flow?.pending?.kind === "next") flow.pending.go();
+  return Promise.resolve({ ok: true });
+}
+export function getStepMode() {
+  return stepMode;
+}
+// "Where to post?" answered: only these channels get the posts, nothing about channels is asked later.
+export function pickChannels(picked: { channel: Channel; perWeek: number }[]) {
+  const s = load();
+  const ok = picked.filter((x) => ["linkedin", "x", "instagram", "youtube", "tiktok"].includes(x.channel));
+  if (!ok.length) return Promise.reject(new Error("Pick at least one channel."));
+  const cadence = { ...s.mode.cadence, ...Object.fromEntries(ok.map((x) => [x.channel, Math.max(1, Math.min(7, Math.round(x.perWeek) || 1))])) };
+  const handle = `@${host(s.company?.url ?? "").replace(/\./g, "_")}`;
+  const accounts = { ...s.mode.accounts, ...Object.fromEntries(ok.map((x) => [x.channel, handle])) };
+  s.mode = { ...s.mode, channels: ok.map((x) => x.channel), cadence, accounts };
+  persist();
+  emit(ev("Writer", "ask_resolved", "Posting to " + ok.map((x) => `${LABEL[x.channel]} ${cadence[x.channel]}x a week`).join(", "), "channels"));
+  return wait(s.mode, 0);
+}
+// The open question is answered: a file came in, the user skipped, or the notch said go on.
+export function continueReplay() {
+  const p = flow?.pending;
+  if (p?.kind === "ask") p.go();
+  return Promise.resolve({ ok: true });
+}
+
+export function startReplay(onMessage: (m: LiveMessage) => void): () => void {
+  listener = onMessage;
+  emitNow = emit;
   const s = load();
   s.trends.slice().reverse().forEach((trend) => onMessage({ type: "trend", trend }));
   Object.values(s.proposals).forEach((proposal) => onMessage({ type: "proposal", proposal }));
-  if (s.mode.paused) onMessage(ev("Watcher", "idle", "Paused", "Nothing is watched, made or posted until you resume."));
-  if (s.replayDone) {
-    if (!s.mode.paused) onMessage(ev("Watcher", "idle", "Watching", "All watches checked. Next check in 10 minutes."));
-    return () => { emitNow = null; };
-  }
-  if (s.mode.focus) onMessage(ev("Watcher", "think", `Focus: ${s.mode.focus}`, "Matching sources are read first and marked “In focus”. (SAMPLE)"));
-  // Resume where an earlier visit stopped; each step reads the latest state, so a decision made
-  // in the meantime is never overwritten. While paused, steps queue up and run on resume.
-  const active = activeId();
-  const steps = buildScript(wsById(active));
-  const from = s.replayStep ?? 0;
-  const base = from > 0 ? (steps[from]?.at ?? 0) - 300 : 0;
-  let stopped = false;
-  const gateAt = steps.findIndex((x, i) => i >= from && x.gate);
-  const held: (() => void)[] = [];
-  const timers: ReturnType<typeof setTimeout>[] = [];
-  steps.slice(from).forEach((st, k) => {
-    const run = () => {
-      if (stopped || activeId() !== active) return;
-      const cur = load();
-      if (cur.mode.paused) { paused.push(run); return; }
-      st.run(onMessage, cur);
-      cur.replayStep = Math.max(cur.replayStep ?? 0, from + k + 1);
-      persist();
-      if (st.gate) {
-        gateOpen = () => {
-          gateOpen = null;
-          clearTimeout(timeout);
-          onMessage(ev("Writer", "ask_resolved", "Going on", "context"));
-          const t0 = st.at;
-          held.splice(0).forEach((f, i) => timers.push(setTimeout(f, Math.max(0, steps[gateAt + 1 + i].at - t0))));
-        };
-        const timeout = setTimeout(() => gateOpen?.(), ASK_MS);
-        timers.push(timeout);
-      }
-    };
-    if (gateAt >= 0 && from + k > gateAt) held.push(run);
-    else timers.push(setTimeout(run, st.at - base));
-  });
-  const stop = () => { stopped = true; gateOpen = null; timers.forEach(clearTimeout); emitNow = null; };
-  running = { stop };
-  return stop;
+  // The flow lives as long as the page and its company; a view that reconnects only takes over the listening.
+  if (s.company && (!flow || flow.ws !== activeId())) begin(wsById(activeId()));
+  return () => {
+    if (listener === onMessage) listener = null;
+  };
 }

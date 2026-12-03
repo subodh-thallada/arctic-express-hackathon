@@ -34,6 +34,23 @@ export const CREEM_WS: SampleWorkspace = {
       { id: "m-checkout", label: "\u201cagent checkout\u201d", kind: "topic", target: "agent checkout", from: "f-checkout", method: "Search" },
     ],
   },
+  // display-content.md section 2 (SAMPLE). The angle uses only what notes/tracks/creem.md states.
+  story: {
+    rejected: {
+      watch: "m-polar", fired: "New entry: Dashboard bug fixed", event: "Polar: \u201cDashboard bug fixed\u201d", mark: "globe", score: 31,
+      reasons: [{ text: "on your topic", ok: true }, { text: "1 source", ok: false }, { text: "your audience does not care", ok: false }],
+    },
+    fires: {
+      watch: "m-checkout", fired: "4 new results", event: "Agents start paying at checkout", mark: "hackernews", score: 87,
+      reasons: [{ text: "on your topic", ok: true }, { text: "4 sources agree", ok: true }, { text: "your audience asks", ok: true }],
+      angle: "Agents search, buy and receive. You set the limit.",
+      trend: {
+        id: "c-agent-checkout", title: "Agents start paying at checkout", kind: "topic", strength: "strong",
+        note: "SAMPLE: the team's demo story; no checked pages behind it yet.",
+        angle: "Agents search, buy and receive. You set the limit.", sources: [],
+      },
+    },
+  },
   facts: [
     {
       text: "Fee of 3.9% + $0.40 per successful transaction, with no monthly or setup fee.",
