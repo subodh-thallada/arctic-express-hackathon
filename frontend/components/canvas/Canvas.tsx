@@ -2,6 +2,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { LIBRARY, RUN_CLIP, shortDate, type LibraryClip } from "@/lib/library";
 import { Ban, Check, FileText, Flame, Hourglass, Lightbulb, MessageSquare, Package, Pin, Plus, Sparkles, Swords, Users, X, Zap } from "lucide-react";
 import { api, staged, usedThisWeek, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace, type Company } from "@/lib/api";
 import { nextSwungId, wakeDrop } from "./motion/DotField.client";
@@ -117,7 +118,7 @@ const short = (x: string, n = 22) => {
 };
 const TILE = { w: 180, h: 228 };
 // The demo run's clip (team, 2026-12-03): what the Generation tile plays when the run has no clip of its own.
-const RUN_VIDEO = { src: "/videos/main.mp4", poster: "/videos/main.jpg" };
+const RUN_VIDEO = RUN_CLIP;
 const READY = { w: TILE.w, h: TILE.h + 8 + 36 };
 
 // Text widths, so a stack is exactly as wide as its widest row (the mock's fit-content).
@@ -268,7 +269,7 @@ function entriesFor(d: CanvasData, sc: ReturnType<typeof pickScene>, now: number
     row({ id: `ch:${c}`, stack: "distribution", look: on && !empty ? "card" : "ghost", title: chLabel(c), icon: <ChannelMark c={c} />, fresh: on ? (full ? "next week" : `${per}x / week`) : undefined, dot: postedOn.has(c) ? "live" : undefined, pinned: pinnedCh.has(c) });
   }
   void ghostCh;
-  if (empty) return out;
+  // Past is there from the first paint: earlier runs' clips are in the library before any website is entered.
   out.push({ id: "past", stack: "distribution", kind: "past", w: 132, h: 20 + 8 + 84, title: "Past", icon: null });
   return out;
 }
@@ -279,6 +280,7 @@ export function Canvas() {
   const fromStart = params.get("build") === "1";
   const [step, setStep] = useState(params.get("step") === "1");
   const [replanning, setReplanning] = useState(false);
+  const [library, setLibrary] = useState(false);
   useEffect(() => {
     if (step) void api.setStepMode(true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -624,6 +626,11 @@ export function Canvas() {
   // Questions are asked in one place, the card above the dock (043): the found trend's, then the finished video's.
   const awaiting = !!opened && opened.verdict === "make" && !opened.auto && !answer;
   const badge = cardState && firstMon ? { x: monStack.x + monStack.w + 20, y: firstMon.b.y + 28 - 16 } : null;
+  // What Past holds: this run's posted videos, newest first, then the library of earlier runs.
+  const past: LibraryClip[] = [
+    ...scene.posted.map((p) => ({ ...RUN_CLIP, id: p.id, trend: p.title, score: data.activity.find((e) => e.kind === "decision_opened" && e.trendId === p.trendId)?.score, date: new Date(now).toISOString().slice(0, 10), channels: (p.published ?? []).map((x) => x.channel) })),
+    ...LIBRARY,
+  ];
   const wires: Wire[] = [];
   const wire = (id: string, a: [number, number], b: [number, number], on?: boolean, draw?: string, ghost?: boolean) => wires.push({ id, d: curve(a, b), a, b, on, draw, ghost });
   for (const x of all.values()) {
@@ -846,12 +853,13 @@ export function Canvas() {
                 )}
                 {r.kind === "past" && (
                   <>
-                    <div className={`${s.eb} ${eyebrow.eyebrow}`} style={{ position: "relative" }}><I n="layers" />Past</div>
-                    <div className={s.pile} data-empty={scene.posted.length === 0 || undefined} style={{ marginTop: 8 }}>
-                      <i style={{ left: 6, transform: "rotate(-9deg)", background: "var(--past-1)" }} />
-                      <i style={{ left: 40, top: 6, transform: "rotate(2deg)", background: "var(--past-2)" }} />
-                      <i style={{ left: 74, transform: "rotate(10deg)", background: "var(--past-3)" }} />
-                    </div>
+                    <div className={`${s.eb} ${eyebrow.eyebrow}`} style={{ position: "relative" }}><I n="layers" />Past<span className={s.nm}>{past.length} {past.length === 1 ? "video" : "videos"}</span></div>
+                    <button type="button" className={s.pile} data-past="" aria-label={`Open the library, ${past.length} videos`} title="Open the library" style={{ marginTop: 8 }} onPointerDown={(e) => e.stopPropagation()} onClick={() => setLibrary(true)}>
+                      {/* The newest clip lies on top, to the right. */}
+                      {past.slice(0, 3).reverse().map((c, i, shown) => (
+                        <i key={c.id} style={{ left: [6, 40, 74][i + 3 - shown.length], top: i + 3 - shown.length === 1 ? 6 : undefined, transform: `rotate(${[-9, 2, 10][i + 3 - shown.length]}deg)`, backgroundImage: `url(${c.poster})` }} />
+                      ))}
+                    </button>
                   </>
                 )}
               </div>
