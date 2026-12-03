@@ -246,7 +246,7 @@ export const KEENABLE_WS: SampleWorkspace = {
     trends: {
       "m-google": { title: "Google Custom Search API ends January 1", evidence: "28 days left · 340 comments on Hacker News today" },
       "m-hn": { title: "Developers asking for a replacement", evidence: "62 new threads this week" },
-      "m-webdev": { title: "Brave raises API prices", evidence: "on r/webdev" },
+      "m-webdev": { title: "Search API pricing compared", evidence: "threads on Hacker News and Reddit" },
     },
   },
   // The run the demo shows: Google's notice crosses the line. The angle is the run video's own words.
