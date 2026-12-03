@@ -1,6 +1,6 @@
 # Kairos
 
-> Status: draft for the team to finalise, 2026-12-03. **Kairos** is a working name, not yet confirmed (see "Name").
+> Status: draft for the team to finalise, 2026-12-03. The name **Kairos** is chosen by the team (see "Name").
 > Longer material: research in [notes/research/](notes/research/), the earlier build-level description in [notes/research/product-build-detail.md](notes/research/product-build-detail.md).
 
 ## One line
@@ -9,15 +9,9 @@ Kairos is the first to spot it and the fastest to post it: an AI marketing agenc
 
 ## Name
 
-Working name: **Kairos**, the Greek word for the right moment: the instant in which acting counts. Chronos is time passing; kairos is the moment you must not miss. That is the product in one word.
+**Kairos**, the Greek word for the right moment: the instant in which acting counts. Chronos is time passing; kairos is the moment you must not miss. That is the product in one word.
 
-Other candidates in the same direction (a Greek word that says what the product is):
-- **Eosphor**: the morning star, "the bringer of dawn", the first light to appear. Fits the team name First Light.
-- **Skopos**: the watcher, the lookout; also "the aim".
-- **Proto**: first.
-- **Tachys**: swift.
-
-Not checked: whether any of these is free as a domain or a trademark. OPEN until someone looks.
+Not checked: whether the name is free as a domain or a trademark. The logo is not decided.
 
 ## The problem
 
@@ -53,9 +47,11 @@ The product must be easy, minimal, and understood in seconds. Four screens, noth
 
 ### 2. Live
 
-- **The one thing to understand:** the agency is working for you right now.
+- **The one thing to understand:** the agency is working for you right now, and you can see how it decides.
+- This is the dashboard, the heart of the product: every agent tracked all the time, the sources in the open, the reasoning visible.
 - Left: one lane per agent (Watcher, Verifier, Writer, Video, Publisher). Each shows one line of what it is doing now, the source it is reading as a link, and a short note of what it thinks.
-- Right: the trends under watch, each with a score that moves.
+- Right: the trends under watch, each with a score that moves. Open a trend to see how the agents decided: the four parts of the score, each source, and the reason in one line.
+- Sources are yours to decide: switch a competitor, topic or community on or off, or add one, from the same screen.
 - **The trigger:** when a trend passes the threshold its row lights up, the lanes switch to making the content, and a card slides in: "Ready for you".
 - Weak signals stay visible: "Not confident enough: not proposed".
 - **Declined today**, always on screen: a small ledger such as "9 trends seen. 2 proposed. 7 declined: one source only; needs a real person's face; off brand." Showing what it refused is what makes the agents trustworthy, and no tool we read today does it.
@@ -153,8 +149,7 @@ Against the five criteria (20 each), an honest guess is the low 60s out of 100: 
 
 ## Open questions
 
-1. **Name.** Kairos, or one of the others.
-2. **Plan sizes and prices**, the price of a yes for a post and for a video, and whether unused credits carry over.
-3. **Is the video made before Accept** (better card, we pay for rejects) **or after** (cheaper, a short wait).
-4. **Which channels post for real today** (recommendation: LinkedIn and X from the team's own accounts).
-5. **Which CREEM extras are tried** beyond the core (recommendation: licence key first, then affiliates).
+1. **Plan sizes and prices**, the price of a yes for a post and for a video, and whether unused credits carry over.
+2. **Is the video made before Accept** (better card, we pay for rejects) **or after** (cheaper, a short wait).
+3. **Which channels post for real today** (recommendation: LinkedIn and X from the team's own accounts).
+4. **Which CREEM extras are tried** beyond the core (recommendation: licence key first, then affiliates).
