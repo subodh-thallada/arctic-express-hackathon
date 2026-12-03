@@ -150,12 +150,19 @@ export default function Live() {
 
           {ready.length > 0 && (
             <div className={s.readyStack}>
-              {ready.map((p) => (
+              {ready.slice(0, 1).map((p) => (
                 <Link key={p.id} href={`/proposal/${p.id}`} className={`glass ${s.ready}`}>
                   <span className="eyebrow" style={{ color: "var(--accent)" }}>Ready for you</span>
                   <h3>{p.title}</h3>
                   <p className="muted">Posts for {Object.keys(p.drafts).length} channels{Object.values(p.drafts).some((d) => d?.video) ? " and a short clip" : ""}. {p.priceCredits} credit{p.priceCredits === 1 ? "" : "s"} if you accept, free to reject.</p>
                   <span className="btn btn-primary">Review it →</span>
+                </Link>
+              ))}
+              {ready.slice(1).map((p) => (
+                <Link key={p.id} href={`/proposal/${p.id}`} className={`glass ${s.readySmall}`}>
+                  <span className="eyebrow">Also ready</span>
+                  <span className={s.readySmallTitle}>{p.title}</span>
+                  <span className={s.status}>Review →</span>
                 </Link>
               ))}
             </div>

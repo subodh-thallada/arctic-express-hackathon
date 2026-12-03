@@ -54,6 +54,8 @@
 }
 .ready h3 { font-size: 1.25rem; font-weight: 400; }
 .ready :global(.btn) { justify-self: start; margin-top: 6px; }
+.readySmall { display: flex; align-items: center; gap: 14px; padding: 12px 18px; text-decoration: none; color: inherit; animation: rowIn 420ms var(--enter) both; }
+.readySmallTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes slideIn { from { opacity: 0; transform: translateX(40px) scale(0.98); } }
 
 .footnote { font-size: 0.82rem; max-width: 760px; }
