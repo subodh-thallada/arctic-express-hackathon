@@ -51,7 +51,7 @@ export function KnowledgeMap({ posted }: { posted: boolean }) {
   ], [map, byId]);
   const centres = useMemo(() => new Map(map.nodes.filter((n) => n.label === "below").map((n) => [n.id, { x: n.x, y: n.y }])), [map]);
   const sel = picked ? map.shown.get(picked) : undefined;
-  const near = (id: string, l: { from: string; to: string }) => picked !== null && (l.from === picked || l.to === picked || l.from === id);
+  const near = (l: { from: string; to: string }) => picked !== null && (l.from === picked || l.to === picked);
   const zoomBy = (f: number) => moveCamera(zoomAt(camera, { x: size.width / 2, y: size.height / 2 }, f), true);
 
   return (
@@ -89,7 +89,7 @@ export function KnowledgeMap({ posted }: { posted: boolean }) {
           <div className={styles.graphCardWorld} style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` }}>
             <svg className={styles.graphLinks} width="1" height="1" overflow="visible" aria-hidden>
               {lines.map((l) => {
-                const lit = near(l.from, l);
+                const lit = near(l);
                 return <path key={l.id} d={l.d} data-kind={l.kind} data-lit={lit} data-dim={picked !== null && !lit} vectorEffect="non-scaling-stroke" />;
               })}
               {map.dots.map((id, i) => {

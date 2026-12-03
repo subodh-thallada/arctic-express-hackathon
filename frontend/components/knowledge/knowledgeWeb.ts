@@ -45,6 +45,7 @@ export type Shown = Readonly<{ name: string; detail?: string; mark?: string; ico
 export type KnowledgeMap = KnowledgeWeb & Readonly<{ shown: ReadonlyMap<string, Shown>; dots: readonly string[]; things: number; runs: number }>;
 
 const PAST_RUNS = 4;
+const TREND = "Google Custom Search API ends January 1 · 87";
 /** An open list shows this many and folds the rest into one "N more" row, as their lists stay short. */
 const LIST_MAX = 2;
 
@@ -70,21 +71,23 @@ export function knowledgeMap(posted: boolean): KnowledgeMap {
     { id: "sells", kind: "group", x: -230, y: -330, show: { name: `What it sells · ${sells.length}`, detail: "Keenable", icon: "box", facts: sells }, list: { side: "left", rows: shortList(sells) } },
     { id: "competitors", kind: "group", x: 250, y: -330, show: { name: "Competitors · 3", detail: "Keenable", icon: "swords", facts: ["Exa", "Tavily", "Brave"] },
       list: { side: "right", rows: [{ name: "Exa", mark: "/brand/exa.png", facts: [] }, { name: "Tavily", mark: "/brand/tavily.png", facts: [] }, { name: "Brave", mark: "/brand/brave.png", facts: [] }] } },
-    { id: "google", kind: "tool", x: -420, y: -140, show: { name: "Google", detail: "Source · deprecation notice", mark: "/brand/google.png", facts: ["Google Custom Search API ends January 1 · 87"] } },
+    // This run's trend hangs off its source once the run has posted (189); before, Google is only watched.
+    { id: "google", kind: "tool", x: -420, y: -140, show: { name: "Google", detail: "Source · deprecation notice", mark: "/brand/google.png", facts: posted ? [TREND] : [] },
+      ...(posted ? { list: { side: "left" as const, rows: [{ name: TREND, mark: "/brand/google.png", facts: [], fresh: true }] } } : {}) },
     { id: "hn", kind: "tool", x: -480, y: 100, show: { name: "Hacker News", detail: "Source", mark: "/brand/hackernews.svg", facts: ["Developers asking for a replacement · 62", "Search API pricing compared"] } },
     { id: "learnings", kind: "group", x: -300, y: 290, show: { name: `Learnings · ${learnings.length}`, detail: "from what was posted", icon: "bulb", facts: learnings, fresh: posted } },
     { id: "linkedin", kind: "tool", x: -120, y: 340, show: { name: "LinkedIn", detail: "Channel", mark: "/brand/linkedin.svg", facts: [] } },
     { id: "instagram", kind: "tool", x: 110, y: 360, show: { name: "Instagram", detail: "Channel", mark: "/brand/instagram.svg", facts: [] } },
     { id: "creem", kind: "tool", x: 340, y: 400, show: { name: "CREEM", detail: "Tool · payments", mark: "/brand/creem.svg", facts: [] } },
     { id: "higgsfield", kind: "tool", x: 400, y: 70, show: { name: "Higgsfield", detail: "Tool · video", mark: "/brand/higgsfield.png", facts: [] } },
-    { id: "tiktok", kind: "tool", x: 650, y: -80, show: { name: "TikTok", detail: "Reference · @pagolink", mark: "/brand/tiktok.svg", facts: ["PagoLink.co on TikTok, the reference for this run's video"] } },
+    ...(posted ? [{ id: "tiktok", kind: "tool" as const, x: 650, y: -80, show: { name: "TikTok", detail: "Reference · @pagolink", mark: "/brand/tiktok.svg", facts: ["PagoLink.co on TikTok, the reference for this run's video"], fresh: true } }] : []),
     { id: "videos", kind: "group", x: 540, y: 250, show: { name: `Videos · ${videos.length}`, detail: "Higgsfield", icon: "play", facts: videos, fresh: posted },
       list: { side: "right", rows: shortList(videos, (_, i) => (posted && i === 0 ? { fresh: true } : {})) } },
   ];
   const joins: [string, string, WebLinkKind][] = [
     [HUB_ID, "keenable", "works"], [HUB_ID, "google", "works"], [HUB_ID, "hn", "works"], [HUB_ID, "higgsfield", "works"],
     [HUB_ID, "linkedin", "works"], [HUB_ID, "instagram", "works"], [HUB_ID, "creem", "works"], [HUB_ID, "learnings", "works"],
-    ["keenable", "sells", "belongs"], ["keenable", "competitors", "belongs"], ["higgsfield", "tiktok", "belongs"], ["higgsfield", "videos", "belongs"],
+    ["keenable", "sells", "belongs"], ["keenable", "competitors", "belongs"], ...(posted ? [["higgsfield", "tiktok", "belongs"] as [string, string, WebLinkKind]] : []), ["higgsfield", "videos", "belongs"],
   ];
 
   const nodes: WebNode[] = [], links: WebLink[] = [], shown = new Map<string, Shown>();

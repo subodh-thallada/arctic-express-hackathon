@@ -24,9 +24,13 @@ describe("knowledgeMap", () => {
     for (const d of m.dots) expect(m.links.some((l) => l.id === d)).toBe(true);
     for (const n of m.nodes) expect(n.members.length).toBeLessThanOrEqual(3);
   });
-  it("adds the run's video and one learning once the run is posted", () => {
+  it("fills in the run once it is posted: its video, its trend, its reference and one learning", () => {
     const before = knowledgeMap(false), after = knowledgeMap(true);
-    expect(after.things).toBe(before.things + 2);
+    expect(after.things).toBe(before.things + 4);
+    expect(before.nodes.some((n) => n.id === "tiktok")).toBe(false);
+    expect(after.shown.get("tiktok")?.detail).toBe("Reference · @pagolink");
+    expect(after.shown.get("google:0")?.name).toBe("Google Custom Search API ends January 1 · 87");
+    expect(after.shown.get("learnings")?.name).toBe("Learnings · 4");
     expect([before.runs, after.runs]).toEqual([4, 5]);
     expect(after.shown.get("videos:0")?.name).toBe("Google Custom Search API ends January 1 · video");
     expect(after.shown.get("videos")?.name).toBe("Videos · 5");
