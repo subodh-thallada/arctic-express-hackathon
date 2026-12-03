@@ -212,6 +212,11 @@ dropped.
 
 ### Demo flow
 
+Wired or not, the canvas runs this flow on the built-in store (`staged` in `lib/api.ts`), so every stop, key
+and scripted line works against the deployed backend too; with `NEXT_PUBLIC_API_BASE` set, the website's real
+`POST /api/company/read` starts alongside and is never waited on (8 s, errors ignored). `NEXT_PUBLIC_STAGED=0`
+turns the staging off and talks to the backend alone.
+
 The sample replay runs the demo as stops. Some move on by themselves; every stop that shows a button waits for
 its click (Review). In Autopilot nothing asks and nothing waits: the decision, the video and the post run by
 themselves and the notch speaks up only on `posted`.

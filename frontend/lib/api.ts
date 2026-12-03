@@ -193,6 +193,10 @@ const RAW = process.env.NEXT_PUBLIC_API_BASE ?? "";
 // live stream stay on one origin (D-014).
 const BASE = RAW === "same-origin" ? "" : RAW;
 export const isSample = RAW === "";
+// Wired or not, the demo runs the staged flow (every stop, the presenter's keys, the scripted content) on the
+// built-in store, so it always runs end to end; the real backend is called alongside where it is wired in
+// (README "Demo flow"). NEXT_PUBLIC_STAGED=0 turns the staging off and talks to the backend alone.
+export const staged = isSample || process.env.NEXT_PUBLIC_STAGED !== "0";
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -211,52 +215,60 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const api = {
-  readSite: (url: string) => (isSample ? sample.readSite(url) : call<Company>("/api/company/read", { url })),
-  saveCompany: (c: Company) => (isSample ? sample.saveCompany(c) : call<Company>("/api/company", c)),
-  getCompany: () => (isSample ? sample.getCompany() : call<Company | null>("/api/company")),
+  readSite: (url: string) => {
+    // Wired: the real read starts too, but the flow never waits on it (8 s, errors swallowed).
+    if (staged && !isSample) {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 8000);
+      void fetch(`${BASE}/api/company/read`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }), signal: ctl.signal }).catch(() => undefined).finally(() => clearTimeout(t));
+    }
+    return staged ? sample.readSite(url) : call<Company>("/api/company/read", { url });
+  },
+  saveCompany: (c: Company) => (staged ? sample.saveCompany(c) : call<Company>("/api/company", c)),
+  getCompany: () => (staged ? sample.getCompany() : call<Company | null>("/api/company")),
 
-  getTrends: () => (isSample ? sample.getTrends() : call<Trend[]>("/api/trends")),
-  getProposal: (id: string) => (isSample ? sample.getProposal(id) : call<Proposal>(`/api/proposals/${id}`)),
+  getTrends: () => (staged ? sample.getTrends() : call<Trend[]>("/api/trends")),
+  getProposal: (id: string) => (staged ? sample.getProposal(id) : call<Proposal>(`/api/proposals/${id}`)),
   accept: (id: string) =>
-    isSample ? sample.accept(id) : call<{ proposal: Proposal; wallet: Wallet; charge?: Charge }>(`/api/proposals/${id}/accept`, {}),
+    staged ? sample.accept(id) : call<{ proposal: Proposal; wallet: Wallet; charge?: Charge }>(`/api/proposals/${id}/accept`, {}),
   reject: (id: string, reason: string) =>
-    isSample ? sample.reject(id, reason) : call<Proposal>(`/api/proposals/${id}/reject`, { reason }),
+    staged ? sample.reject(id, reason) : call<Proposal>(`/api/proposals/${id}/reject`, { reason }),
   editDraft: (id: string, channel: Channel, text: string) =>
-    isSample ? sample.editDraft(id, channel, text) : call<Proposal>(`/api/proposals/${id}/edit`, { channel, text }),
-  takeDown: (id: string) => (isSample ? sample.takeDown(id) : call<Proposal>(`/api/proposals/${id}/takedown`, {})),
-  getMissed: () => (isSample ? sample.getMissed() : call<Missed[]>("/api/missed")),
+    staged ? sample.editDraft(id, channel, text) : call<Proposal>(`/api/proposals/${id}/edit`, { channel, text }),
+  takeDown: (id: string) => (staged ? sample.takeDown(id) : call<Proposal>(`/api/proposals/${id}/takedown`, {})),
+  getMissed: () => (staged ? sample.getMissed() : call<Missed[]>("/api/missed")),
   publish: (id: string, channel: Channel) =>
-    isSample ? sample.publish(id, channel) : call<Proposal>(`/api/proposals/${id}/publish`, { channel }),
+    staged ? sample.publish(id, channel) : call<Proposal>(`/api/proposals/${id}/publish`, { channel }),
 
-  getWatches: () => (isSample ? sample.getWatches() : call<Watch[]>("/api/watches")),
-  setWatch: (id: string, on: boolean) => (isSample ? sample.setWatch(id, on) : call<Watch[]>(`/api/watches/${id}`, { on })),
-  addWatch: (target: string) => (isSample ? sample.addWatch(target) : call<Watch[]>("/api/watches", { target })),
-  pinWatch: (id: string, pinned: boolean) => (isSample ? sample.pinWatch(id, pinned) : call<Watch[]>(`/api/watches/${id}/pin`, { pinned })),
-  getKnowledge: () => (isSample ? sample.getKnowledge() : call<Knowledge[]>("/api/knowledge")),
-  addKnowledge: (text: string) => (isSample ? sample.addKnowledge(text) : call<Knowledge[]>("/api/knowledge", { text })),
-  removeKnowledge: (id: string) => (isSample ? sample.removeKnowledge(id) : call<Knowledge[]>(`/api/knowledge/${id}/remove`, {})),
-  pinKnowledge: (id: string, pinned: boolean) => (isSample ? sample.pinKnowledge(id, pinned) : call<Knowledge[]>(`/api/knowledge/${id}/pin`, { pinned })),
-  getDrops: () => (isSample ? sample.getDrops() : call<Drop[]>("/api/drops")),
-  addDrop: (d: { kind: DropKind; name: string; detail?: string }) => (isSample ? sample.addDrop(d) : call<Drop[]>("/api/drops", d)),
-  removeDrop: (id: string) => (isSample ? sample.removeDrop(id) : call<Drop[]>(`/api/drops/${id}/remove`, {})),
+  getWatches: () => (staged ? sample.getWatches() : call<Watch[]>("/api/watches")),
+  setWatch: (id: string, on: boolean) => (staged ? sample.setWatch(id, on) : call<Watch[]>(`/api/watches/${id}`, { on })),
+  addWatch: (target: string) => (staged ? sample.addWatch(target) : call<Watch[]>("/api/watches", { target })),
+  pinWatch: (id: string, pinned: boolean) => (staged ? sample.pinWatch(id, pinned) : call<Watch[]>(`/api/watches/${id}/pin`, { pinned })),
+  getKnowledge: () => (staged ? sample.getKnowledge() : call<Knowledge[]>("/api/knowledge")),
+  addKnowledge: (text: string) => (staged ? sample.addKnowledge(text) : call<Knowledge[]>("/api/knowledge", { text })),
+  removeKnowledge: (id: string) => (staged ? sample.removeKnowledge(id) : call<Knowledge[]>(`/api/knowledge/${id}/remove`, {})),
+  pinKnowledge: (id: string, pinned: boolean) => (staged ? sample.pinKnowledge(id, pinned) : call<Knowledge[]>(`/api/knowledge/${id}/pin`, { pinned })),
+  getDrops: () => (staged ? sample.getDrops() : call<Drop[]>("/api/drops")),
+  addDrop: (d: { kind: DropKind; name: string; detail?: string }) => (staged ? sample.addDrop(d) : call<Drop[]>("/api/drops", d)),
+  removeDrop: (id: string) => (staged ? sample.removeDrop(id) : call<Drop[]>(`/api/drops/${id}/remove`, {})),
   // The last agent events, oldest first (the live stream only carries what happens from now on).
-  getActivity: () => (isSample ? sample.getActivity() : call<ActivityEvent[]>("/api/activity")),
-  getLearnings: () => (isSample ? sample.getLearnings() : call<Learning[]>("/api/learnings")),
+  getActivity: () => (staged ? sample.getActivity() : call<ActivityEvent[]>("/api/activity")),
+  getLearnings: () => (staged ? sample.getLearnings() : call<Learning[]>("/api/learnings")),
 
   // Workspaces: the demo switches between ready ones. A backend with one workspace may return [].
-  getWorkspaces: () => (isSample ? sample.getWorkspaces() : call<{ active: string; list: Workspace[] }>("/api/workspaces")),
+  getWorkspaces: () => (staged ? sample.getWorkspaces() : call<{ active: string; list: Workspace[] }>("/api/workspaces")),
   selectWorkspace: (id: string) =>
-    isSample ? sample.selectWorkspace(id) : call<{ active: string; list: Workspace[] }>("/api/workspaces/select", { id }),
+    staged ? sample.selectWorkspace(id) : call<{ active: string; list: Workspace[] }>("/api/workspaces/select", { id }),
 
-  getWallet: () => (isSample ? sample.getWallet() : call<Wallet>("/api/wallet")),
+  getWallet: () => (staged ? sample.getWallet() : call<Wallet>("/api/wallet")),
   // Returns the CREEM checkout URL to open. Sample: a labelled TEST step, no real payment.
-  topUp: () => (isSample ? sample.topUp() : call<{ checkoutUrl: string; test: boolean }>("/api/wallet/topup", {})),
-  getMode: () => (isSample ? sample.getMode() : call<Mode>("/api/mode")),
-  setMode: (m: Mode) => (isSample ? sample.setMode(m) : call<Mode>("/api/mode", m)),
+  topUp: () => (staged ? sample.topUp() : call<{ checkoutUrl: string; test: boolean }>("/api/wallet/topup", {})),
+  getMode: () => (staged ? sample.getMode() : call<Mode>("/api/mode")),
+  setMode: (m: Mode) => (staged ? sample.setMode(m) : call<Mode>("/api/mode", m)),
 
   // Live agents and trends. Backend: SSE at /api/live. Returns a stop function.
   live(onMessage: (m: LiveMessage) => void): () => void {
-    if (isSample) return sample.startReplay(onMessage);
+    if (staged) return sample.startReplay(onMessage);
     const es = new EventSource(BASE + "/api/live");
     es.onmessage = (e) => {
       try {
@@ -270,15 +282,15 @@ export const api = {
   // Sample only: restart the scripted replay from the beginning.
   resetSample: () => sample.reset(),
   // Replays the stored day of events (labelled REPLAY on screen); a backend answers POST /api/replay.
-  replay: () => (isSample ? sample.replayAgain() : call<{ ok: boolean }>("/api/replay", {})),
+  replay: () => (staged ? sample.replayAgain() : call<{ ok: boolean }>("/api/replay", {})),
   // Answer the open "Any file to add?" question and go on (the backend has no such pause yet).
-  continueReplay: () => (isSample ? sample.continueReplay() : Promise.resolve({ ok: true })),
+  continueReplay: () => (staged ? sample.continueReplay() : Promise.resolve({ ok: true })),
   // The demo flow's presenter controls and its waiting buttons (README "Demo flow"); sample replay only, the
   // backend has no scripted flow yet.
-  simulate: (what: "event" | "minor" | "next" | "restart") => (isSample ? sample.simulate(what) : Promise.resolve({ ok: false })),
-  decideEvent: (make: boolean, eventId?: string) => (isSample ? sample.decideEvent(make, eventId) : Promise.resolve({ ok: false })),
-  setStepMode: (on: boolean) => (isSample ? sample.setStepMode(on) : Promise.resolve({ ok: false })),
-  pickChannels: (picked: { channel: Channel; perWeek: number }[]) => (isSample ? sample.pickChannels(picked) : Promise.resolve(null)),
+  simulate: (what: "event" | "minor" | "next" | "restart") => (staged ? sample.simulate(what) : Promise.resolve({ ok: false })),
+  decideEvent: (make: boolean, eventId?: string) => (staged ? sample.decideEvent(make, eventId) : Promise.resolve({ ok: false })),
+  setStepMode: (on: boolean) => (staged ? sample.setStepMode(on) : Promise.resolve({ ok: false })),
+  pickChannels: (picked: { channel: Channel; perWeek: number }[]) => (staged ? sample.pickChannels(picked) : Promise.resolve(null)),
   // Sample only: stands in for the CREEM test checkout plus its webhook.
   sampleCompleteTopUp: () => sample.completeTestTopUp(),
 };

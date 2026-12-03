@@ -2,7 +2,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Ban, Check, FileText, Hourglass, Lightbulb, Pin, Plus, Sparkles, X, Zap } from "lucide-react";
-import { api, isSample, usedThisWeek, CADENCES, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace, type Company } from "@/lib/api";
+import { api, staged, usedThisWeek, CADENCES, CHANNELS, REJECT_REASONS, THRESHOLD, type ActivityEvent, type Channel, type Knowledge, type Proposal, type Watch, type Workspace, type Company } from "@/lib/api";
 import { nextSwungId, wakeDrop } from "./motion/DotField.client";
 import { useWebMotion } from "./motion/useWebMotion";
 import { shownAt } from "./motion/webMotion";
@@ -275,7 +275,7 @@ export function Canvas() {
   const startRef = useRef<(url: string) => void>(() => undefined);
   // Restart: back to the empty canvas, as on a fresh load (presenter menu, R, or the notch).
   const restart = useCallback(async () => {
-    if (isSample) api.resetSample();
+    if (staged) api.resetSample();
     else await api.replay();
     fitted.current = false;
     reload();
