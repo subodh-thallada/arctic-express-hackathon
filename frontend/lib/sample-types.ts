@@ -24,7 +24,7 @@ export type SampleWorkspace = {
   trends: SampleTrend[];
   research?: SampleResearch; // what Keenable finds when it reads the site; derived from the company if absent
   // The Patterns panel: each Monitor's trend in a few words, and the running counts (SAMPLE, team's stand-ins).
-  patterns?: { titles: Record<string, string>; stats?: { sources: number; posts: number; references: number } };
+  patterns?: { trends: Record<string, { title: string; evidence: string }>; stats?: { sources: number; posts: number; references: number } };
   story?: SampleStory; // what the Monitors bring in during the replay; derived from the trends if absent
 };
 // One event a Monitor brings in and how Kairos judges it. A video needs 80 or more (THRESHOLD.propose).

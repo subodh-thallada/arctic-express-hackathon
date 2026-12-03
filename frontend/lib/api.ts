@@ -148,7 +148,8 @@ export type Watch = {
   heat?: number;
   direction?: "up" | "flat" | "down";
   points?: number[]; // the heat at each check, oldest first (the Patterns sparkline)
-  trend?: string; // the trend it watches, in a few words ("Agent checkout")
+  trend?: string; // the trend it watches, in plain words
+  evidence?: string; // one grey line of why it is moving ("312 comments today, your competitor")
   label: string;
   kind: "competitor" | "topic" | "community" | "site";
   target: string; // a URL or a search phrase

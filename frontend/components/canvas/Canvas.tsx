@@ -97,8 +97,8 @@ function InsightMark({ k }: { k: Knowledge }) {
   return KN_ICON[k.kind];
 }
 // PATTERNS, above Intelligence and Monitor: the top trends the Monitors are watching right now (124).
-const PAT_H = 132;
-const PAT_ROOM = PAT_H + 28;
+const PAT_H = 168;
+const PAT_ROOM = PAT_H + 36; // 24px clear of the stack labels
 // The two channels Kairos posts to (team, 2026-12-03: LinkedIn and Instagram only).
 const PLAN_CHANNELS: Channel[] = ["linkedin", "instagram"];
 const chLabel = (c: Channel) => CHANNELS.find((x) => x.id === c)?.label.replace(/ Reels?$/, "") ?? c;
@@ -832,7 +832,7 @@ export function Canvas() {
           )}
 
           <Feed events={data.activity} at={feedAt} watches={data.watches} working={working} company={data.company} />
-          <Patterns at={{ x: intel.x, y: -PAT_ROOM, w: monStack.x + monStack.w - intel.x }} watches={data.watches} stats={data.company.stats} activity={data.activity} />
+          <Patterns at={{ x: intel.x, y: -PAT_ROOM, w: monStack.x + monStack.w - intel.x }} watches={data.watches} />
 
           {pop && popAt && (
             <div className={`${s.g} ${s.pop}`} style={{ left: popAt.x, top: popAt.y }} data-ui onPointerDown={(e) => e.stopPropagation()}>
@@ -1142,53 +1142,26 @@ function SimMenu({ step, onStep, onRestart }: { step: boolean; onStep: (on: bool
   );
 }
 
-// PATTERNS: the top three trends the Monitors watch, by heat, each with its sparkline against the line at 80,
-// and three running counts. A faint outline until the Monitors are set up; the sample's numbers are SAMPLE.
-function Patterns({ at, watches, stats, activity }: { at: { x: number; y: number; w: number }; watches: Watch[]; stats?: Company["stats"]; activity: ActivityEvent[] }) {
+// "Trending in your market": the three trends the Monitors watch, hottest first, each with one heat bar
+// against the tick where Kairos makes a video, and one word for where it is going (128).
+function Patterns({ at, watches }: { at: { x: number; y: number; w: number }; watches: Watch[] }) {
   const top = watches.filter((w) => w.on && w.heat !== undefined).sort((a, b) => b.heat! - a.heat!).slice(0, 3);
-  const since = activity.findIndex((e) => e.kind === "idle");
-  const checks = since < 0 ? 0 : activity.slice(since).filter((e) => e.kind === "monitor_checked").length;
-  const counts = stats && top.length ? [[stats.sources + checks, "sources read"], [stats.posts + 3 * checks, "posts scanned"], [stats.references, "references found"]] as const : null;
+  const word = (w: Watch, i: number) => (w.heat! >= THRESHOLD.propose ? "Hot · video" : i === 0 || w.direction === "up" ? "Heating up" : w.heat! >= 30 ? "Warm" : "Cooling");
   return (
     <div className={`${glass.glass} ${s.patterns}`} style={{ position: "absolute", left: at.x, top: at.y, width: at.w, height: PAT_H }} data-empty={top.length ? undefined : ""} data-ui>
-      <div className={s.patHead}><span className={eyebrow.eyebrow}>Patterns</span><span className={s.patSub}>top trends right now</span></div>
-      <div className={s.patBody}>
-        {top.map((w, i) => {
-          const hot = w.heat! >= THRESHOLD.propose;
-          const pts = w.points?.length ? w.points : [w.heat!];
-          const delta = pts[pts.length - 1] - pts[0];
-          return (
-            <div key={w.id} className={s.patTrend} data-hot={hot || undefined}>
-              <span className={s.patTitle} title={w.label}><span className={s.patRank}>{i + 1}</span> {w.trend ?? short(w.label, 24)}</span>
-              <Spark points={pts} />
-              <b className={s.patHeat}>{w.heat}</b>
-              <span className={s.patDelta}>{delta >= 0 ? "+" : ""}{delta} today</span>
-            </div>
-          );
-        })}
-        {counts && (
-          <div className={s.patStats}>
-            {counts.map(([n, l]) => <span key={l}><b>{n}</b> {l}</span>)}
-          </div>
-        )}
-      </div>
+      <div className={s.patHead}><b>Trending in your market</b><span className={s.patSub}>Kairos makes a video when one gets hot enough</span></div>
+      {top.map((w, i) => (
+        <div key={w.id} className={s.patRow} data-hot={w.heat! >= THRESHOLD.propose || undefined} data-word={word(w, i)}>
+          <SourceMark w={w} size={18} />
+          <span className={s.patText}><span className={s.patTitle}>{w.trend ?? w.label}</span>{w.evidence && <small>{w.evidence}</small>}</span>
+          <span className={s.patBar} title={i === 0 ? "the tick is where Kairos makes a video" : undefined}>
+            <i style={{ width: `${w.heat}%` }} />
+            <b style={{ left: `${THRESHOLD.propose}%` }}>{i === 0 && <em>video</em>}</b>
+          </span>
+          <span className={s.patWord}>{word(w, i)}</span>
+        </div>
+      ))}
     </div>
-  );
-}
-
-// A 60x22 sparkline on a 0-100 scale, with a hairline at the line a trend must cross and its last point marked.
-function Spark({ points }: { points: number[] }) {
-  const W = 60, H = 22;
-  const y = (v: number) => H - (Math.max(0, Math.min(100, v)) / 100) * H;
-  const x = (i: number) => (points.length < 2 ? W : (i / (points.length - 1)) * W);
-  const d = points.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  const last = points[points.length - 1];
-  return (
-    <svg className={s.spark2} width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden>
-      <line x1={0} x2={W} y1={y(THRESHOLD.propose)} y2={y(THRESHOLD.propose)} className={s.sparkLine} />
-      <path d={d} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={x(points.length - 1)} cy={y(last)} r={2} fill="currentColor" />
-    </svg>
   );
 }
 

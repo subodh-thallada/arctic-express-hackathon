@@ -35,7 +35,13 @@ export const CREEM_WS: SampleWorkspace = {
     ],
   },
   // The Patterns panel's stand-ins as the team gave them (124), SAMPLE.
-  patterns: { titles: { "m-checkout": "Agent checkout", "m-polar": "Polar usage billing", "m-agentspay": "How agents pay" }, stats: { sources: 38, posts: 214, references: 4 } },
+  patterns: {
+    trends: {
+      "m-checkout": { title: "Agents paying at checkout", evidence: "4 new threads today" },
+      "m-polar": { title: "Polar shipped usage billing", evidence: "312 comments today, your competitor" },
+      "m-agentspay": { title: "How agents pay", evidence: "fading since yesterday" },
+    },
+  },
   // display-content.md section 2 (SAMPLE). The angle uses only what notes/tracks/creem.md states.
   story: {
     rejected: {

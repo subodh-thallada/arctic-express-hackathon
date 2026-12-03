@@ -629,7 +629,8 @@ function monitorSteps(w: SampleWorkspace, steps: Step[]): number {
   const order = [st.fires?.watch, st.rejected?.watch, ...r.monitors.map((m) => m.id)].filter((x, i, a): x is string => !!x && a.indexOf(x) === i);
   const heatOf = (id: string) => {
     const h = startHeat(Math.max(0, order.indexOf(id)));
-    return { ...h, points: history(h), trend: w.patterns?.titles[id] };
+    const p = w.patterns?.trends[id];
+    return { ...h, points: history(h), trend: p?.title, evidence: p?.evidence };
   };
   let t = 0;
   r.monitors.forEach((m) => {
@@ -644,8 +645,6 @@ function monitorSteps(w: SampleWorkspace, steps: Step[]): number {
     t += 500;
     steps.push({ at: t, run: (emit, s) => emit(kev("monitor_checked", m.method, `${fill(m.label, s)}: nothing new`, { watchId: m.id })) });
   });
-  const stats = w.patterns?.stats;
-  if (stats) steps.push({ at: t + 100, run: (_e, s) => { if (s.company) s.company = { ...s.company, stats }; } });
   return t + 300;
 }
 

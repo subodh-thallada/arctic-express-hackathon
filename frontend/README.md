@@ -232,12 +232,12 @@ themselves and the notch speaks up only on `posted`.
 The answer to 1b is a Company row ("3 channels · 1-3x a week") wired into Intelligence; clicking it asks again.
 Below the threshold nothing shows: the Monitor only ticks its last check.
 
-PATTERNS, the panel above Intelligence and Monitor, ranks the top three trends the Monitors watch by heat
-(`Watch.heat`, `direction`, `points[]`, `trend`), each with a sparkline against the line at 80, and three counts
-(`Company.stats {sources, posts, references}`). It is a faint outline until the Monitors are set up; each check
-moves a heat a point or two and adds a point; on the presenter's event the hottest climbs to the decision's
-score (`lib/heat.ts`). The sample's heats (62 / 41 / 18) and counts (38 / 214 / 4, creem.io) are the team's
-SAMPLE stand-ins.
+"Trending in your market", the panel above Intelligence and Monitor, lists the three trends the Monitors watch,
+hottest first: source mark, the trend in plain words (`Watch.trend`), one grey evidence line (`Watch.evidence`),
+one heat bar (`Watch.heat`, 0-100) against a tick at 80 where Kairos makes a video, and one word: Heating up,
+Warm, Cooling, or Hot · video once it crosses. It is a faint outline until the Monitors are set up; each check
+moves a heat a point or two; on the presenter's event the hottest climbs past the tick to the decision's score
+(`lib/heat.ts`). The sample's heats (62 / 41 / 18) and evidence lines are the team's SAMPLE stand-ins.
 
 Presenter controls: the quiet corner button (top right) or keys — Space or → next step, E something happens,
 R restart. Step mode (`?step=1`, or the menu) holds every stop that would move by itself until Next step.
