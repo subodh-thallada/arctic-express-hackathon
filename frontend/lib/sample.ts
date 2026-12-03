@@ -581,7 +581,8 @@ const kev = (kind: ActivityEvent["kind"], method: ActivityEvent["method"], resul
 // working at once, so a black working row is always on screen while research runs (the longest phase,
 // ~12 s). Each call ends with its count in the feed and, for some, an insight row; then the Monitors start,
 // each from the insight that caused it.
-const CALL_MS = [2100, 1700, 2400, 1900, 2200, 1800, 2300, 2000, 1900];
+// Research takes at least 12 s with four calls at once (136): each call 3.4-4.4 s.
+const CALL_MS = [4000, 3400, 4400, 3700, 4100, 3500, 4300, 3800, 3600];
 function researchSteps(w: SampleWorkspace, steps: Step[]): number {
   const r = researchFor(w);
   const fill = (x: string, s: WsState) => x.replaceAll("{site}", host(s.company?.url ?? w.company.url)).replaceAll("{name}", s.company?.name ?? w.company.name);
@@ -632,9 +633,10 @@ function monitorSteps(w: SampleWorkspace, steps: Step[]): number {
     const p = w.patterns?.trends[id];
     return { ...h, points: history(h), trend: p?.title, evidence: p?.evidence };
   };
-  let t = 0;
+  // A short thinking beat ("choosing what to watch"), then the Monitors one by one, 600 ms apart (136).
+  let t = 1500 - 600;
   r.monitors.forEach((m) => {
-    t += 1100;
+    t += 600;
     steps.push({ at: t, run: (emit, s) => {
       const label = fill(m.label, s);
       if (!s.watches.some((x) => x.id === m.id)) s.watches = [...s.watches, { id: m.id, label, kind: m.kind, target: fill(m.target, s), on: true, from: `k-${m.from}`, ...heatOf(m.id) }];

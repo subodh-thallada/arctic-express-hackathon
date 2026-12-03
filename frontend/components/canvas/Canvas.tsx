@@ -70,7 +70,6 @@ const FIT_PAD = 0.2; // the stacks span ~80 % of the window (team, 2026-12-03)
 const FRAME_MIN = 600; // five insights, two calls at work and the Keenable panel under them: the usual run never moves the camera
 const FEED_ROWS = 6;
 const FEED_STEP = 34; // a feed line (32) and the gap under it
-const KEEN: ActivityEvent["kind"][] = ["finding", "monitor_created", "monitor_checked", "monitor_fired"];
 // With milliseconds, so the crawl's speed shows.
 const hms = (iso: string) => { const d = new Date(iso); return `${hm(iso, true)}.${String(d.getMilliseconds()).padStart(3, "0")}`; };
 const hm = (iso: string, sec = false) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(sec ? { second: "2-digit" } : {}) });
@@ -630,6 +629,12 @@ export function Canvas() {
   // The panel sits under the tallest the two stacks have been: it steps down as they grow and never bobs back up.
   feedTop.current = Math.max(feedTop.current, intel.h, monStack.h);
   const feedAt = { x: intel.x, y: feedTop.current + 24, w: monStack.x + monStack.w - intel.x };
+  // The Keenable panel is a node: while it crawls its wire runs up into Intelligence (what it learned) (135, 137).
+  const calls = data.activity.filter((e) => e.kind === "research_search" || e.kind === "research_fetch");
+  const crawlOn = calls.length > 0 && calls.some((e) => !data.activity.some((f) => f.kind === "finding" && f.findingId === e.findingId));
+  const fx = intel.x + 48;
+  wires.push({ id: "feed>k", d: `M${fx},${feedAt.y} V${intel.h + 6}`, a: [fx, feedAt.y], b: [fx, intel.h + 6], on: crawlOn, ghost: calls.length === 0 });
+
   const delay = (r: Entry) => (building ? { animationDelay: `${stackAt(r.stack) * 140 + laid.order[r.stack].indexOf(r) * 60}ms` } : undefined);
   const wiresAt = STACKS.length * 140 + 300;
   const pop = selected ? popFor(selected) : null;
@@ -1167,7 +1172,12 @@ function Patterns({ at, watches }: { at: { x: number; y: number; w: number }; wa
 
 function Feed({ events, at, watches, working, company }: { events: ActivityEvent[]; at: { x: number; y: number; w: number }; watches: Watch[]; working: boolean; company: Company }) {
   // Research is the crawl: from the first Keenable call until the Monitors are set up, the panel streams fast.
-  const crawling = events.some((e) => e.kind === "research_search" || e.kind === "research_fetch") && !events.some((e) => e.kind === "monitor_created");
+  // The panel is research only (137): it streams from the first call until every call has its answer, then
+  // rests on what it read; Monitor checks live in the Monitor rows.
+  const calls = events.filter((e) => e.kind === "research_search" || e.kind === "research_fetch");
+  const answered = new Set(events.filter((e) => e.kind === "finding").map((e) => e.findingId));
+  const done = calls.length > 0 && calls.every((e) => answered.has(e.findingId));
+  const crawling = calls.length > 0 && !done;
   const [crawl, setCrawl] = useState<CrawlLine[]>([]);
   const [count, setCount] = useState({ pages: 0, searches: 0, sites: new Set<string>() });
   useEffect(() => {
@@ -1187,8 +1197,8 @@ function Feed({ events, at, watches, working, company }: { events: ActivityEvent
     t = setTimeout(tick, 0);
     return () => clearTimeout(t);
   }, [crawling, company.url]); // eslint-disable-line react-hooks/exhaustive-deps
-  const real = events.filter((e) => e.agent === "Keenable" && KEEN.includes(e.kind)).slice(-(FEED_ROWS + 1)).reverse();
-  const last = crawling && crawl.length ? crawl.map((l) => ({ id: `c${l.id}`, at: new Date(l.at).toISOString(), method: l.method, link: l.target, result: l.result, sourceUrl: l.method === "Fetch" ? l.target : undefined, watchId: undefined as string | undefined })) : real.map((e) => ({ ...e, link: undefined as string | undefined }));
+  const real = events.filter((e) => e.agent === "Keenable" && e.kind === "finding").slice(-(FEED_ROWS + 1)).reverse();
+  const last = crawl.length && calls.length ? crawl.map((l) => ({ id: `c${l.id}`, at: new Date(l.at).toISOString(), method: l.method, link: l.target, result: l.result, sourceUrl: l.method === "Fetch" ? l.target : undefined, watchId: undefined as string | undefined })) : real.map((e) => ({ ...e, link: undefined as string | undefined }));
   const markOf = (link: string) => (/ycombinator/.test(link) ? "/brand/hackernews.svg" : /reddit/.test(link) ? "/brand/reddit.svg" : null);
   const strip = useRef<HTMLDivElement>(null);
   const top = last[0]?.id;
@@ -1207,7 +1217,7 @@ function Feed({ events, at, watches, working, company }: { events: ActivityEvent
     <div className={`${glass.glass} ${s.feed}`} style={{ transform: `translate(${at.x}px, ${at.y}px)`, width: at.w }} data-ui>
       <div className={menu.head}>
         <span className={s.feedHead}><img src="/brand/keenable.png" width={16} height={16} alt="" />Keenable, live<span className={s.pulse} data-working={working || undefined} /></span>
-        <span className={menu.counter}>{count.pages ? `${count.pages} pages · ${count.searches} searches · ${count.sites.size} sites${crawling ? " · 6 in parallel" : ""}` : `last ${Math.min(last.length, FEED_ROWS)}`}</span>
+        <span className={menu.counter}>{done && count.pages ? `research done · ${count.pages} pages · ${count.searches} searches` : count.pages ? `${count.pages} pages · ${count.searches} searches · ${count.sites.size} sites${crawling ? " · 6 in parallel" : ""}` : `last ${Math.min(last.length, FEED_ROWS)}`}</span>
       </div>
       <div className={s.feedList} style={{ height: FEED_ROWS * FEED_STEP - 2 }}>
         <div ref={strip} className={s.feedStrip}>
