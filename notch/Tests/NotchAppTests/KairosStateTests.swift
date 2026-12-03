@@ -339,4 +339,15 @@ final class KairosStateTests: XCTestCase {
         XCTAssertEqual(state?.yolo, true)
         XCTAssertEqual(state?.quiet, false)
     }
+
+    func testAFieldOfAnUnexpectedTypeDoesNotLoseTheState() {
+        // The frontend's live shape on 2026-12-03: counter as a number, nulls, extra fields.
+        let body = #"{"phase":"ask_channels","headline":"Where should videos go?","company":{"name":"Keenable","domain":"keenable.ai","logoUrl":"http://localhost:3100/brand/keenable.png"},"sources":[],"counter":0,"reason":null,"video":null,"channels":[{"id":"linkedin","name":"LinkedIn","picked":false,"perWeek":3,"usedThisWeek":0,"state":"off"}],"mode":"review","seq":1046,"canvasOpen":true}"#
+        let state = KairosState.decode(Data(body.utf8))
+        XCTAssertEqual(state?.phase, .askChannels)
+        XCTAssertEqual(state?.company, "keenable.ai", "the domain names the company, as it matches its mark")
+        XCTAssertNil(state?.counterText)
+        XCTAssertEqual(state?.perWeek["LinkedIn"], 3, "an unpicked chip starts at the server's cadence")
+        XCTAssertEqual(state?.picked, [])
+    }
 }

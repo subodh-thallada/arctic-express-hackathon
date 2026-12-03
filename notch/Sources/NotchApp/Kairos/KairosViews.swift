@@ -308,7 +308,11 @@ struct FullPanel: View {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
                         RiseText(text: state.headline, size: 17, weight: .semibold, color: KairosTone.ink)
-                        SubLine(state: state)
+                        if state.phase == .idle {
+                            SampleRow(feed: feed)
+                        } else {
+                            SubLine(state: state)
+                        }
                         if state.phase == .decision, let why = state.reason?.why, !why.isEmpty {
                             ReasonChips(reasons: why)
                                 .padding(.top, 3)
@@ -826,6 +830,52 @@ struct DropPill: View {
 
 /// Idle: the website field inside the panel. Return or the arrow sends it; a pasted or dragged
 /// address works the same.
+/// Two samples on the idle sub-line row: the real mark and the domain on a quiet dark glass pill.
+/// A click starts Kairos on that site, as Return would. Pulled into the row's own height, so the
+/// panel is no taller than with the sub-line.
+struct SampleRow: View {
+    @ObservedObject var feed: KairosFeed
+    static let samples = ["creem.io", "keenable.ai"]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Paste yours, or try")
+                .font(.system(size: 13))
+                .foregroundStyle(KairosTone.muted)
+            ForEach(Self.samples, id: \.self) { domain in
+                SampleChip(domain: domain) { feed.startKairos(website: domain) }
+            }
+        }
+        .padding(.vertical, -3)
+    }
+}
+
+struct SampleChip: View {
+    let domain: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                MarkDisc(name: domain, size: 15, logo: nil, ring: false, tick: false)
+                Text(domain).font(.system(size: 11.5, weight: .semibold))
+            }
+            .foregroundStyle(.white.opacity(hovering ? 0.95 : 0.7))
+            .padding(.leading, 3)
+            .padding(.trailing, 8)
+            .frame(height: 22)
+            .background(Capsule().fill(.white.opacity(hovering ? 0.14 : 0.07)))
+            .overlay(Capsule().strokeBorder(.white.opacity(hovering ? 0.28 : 0.12)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(NotchPressStyle())
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .accessibilityLabel(Text("Try \(domain)"))
+    }
+}
+
 struct WebsiteField: View {
     @ObservedObject var feed: KairosFeed
     @State private var text = ""

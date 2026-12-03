@@ -24,7 +24,8 @@ melts into a violet-to-indigo glow along its foot. Every button sits inside the 
 The flow is a state machine with the presenter in control, the same stops as the canvas (the
 canvas is the source of truth; the notch mirrors `/api/notch/state`):
 
-1. **idle**: "Paste your website", a field (paste, type, or drag a URL onto the notch).
+1. **idle**: "Paste your website", a field (paste, type, or drag a URL onto the notch), and two
+   samples on the sub-line row, creem.io and keenable.ai, that start at a click.
 2. **ask_channels**, right after the website while research already runs: "Where, and how
    often?", the LinkedIn, X, Instagram and YouTube logos as chips; a picked chip carries its posts a
    week (1x, 2x, 3x, 5x; a tap cycles), Done once one is picked. Nothing about channels is asked
@@ -81,7 +82,9 @@ is required; every other field is optional.
 }
 ```
 
-A `reason` passes when `score >= threshold`; a decision that does not pass shows as watching.
+A `reason` passes when `score >= threshold`; a decision that does not pass shows as watching. A
+field of an unexpected type (a number where words are expected) is read as missing; it never
+costs the rest of the state.
 
 | Press | Request |
 | --- | --- |

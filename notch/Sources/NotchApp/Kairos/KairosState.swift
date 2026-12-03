@@ -419,7 +419,8 @@ struct KairosState: Equatable, Sendable {
         let picked = pickedWire.compactMap { $0.name.flatMap(nonEmpty) }
         var perWeek: [String: Int] = [:]
         var usedThisWeek: [String: Int] = [:]
-        for channel in pickedWire {
+        // The cadence of every channel offered, picked or not, so a chip picked here starts there.
+        for channel in wire.channels ?? [] {
             guard let name = channel.name.flatMap(nonEmpty) else { continue }
             if let count = channel.perWeek.flatMap(positive) { perWeek[name] = count }
             if let used = channel.usedThisWeek, used >= 0 { usedThisWeek[name] = used }
@@ -501,51 +502,51 @@ struct KairosState: Equatable, Sendable {
 
     private struct Wire: Decodable {
         struct Company: Decodable {
-            var name: String?
-            var domain: String?
-            var logoUrl: String?
+            @Lenient var name: String?
+            @Lenient var domain: String?
+            @Lenient var logoUrl: String?
         }
 
         struct Source: Decodable {
-            var name: String?
-            var logoUrl: String?
+            @Lenient var name: String?
+            @Lenient var logoUrl: String?
         }
 
         struct Reason: Decodable {
-            var event: String?
-            var score: Int?
-            var threshold: Int?
-            var angle: String?
-            var reasons: [String]?
-            var id: String?
+            @Lenient var event: String?
+            @Lenient var score: Int?
+            @Lenient var threshold: Int?
+            @Lenient var angle: String?
+            @Lenient var reasons: [String]?
+            @Lenient var id: String?
         }
 
         struct Video: Decodable {
-            var id: String?
-            var thumbUrl: String?
-            var durationSec: Int?
+            @Lenient var id: String?
+            @Lenient var thumbUrl: String?
+            @Lenient var durationSec: Int?
         }
 
         struct Channel: Decodable {
-            var name: String?
-            var state: String?
-            var picked: Bool?
-            var perWeek: Int?
-            var usedThisWeek: Int?
+            @Lenient var name: String?
+            @Lenient var state: String?
+            @Lenient var picked: Bool?
+            @Lenient var perWeek: Int?
+            @Lenient var usedThisWeek: Int?
         }
 
         var phase: String
-        var headline: String?
-        var subline: String?
-        var company: Company?
-        var sources: [Source]?
-        var counter: String?
-        var reason: Reason?
-        var video: Video?
-        var channels: [Channel]?
-        var mode: String?
-        var seq: Int?
-        var demo: Bool?
+        @Lenient var headline: String?
+        @Lenient var subline: String?
+        @Lenient var company: Company?
+        @Lenient var sources: [Source]?
+        @Lenient var counter: String?
+        @Lenient var reason: Reason?
+        @Lenient var video: Video?
+        @Lenient var channels: [Channel]?
+        @Lenient var mode: String?
+        @Lenient var seq: Int?
+        @Lenient var demo: Bool?
     }
 
     private static func nonEmpty(_ text: String) -> String? {
@@ -940,4 +941,25 @@ struct DemoScript: Equatable, Sendable {
             ]
         )
     }()
+}
+
+/// A field the notch reads when it can: a missing field, or one of an unexpected type (a number
+/// where words were expected), is nil rather than the end of the whole state.
+@propertyWrapper
+struct Lenient<Value: Decodable>: Decodable {
+    var wrappedValue: Value?
+
+    init(wrappedValue: Value?) {
+        self.wrappedValue = wrappedValue
+    }
+
+    init(from decoder: Decoder) throws {
+        wrappedValue = try? decoder.singleValueContainer().decode(Value.self)
+    }
+}
+
+extension KeyedDecodingContainer {
+    func decode<Value>(_ type: Lenient<Value>.Type, forKey key: Key) throws -> Lenient<Value> {
+        (try? decodeIfPresent(type, forKey: key)) ?? Lenient(wrappedValue: nil)
+    }
 }
