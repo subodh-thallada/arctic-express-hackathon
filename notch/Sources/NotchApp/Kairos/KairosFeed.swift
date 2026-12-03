@@ -50,6 +50,8 @@ final class KairosFeed: ObservableObject {
     private var approvedLocally: String?
     private var timer: Timer?
     private var polling = false
+    private var misses = 0
+    static let missesBeforeDemo = 3
     private let session: URLSession
 
     init() {
@@ -311,10 +313,15 @@ final class KairosFeed: ObservableObject {
         Task {
             defer { polling = false }
             if let read = await read() {
+                misses = 0
                 source = .live(Self.base)
                 served = read
                 show(read)
             } else {
+                misses += 1
+                // One slow or odd answer mid-flow keeps the last state; only a frontend that is
+                // gone for about two seconds hands over to the built-in demo.
+                if source != .demo, misses < Self.missesBeforeDemo { return }
                 if source != .demo {
                     source = .demo
                     demo = DemoLoop(now: Date().timeIntervalSinceReferenceDate, script: .fromEnvironment)
