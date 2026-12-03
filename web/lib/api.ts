@@ -139,8 +139,11 @@ export const THRESHOLD = { propose: 80, refuse: 50 };
 
 // ---- Calls --------------------------------------------------------------------------
 
-const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
-export const isSample = BASE === "";
+const RAW = process.env.NEXT_PUBLIC_API_BASE ?? "";
+// "same-origin": this app's own /api, which next.config.ts proxies to the backend, so the workspace cookie and the
+// live stream stay on one origin (D-014).
+const BASE = RAW === "same-origin" ? "" : RAW;
+export const isSample = RAW === "";
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(BASE + path, {

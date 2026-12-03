@@ -21,10 +21,14 @@ Every screen gets its data from one file, `web/lib/api.ts`. One switch decides w
 | `NEXT_PUBLIC_API_BASE` | What runs |
 |---|---|
 | empty (default) | Built-in sample data (`lib/sample.ts`) and a scripted live replay. State lives in this browser's localStorage; "Sample data · reset" in the top bar starts it over; that is the one sample label. Three ready workspaces (CREEM, Keenable, Fieldnote) use real, dated source pages. |
-| e.g. `http://localhost:8000` | Every call goes to the backend below. Nothing else changes. |
+| `same-origin` | The real agency in `backend/`: calls go to this app's own `/api`, which `next.config.ts` proxies to `KAIROS_BACKEND_URL` + `/k/api`. The active workspace is a cookie per visitor. This is how the Vercel deployment runs (D-014). |
+| e.g. `http://localhost:8000` | Every call goes straight to that origin (it must allow CORS, and cookies do not cross origins). |
 
 ```bash
-NEXT_PUBLIC_API_BASE=http://localhost:8000 npm --prefix web run dev
+# against the deployed agency
+NEXT_PUBLIC_API_BASE=same-origin KAIROS_BACKEND_URL=https://box-node-7d629b5b71dce8ee-8787.on.boat.dev npm --prefix web run dev
+# against a local backend (npm --prefix backend run dev)
+NEXT_PUBLIC_API_BASE=same-origin KAIROS_BACKEND_URL=http://localhost:8787 npm --prefix web run dev
 ```
 
 ## What the backend must serve
