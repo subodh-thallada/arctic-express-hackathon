@@ -1,6 +1,6 @@
-# Helsinki
+# Kairos
 
-What this is: open (docs/OPEN_QUESTIONS.md Q-001). Plan in [docs/PLANS.md](docs/PLANS.md); all docs in [docs/README.md](docs/README.md).
+Kairos is an AI marketing agency that watches your market in real time, makes the post or the video the moment a trend appears, and charges only for a yes. Product description in [product.md](product.md); live demo at https://kairos-agency-gamma.vercel.app. Plan in [docs/PLANS.md](docs/PLANS.md); all docs in [docs/README.md](docs/README.md).
 
 Run the checks: `scripts/gate.sh`
 
