@@ -4,6 +4,8 @@ Kairos is an AI marketing agency that watches your market in real time, makes th
 
 Run the checks: `scripts/gate.sh`
 
+Parts: [frontend](frontend/README.md), [backend](backend/README.md), [notch](notch/README.md). Product description in [product.md](product.md).
+
 ---
 
 <!-- harness:start -->
